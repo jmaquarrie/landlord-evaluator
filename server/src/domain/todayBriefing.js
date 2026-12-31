@@ -116,7 +116,7 @@ export async function todayBriefing(
         ltv: null,
         propertyCount: 0,
       },
-      rent: { expected: 0, received: 0, arrears: 0, arrearsCount: 0, entryCount: 0, collectedPct: null },
+      rent: { byEntity: [], expected: 0, received: 0, arrears: 0, arrearsCount: 0, entryCount: 0, collectedPct: null },
       entities: [],
       properties: [],
       watchlist: [],
@@ -239,8 +239,30 @@ export async function todayBriefing(
     .filter((p) => !propertyId || p.property_id === propertyId);
 
   const nonWaivedRent = rentRows.filter((r) => r.period_month === curYm && r.status !== 'waived');
-  const rentExpected = round2(nonWaivedRent.reduce((s, r) => s + (Number(r.expected_amount) || 0), 0));
-  const rentReceived = round2(nonWaivedRent.reduce((s, r) => s + (Number(r.received_amount) || 0), 0));
+  // Group the very same ledger periods as the headline. A bank line can
+  // represent several homes or an agent payout and must not be added again.
+  const rentTotals = rows => ({
+    expected: round2(rows.reduce((sum, row) => sum + Number(row.expected_amount), 0)),
+    received: round2(rows.reduce((sum, row) => sum + Number(row.received_amount), 0)),
+  });
+  const { expected: rentExpected, received: rentReceived } = rentTotals(nonWaivedRent);
+  function breakdown(entries, totals) {
+    const byOwner = groupBy(entries, 'entity_id');
+    return activeEntities.filter(e => byOwner.has(e.id)).map(({ id, name }) => {
+      const rows = byOwner.get(id);
+      const homes = canProperties ? Array.from(groupBy(rows, 'property_id'), ([propertyId, items]) => ({
+        id: propertyId, name: items[0].property_name || 'Unassigned', ...totals(items),
+      })).sort((a, b) => a.name.localeCompare(b.name)) : [];
+      return { id, name, ...totals(rows), homes };
+    });
+  }
+  const byEntity = breakdown(nonWaivedRent, rentTotals);
+  // Same rent category and books policy as rentSince. These are posting dates,
+  // distinct from periods, and never added to rent ledger receipts.
+  const postings = lines.filter(l => l.date >= curStart && (!propertyId || l.property_id === propertyId)
+    && l.capital_or_revenue !== 'capital' && Number(l.amount) > 0 && isIncome(l) && /\brent/i.test(l.category || ''));
+  const booked = rows => ({ received: round2(rows.reduce((s, l) => s + Number(l.amount), 0)) });
+  const finance = postings.length ? { ...booked(postings), byEntity: breakdown(postings, booked) } : null;
   const grace = Number(settings.rent_ledger?.graceDays ?? 5);
   const arrearsEntries = rentRows.filter((r) => !['paid','waived'].includes(r.status)
     && daysBetween(r.due_on, on) > grace && Number(r.expected_amount) > Number(r.received_amount));
@@ -248,6 +270,7 @@ export async function todayBriefing(
     arrearsEntries.reduce((s, r) => s + Math.max(0, (Number(r.expected_amount) || 0) - (Number(r.received_amount) || 0)), 0),
   );
   const rent = {
+    byEntity, finance,
     expected: rentExpected,
     received: rentReceived,
     arrears: rentArrears,
@@ -335,19 +358,22 @@ export async function todayBriefing(
     });
   }
 
+  const occupancy = canProperties ? { total: propRowsForWatch.length, let: 0, vacant: [] } : null;
   // 4. Vacant properties & rent below target (gated by 'properties')
   if (canProperties) {
     const liveByProperty = groupBy(liveOn(tenancies, on), 'property_id');
     const byProperty = groupBy(projects, 'property_id');
     for (const p of propRowsForWatch) {
       const propLive = liveByProperty.get(p.id) || [];
+      if (propLive.length) occupancy.let += 1;
       const propertyProjects = byProperty.get(p.id) || [];
       const rents = propLive.map(monthlyRent);
       const liveRent = rents.length && rents.every((x) => x != null) ? rents.reduce((s, v) => s + v, 0) : null;
       const target = propertyProjects.find(pr => pr.plan?.rent)?.plan.rent ?? null;
       const hasActiveProject = propertyProjects.some(pr => pr.active && pr.buying);
 
-      if (!propLive.length && (p.status === 'vacant' || (!NON_VACANT_STATUSES.has(p.status) && !hasActiveProject))) {
+      if (!propLive.length && (p.status === 'void' || p.status === 'vacant' || (!NON_VACANT_STATUSES.has(p.status) && !hasActiveProject))) {
+        occupancy.vacant.push({ id: p.id, name: p.name });
         watchlist.push({
           key: `vacant:${p.id}`,
           kind: 'vacant',
@@ -403,6 +429,7 @@ export async function todayBriefing(
     month: curYm,
     scope: { type: scopeType, id: scopeId, label: scopeLabel },
     totals,
+    occupancy,
     rent,
     entities,
     properties,

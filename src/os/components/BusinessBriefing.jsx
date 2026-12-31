@@ -1,6 +1,7 @@
+import RentBreakdown from './RentBreakdown.jsx';
 // Unified Business briefing for Today: 4-figure FigureRow, entity runway,
 // commercial watchlist, sortable Properties table, and 3-month Cashflow view behind one API call.
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import {
   Button,
   Caret,
@@ -20,7 +21,7 @@ import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, SkeletonCards } from '../components.jsx';
 import { money } from '../fields.js';
 import { dayMonth } from '../format.js';
-import { entityFilter, useSession } from '../session.jsx';
+import { useSession } from '../session.jsx';
 
 const MonthsChart = lazy(() => import('../pages/Books.jsx').then((m) => ({ default: m.MonthsChart })));
 
@@ -83,20 +84,8 @@ const WATCH_DOT = {
   neutral: 'bg-line',
 };
 
-export default function BusinessBriefing({ Card, day }) {
+export default function BusinessBriefing({ Card, day, briefing, focus }) {
   const session = useSession();
-  const filter = { ...entityFilter(session), property_id: session.property?.id };
-  const briefing = useLoad(
-    () => api.get('/api/today/briefing', filter),
-    `today-briefing-${JSON.stringify([filter, day])}`,
-    { remember: true },
-  );
-
-  useEffect(() => {
-    window.addEventListener('nectar:today', briefing.reload);
-    return () => window.removeEventListener('nectar:today', briefing.reload);
-  }, [briefing.reload]);
-
   const [tab, setTab] = useState('overview');
   const [sort, setSort] = useState({ key: 'equity', dir: 'desc' });
   const [detail, setDetail] = useState(null);
@@ -208,6 +197,7 @@ export default function BusinessBriefing({ Card, day }) {
             />
           </FigureRow>
 
+          {!focus && <RentBreakdown rent={rent} month={data.month} />}
           {totals.hasIncompleteCosts && (
             <Notice tone="warning">
               Some project costs are incomplete — <a href="#/tasks" className="font-semibold underline">review projects</a> for exact available cash.

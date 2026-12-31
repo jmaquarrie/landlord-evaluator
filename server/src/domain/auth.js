@@ -213,6 +213,10 @@ export function validatePreferencesPatch(body = {}) {
       patch.mobileNav = cleaned;
     }
   }
+  if (body.todayLayout !== undefined) {
+    if (!['focus', 'original'].includes(body.todayLayout)) throw badRequest('Invalid Today layout');
+    patch.todayLayout = body.todayLayout;
+  }
   if (body.todayCards) {
     // hidden: folded shut. removed: standard cards taken off. reports: ones added. order: where each goes.
     const {day,hidden}=body.todayCards;

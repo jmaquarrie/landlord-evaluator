@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { connectMemory, migrate } from '../src/db.js';
 import { FULL_ACCESS } from '../src/domain/access.js';
+import { portfolioAdvice } from '../src/domain/advice.js';
 import { createApproval } from '../src/domain/approvals.js';
 import { answerItem, answerProject, briefConfig, buildBrief, learned, pickTop, scoreItem, takeBack } from '../src/domain/brief.js';
 import { addDevice, editDevice, isQuiet, listDevices, removeDevice, runAlerts, testDevice, ukTime } from '../src/domain/push.js';
@@ -105,8 +106,49 @@ describe('daily brief', () => {
     const i = (await brief()).all.find((x) => x.kind === 'details');
     expect(i.title).toBe('Details missing · 12 Sample Street');
     expect(i.why).toMatch(/an insurance policy, the date the mortgage deal ends/);
+    expect(i.parts).not.toContain('the rent');
     expect(i.action.href).toBe(`#/property/${house.id}/insurance`);
     expect(i.urgent).toBe(false);
+  });
+
+  it('does not ask for rent between tenancies, even if the property still says let', async () => {
+    await db.query('UPDATE properties SET purchase_price = 120000 WHERE id = $1', [house.id]);
+    await add('insurance', { property_id: house.id, entity_id: co.id, insurer: 'Example', renews_on: inDays(180) });
+    await add('tenancies', { property_id: house.id, start_on: '2024-01-01', status: 'ended', rent: 1400 });
+    await add('tenancies', { property_id: house.id, start_on: inDays(10), status: 'upcoming' });
+    const result = await brief({ propertyId: house.id });
+    expect(result.all.filter(x => x.kind === 'details')).toEqual([]);
+    const [forecast] = await portfolioAdvice(db, { on: result.day });
+    expect(forecast.pick).toBeNull();
+    expect(forecast.missing).toContain('the rent (add the tenancy)');
+  });
+
+  it('points to the tenancy when live rent is blank and clears it once recorded, before any payment', async () => {
+    await db.query('UPDATE properties SET purchase_price = 120000 WHERE id = $1', [house.id]);
+    await add('insurance', { property_id: house.id, entity_id: co.id, insurer: 'Example', renews_on: inDays(180) });
+    const tenancy = await add('tenancies', { property_id: house.id, status: 'periodic', start_on: inDays(-30) });
+    const details = async () => (await brief()).all.find(x => x.kind === 'details');
+    const gap = await details();
+    expect(gap.why).toContain('the rent on the current tenancy');
+    expect(gap.parts).toEqual(['the rent']);
+    expect(gap.action.href).toBe(`#/property/${house.id}/tenancy`);
+    await db.query('UPDATE tenancies SET rent = 1400 WHERE id = $1', [tenancy.id]);
+    expect(await details()).toBeUndefined();
+  });
+
+  it('keeps other reminders but skips rent for a void, an expired tenancy or explicit zero rent', async () => {
+    await db.query("UPDATE properties SET status = 'void' WHERE id = $1", [house.id]);
+    await add('tenancies', { property_id: house.id, status: 'current', start_on: inDays(-30) });
+    const expired = await add('properties', { name: 'Expired', entity_id: co.id, status: 'let' });
+    await add('tenancies', { property_id: expired.id, status: 'current', ended_on: inDays(-1) });
+    const free = await add('properties', { name: 'Rent free', entity_id: co.id, status: 'let' });
+    await add('tenancies', { property_id: free.id, status: 'current', rent: 0 });
+    const gaps = (await brief()).all.filter(x => x.kind === 'details');
+    expect(gaps).toHaveLength(3);
+    for (const gap of gaps) {
+      expect(gap.why).toContain('an insurance policy');
+      expect(gap.why).not.toContain('the rent');
+    }
   });
 
   it('puts things off, learns what is not useful, and takes both back', async () => {

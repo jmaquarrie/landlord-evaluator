@@ -426,6 +426,7 @@ function withMenuIcon(children, danger) {
 export function Button({ variant = 'secondary', className, children, href, ...props }) {
   const inner = useContext(InMenu) ? withMenuIcon(children, variant === 'danger') : children;
   const styles = {
+    solid: 'bg-brand-bright text-onbright border-transparent hover:opacity-90',
     primary: 'bg-brand-soft text-brand border-brand/30 hover:bg-brand/15 hover:border-brand/50',
     secondary: 'bg-surface text-ink hover:bg-paper border-edge',
     danger: 'bg-surface text-rose-700 hover:bg-rose-50 border-rose-200',

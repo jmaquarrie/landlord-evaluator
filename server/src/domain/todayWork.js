@@ -16,7 +16,8 @@ async function projectWork(db, { ids, propertyId, day, owner }, access) {
   if (propertyId) where.push(`property_id = $${params.push(propertyId)}`);
   const { rows: [work] } = !can(access, 'work') ? { rows: [{ live: 0, behind: false, tasks: [] }] } : await db.query(`
     WITH visible AS (SELECT id, name, (SELECT p.name FROM properties p WHERE p.id = projects.property_id) AS property_name FROM projects WHERE ${where.join(' AND ')})
-    SELECT count(DISTINCT t.project_id) FILTER (WHERE t.done_at IS NULL)::int AS live,
+    SELECT count(DISTINCT t.project_id) FILTER (WHERE t.done_at IS NULL AND t.due_on < $1::date)::int AS overdue,
+      count(DISTINCT t.project_id) FILTER (WHERE t.done_at IS NULL)::int AS live,
       coalesce(bool_or(t.done_at IS NULL AND t.due_on < $1::date), false) AS behind,
       coalesce(json_agg(json_build_object('id', t.id, 'name', t.name, 'project_id', t.project_id, 'project_name', p.name, 'property_name', p.property_name, 'due_on', t.due_on, 'done_at', t.done_at, 'owner_user_id', t.owner_user_id)
         ORDER BY t.due_on, t.id) FILTER (WHERE t.due_on >= $2::date AND t.due_on < $3::date), '[]') AS tasks
@@ -83,13 +84,33 @@ export async function recentRuns(db, { ids, propertyId }, limit = 5) {
   });
 }
 
-export async function todaySummary(db, access, { entity_id: entityId = null, property_id: propertyId = null } = {}, now = new Date()) {
+// The five latest runs cannot tell us how many finished today or which wakes next.
+// Use the same UK day as the calendar, including on clock changes.
+async function automationSummary(db, { ids, propertyId, day, now }) {
+  const params = [day, now];
+  const where = ['NOT rr.dry_run', 'rr.parent_run_id IS NULL'];
+  if (ids) where.push(`p.entity_id = ANY($${params.push(ids)})`);
+  if (propertyId) where.push(`rr.property_id = $${params.push(propertyId)}`);
+  const scope = `FROM recipe_runs rr LEFT JOIN properties p ON p.id = rr.property_id`;
+  const allowed = where.join(' AND ');
+  const { rows } = await db.query(`
+    SELECT (SELECT count(*)::int ${scope} WHERE ${allowed} AND rr.status = 'completed'
+              AND rr.finished_at >= ($1::date::timestamp AT TIME ZONE 'Europe/London')
+              AND rr.finished_at < (($1::date + 1)::timestamp AT TIME ZONE 'Europe/London')) AS completed,
+           (SELECT json_build_object('id', rr.id, 'name', r.name, 'at', s.wake_at)
+              ${scope} JOIN recipe_step_runs s ON s.run_id = rr.id JOIN recipes r ON r.id = rr.recipe_id
+             WHERE ${allowed} AND rr.status IN ('waiting','running') AND s.status IN ('pending','waiting')
+               AND s.wake_at >= $2 ORDER BY s.wake_at, rr.id LIMIT 1) AS next`, params);
+  return rows[0];
+}
+
+export async function todaySummary(db, access, { entity_id: entityId = null, property_id: propertyId = null, view } = {}, now = new Date()) {
   const owner = Boolean(access.isOwner);
   const ids = attentionScope(access, entityId);
   const settings = await latestSettings(db);
   const day = calendarDay(now);
   const scope = { ids, propertyId };
-  const [items, work, emails, runs, notices, waiting, recent] = await Promise.all([
+  const [items, work, emails, runs, notices, waiting, recent, automation] = await Promise.all([
     dueItems(db, { access, entityId, propertyId, now, settings }),
     projectWork(db, { ids, propertyId, day, owner }, access),
     owner && can(access, 'email') ? attentionEmails(db, { ...scope, limit: 500 }) : [],
@@ -97,8 +118,10 @@ export async function todaySummary(db, access, { entity_id: entityId = null, pro
     owner && can(access, 'recipes') ? listTodayNotices(db) : [],
     owner && can(access, 'email') ? emailCounts(db, { waiting: 'true', entity_id: entityId, property_id: propertyId }) : null,
     owner && can(access, 'recipes') ? recentRuns(db, scope) : [],
+    view === 'focus' && owner && can(access, 'recipes') ? automationSummary(db, { ...scope, day, now }) : null,
   ]);
   return {
+    ...(automation && { automation }),
     day,
     items: items.map(({ key, type, title, detail, due_on, href, tone, alert }) => ({ key, type, title, detail, due_on, href, tone, alert })),
     work,

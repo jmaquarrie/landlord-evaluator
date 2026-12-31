@@ -464,6 +464,10 @@ describe('per-entity access', () => {
   });
 
   it('isolates daily Today cards by account',async()=>{
+    expect((await call('PATCH','/api/auth/preferences',{todayLayout:'original'},'owner')).status).toBe(200);
+    expect((await call('PATCH','/api/auth/preferences',{todayLayout:'invalid'},'owner')).status).toBe(400);
+    expect((await call('GET','/api/auth/me',null,'owner')).body.preferences.todayLayout).toBe('original');
+    expect((await call('GET','/api/auth/me',null,'spouse')).body.preferences.todayLayout).toBeUndefined();
     const todayCards={day:'2026-12-21',hidden:['weekly']};
     expect((await call('PATCH','/api/auth/preferences',{todayCards},'owner')).status).toBe(200);
     expect((await call('GET','/api/auth/me',null,'owner')).body.preferences.todayCards).toEqual(todayCards);

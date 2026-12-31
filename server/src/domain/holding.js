@@ -84,6 +84,8 @@ export async function runningCosts(db, prop, { on, settings, yearRent, insurance
   };
 }
 
+export const RENT_INPUT = 'the rent (add the tenancy)';
+
 /** Everything the sum needs, or what is missing. `nw` saves working net worth out for each property. */
 export async function loadHolding(db, propertyId, { on, settings, nw = null }) {
   const prop = (await db.query('SELECT * FROM properties WHERE id = $1', [propertyId])).rows[0];
@@ -96,7 +98,7 @@ export async function loadHolding(db, propertyId, { on, settings, nw = null }) {
   const missing = [];
   if (!p || p.value == null) missing.push('a value (add a valuation or the purchase price)');
   if (p && p.baseCost == null) missing.push('the purchase price (for the gain)');
-  if (!rent0) missing.push('the rent (add the tenancy)');
+  if (!rent0) missing.push(RENT_INPUT);
   const loans = (await db.query('SELECT * FROM loans WHERE property_id = $1', [propertyId])).rows;
   const insurance = (await db.query('SELECT premium FROM insurance_policies WHERE property_id = $1', [propertyId])).rows.reduce((t, i) => t + num(i.premium), 0);
   const shares = (await db.query('SELECT * FROM entity_shares WHERE entity_id = $1', [entity.id])).rows;

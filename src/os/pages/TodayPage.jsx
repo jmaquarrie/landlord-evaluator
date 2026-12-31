@@ -1,3 +1,4 @@
+import { AskMaestro, Automations, FocusFigures, FocusHeader, Health, Schedule, TodaySettings } from '../components/TodayFocus.jsx';
 import HiddenReports from '../components/HiddenReports.jsx';
 import { calendarDay, calendarRows, calendarTime, daysAway, shiftDay } from '../../lib/calendar.js';
 import { isWide } from '../../lib/reportWidths.js';
@@ -58,17 +59,19 @@ export default function TodayPage() {
   const session = useSession();
   const name = session.me?.user?.name?.split(' ')[0];
   const version = useVersion();
-  const date = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  const focus = session.status === 'ready' && session.preferences?.todayLayout !== 'original';
+  const date = new Date().toLocaleDateString('en-GB', { timeZone: 'Europe/London', weekday: 'long', day: 'numeric', month: 'long' });
   return (
     <>
       <div className="mx-auto max-w-[1180px]">
-      <PageHeader
+      {focus ? <FocusHeader date={date} /> : <PageHeader
         eyebrow={`${date}${session.entity ? ` · ${session.entity.name}` : ''}`}
         title={`${greeting()}${name ? `, ${name}` : ''}.`}
-        actions={version && <span className="mt-4 block text-xs tabular-nums text-muted lg:hidden">v{version}</span>}
-      />
+        actions={<>{version && <span className="mt-4 block text-xs tabular-nums text-muted lg:hidden">v{version}</span>}
+          {session.status === 'ready' && <TodaySettings focus={false} />}</>}
+      />}
       </div>
-      {session.status === 'ready' ? <TodayLayout><Dashboard /></TodayLayout> : (
+      {session.status === 'ready' ? <TodayLayout><Dashboard focus={focus} /></TodayLayout> : (
         <div className="space-y-2.5">
           <OfflineDealSummary />
           {session.status === 'loading' ? <Loading /> : <ConnectPanel />}
@@ -363,17 +366,26 @@ function OfflineDealSummary() {
   );
 }
 
-function Dashboard() {
-  const [full,setFull]=useState(false);
+function Dashboard({ focus }) {
+  const [expanded, setExpanded] = useState(false);
   const cards=useContext(DayContext);
   const {day}=cards;
   const session = useSession();
   const { deals, settings } = useStore();
-  const showFigures = !cards.hidden.includes('figures') && !cards.removed.includes('figures');
+  const health = session.isOwner && session.can('finance');
+  const showBriefing = health && (focus || (!cards.hidden.includes('Business briefing') && !cards.removed.includes('Business briefing')));
+  const showFigures = focus || (!cards.hidden.includes('figures') && !cards.removed.includes('figures'));
   const researchSummary = useResearchSummary(showFigures && session.canOpen('deal-inbox'));
   const filter = { ...entityFilter(session), property_id: session.property?.id };
+  const briefing = useLoad(() => showBriefing ? api.get('/api/today/briefing', filter) : null,
+    showBriefing && `today-briefing-${JSON.stringify([filter, day])}`, { remember: true });
+  useEffect(() => {
+    if (!showBriefing) return;
+    window.addEventListener('nectar:today', briefing.reload);
+    return () => window.removeEventListener('nectar:today', briefing.reload);
+  }, [showBriefing, briefing.reload]);
   // One request answers the whole screen; the server decides what needs attention (attention.js).
-  const data = useLoad(() => api.get('/api/today', filter), `today-${JSON.stringify([filter, day])}`, { remember: true });
+  const data = useLoad(() => api.get('/api/today', { ...filter, view: focus ? 'focus' : undefined }), `today-${JSON.stringify([filter, day, focus])}`, { remember: true });
   const boxIds = cards.boxes.filter((id) => boxById(id) && canShowBox(session, boxById(id)));
   const figures = useLoad(() => showFigures ? api.get('/api/today/boxes', { ...filter, ids: [PROFIT_THIS_MONTH, ...boxIds].join(',') }) : null, showFigures && `today-boxes-${JSON.stringify([filter, day, boxIds])}`);
   useEffect(()=>{
@@ -420,6 +432,7 @@ function Dashboard() {
       hint: figures.error ? 'Couldn’t load' : n === null ? 'Not counted for one owner' : box.hint,
     };
   };
+  const briefRows = <ul className="divide-y divide-line">{attention.map((i) => <DueRow key={i.key} i={i} />)}</ul>;
   const parts = {
     figures: () => (boxIds.length > 0 || tiles.some((t) => !cards.removed.includes(t.label))) && (
       <section>
@@ -435,7 +448,7 @@ function Dashboard() {
       <Card section={BRIEF} title={<>Requires your attention{attention.length > 0 && <Tag tone="neutral">{attention.length}</Tag>}</>} />
     ) : (
       <DailyBrief Card={Card} section={BRIEF} title="Requires your attention" filter={filter} count={attention.length}>
-        <ul className="divide-y divide-line">{attention.map((i) => <DueRow key={i.key} i={i} />)}</ul>
+        {briefRows}
       </DailyBrief>
     ),
     'From your recipes': () => <RecipeRuns runs={recent} notices={notices} onCleared={(id) => data.setData((d) => ({ ...d, notices: d.notices.filter((n) => n.id !== id) }))} />,
@@ -443,18 +456,16 @@ function Dashboard() {
     Calendar: () => <CalendarCard entries={coming} day={day} />,
     'Business briefing': () => cards.hidden.includes('Business briefing')
       ? <Card title="Business briefing" />
-      : <Suspense fallback={<SkeletonCards count={1} />}><BusinessBriefing key={`${session.entityId}:${session.propertyId}`} Card={Card} day={day} /></Suspense>,
+      : <Suspense fallback={<SkeletonCards count={1} />}><BusinessBriefing key={`${session.entityId}:${session.propertyId}`} Card={Card} day={day} briefing={briefing} /></Suspense>,
   };
   const all = cardsInOrder(cards, session);
   const visible = all.filter((c) => c.added || !cards.removed.includes(c.id)).map((c) => ({ ...c, closed: cards.hidden.includes(c.id), wide: isWide(cards.widths, c.id, c.wide) }));
   const hiddenCards = [...cardsFor(session).map((c) => ({ id: c.id, title: c.title })), ...tiles.map((t) => ({ id: t.label, title: t.label }))]
     .filter((c) => cards.removed.includes(c.id));
 
-  return (
-    <div className="flat-cards mx-auto max-w-[1180px] space-y-3 sm:space-y-4">
-      {session.isOwner && <Suspense fallback={null}><PendingApprovalsStrip cards={cards} onChanged={data.reload} /></Suspense>}
-      <ErrorNotice error={data.error} onRetry={data.reload} />
-      <TodayGrid cards={visible} order={all.map((c) => c.id)} onOrder={cards.setOrder} onHide={cards.remove} onRemove={cards.dropReport} onWide={cards.setWidth}
+  const shownCards = focus ? visible.filter(c => c.added) : visible;
+  const grid = (
+      <TodayGrid cards={shownCards} order={all.map((c) => c.id)} onOrder={cards.setOrder} onHide={cards.remove} onRemove={cards.dropReport} onWide={cards.setWidth}
         tools={{ figures: <AddBox added={boxIds} onAdd={cards.addBox} /> }}>
         {(card) => (card.added ? (
           <TodayCardFold.Provider value={{ id: card.id, closed: cards.hidden.includes(card.id), toggle: () => cards.toggle(card.id) }}>
@@ -462,6 +473,36 @@ function Dashboard() {
           </TodayCardFold.Provider>
         ) : parts[card.id]())}
       </TodayGrid>
+  );
+  if (focus) {
+    const automation = data.data.automation;
+    const scheduled = session.canOpen('projects') || (session.isOwner && session.can('calendar'));
+    return <div className="mx-auto max-w-[1180px] space-y-3 sm:space-y-4">
+      <ErrorNotice error={data.error} />
+      <FocusFigures previous={briefing.data?.cashflow?.months?.at(-2)} tiles={[...tiles, ...boxIds.map(addedTile)]} work={work} scoped={!!session.entity} />
+      <div className={cx('grid gap-3 sm:gap-4', scheduled && 'lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]')}>
+        <section className="panel min-w-0 p-3 sm:p-4">
+          {session.isOwner && <Suspense fallback={<Loading />}><PendingApprovalsStrip focus onChanged={data.reload} /></Suspense>}
+          <DailyBrief focus Card={BaseCard} title="Priorities" filter={filter} count={attention.length}>{briefRows}</DailyBrief>
+        </section>
+        {scheduled && <Schedule entries={coming} day={day} dots={CAL_DOT} />}
+      </div>
+      {(health || automation) && <div className={cx('grid gap-3 sm:gap-4', health && automation && 'lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]')}>
+        {health && <Health result={briefing} expanded={expanded} toggle={() => setExpanded(v => !v)} />}
+        {automation && <Automations summary={automation} day={day} notices={notices} runs={recent.length || notices.length ? parts['From your recipes']() : <p className="text-xs text-muted">No recent runs.</p>} />}
+      </div>}
+      {health && expanded && <Suspense fallback={<SkeletonCards count={1} />}>
+        <BusinessBriefing focus key={JSON.stringify(filter)} Card={BaseCard} day={day} briefing={briefing} />
+      </Suspense>}
+      {session.isOwner && session.canOpen('chat') && <AskMaestro />}
+      {!!shownCards.length && grid}
+    </div>;
+  }
+  return (
+    <div className="flat-cards mx-auto max-w-[1180px] space-y-3 sm:space-y-4">
+      {session.isOwner && <Suspense fallback={null}><PendingApprovalsStrip cards={cards} onChanged={data.reload} /></Suspense>}
+      <ErrorNotice error={data.error} onRetry={data.reload} />
+      {grid}
       <HiddenReports reports={hiddenCards} onShow={cards.show} />
 
       {session.entity && (
