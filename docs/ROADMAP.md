@@ -2,6 +2,7 @@
 
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
+- [x] Today shows calendar entries without task due dates in both layouts and in the seven-day count.
 - [x] Tasks without a project go into General for their owning entity. Child tasks inherit their parent project. General has no budget.
 - [x] December 31 feedback F-742–F-771. Today figures and entity bars, Maestro routing, contacts and tenancies, phone and text inbox, Finance history, navigation and appearance.
 - [x] v0.9.0–0.9.3 Settings overview, shared reads and guarded saves, integration checks, AI assignments, spending and outbound safety.
