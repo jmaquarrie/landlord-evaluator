@@ -1,3 +1,4 @@
+import RentBreakdown from './RentBreakdown.jsx';
 import { useState } from 'react';
 import { Button, Glyph, Heading, IconButton, Input, Select, TextButton, cx } from '../../components/ui.jsx';
 import { calendarDay, calendarTime, daysAway } from '../../lib/calendar.js';
@@ -128,6 +129,7 @@ export function Health({ result, expanded, toggle }) {
       </span>}
       {rent.arrears > 0 && <span className="mt-1 block text-xs text-rose-700">{money(rent.arrears)} overdue across all months</span>}
     </a>}
+    <RentBreakdown rent={rent} month={result.data?.month} />
     <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-3 text-sm">
       {occupancy && <a href="#/portfolio" className="inline-flex items-center gap-1.5 font-medium hover:text-brand"><Glyph name="home" />{occupancy.let} of {occupancy.total} let</a>}
       {!!vacant.length && <a className="text-muted hover:text-brand" href={vacant.length === 1 ? '#/property/' + vacant[0].id + '/tenancy' : '#/portfolio'}>{vacant.length} vacant{vacant.length === 1 && ' · ' + vacant[0].name}</a>}

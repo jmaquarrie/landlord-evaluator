@@ -112,6 +112,13 @@ describe('GET /api/today/briefing', () => {
     expect(b.totals.value).toBe(420000);
     expect(b.totals.debt).toBe(120000);
 
+    expect(b.rent.finance).toMatchObject({ received: 1000, byEntity: [
+      { id: ids.ltd, received: 1000, homes: [{ id: ids.propA, received: 1000 }] },
+    ] });
+    expect(b.rent.byEntity).toEqual([{
+      id: ids.ltd, name: 'Sample Properties Ltd', expected: 1000, received: 250,
+      homes: [{ id: ids.propA, name: '12 Sample Street', expected: 1000, received: 250 }],
+    }]);
     expect(b.rent).toMatchObject({ expected: 1000, received: 250, arrears: 750, arrearsCount: 1, entryCount: 1, collectedPct: 25 });
     expect(b.cashflow.months).toHaveLength(3);
     expect(b.cashflow.current).toMatchObject({ income: 1000, costs: 3200, net: -2200 });
@@ -130,6 +137,10 @@ describe('GET /api/today/briefing', () => {
   it('scopes properly to one entity and one property', async () => {
     const ent = await call('GET', `/api/today/briefing?entity_id=${ids.ltd}`);
     expect(ent.status).toBe(200);
+    const empty = await call('GET', '/api/today/briefing?entity_id=' + ids.joint);
+    expect(empty.body.rent.finance).toBeNull();
+    expect(empty.body.rent.byEntity).toEqual([]);
+    expect(ent.body.rent.byEntity.map(e => e.id)).toEqual([ids.ltd]);
     expect(ent.body.scope.type).toBe('entity');
     expect(ent.body.entities).toHaveLength(1);
     expect(ent.body.properties.map((p) => p.property_id)).toEqual([ids.propA]);

@@ -492,7 +492,7 @@ function Dashboard({ focus }) {
         {automation && <Automations summary={automation} day={day} notices={notices} runs={recent.length || notices.length ? parts['From your recipes']() : <p className="text-xs text-muted">No recent runs.</p>} />}
       </div>}
       {health && expanded && <Suspense fallback={<SkeletonCards count={1} />}>
-        <BusinessBriefing key={JSON.stringify(filter)} Card={BaseCard} day={day} briefing={briefing} />
+        <BusinessBriefing focus key={JSON.stringify(filter)} Card={BaseCard} day={day} briefing={briefing} />
       </Suspense>}
       {session.isOwner && session.canOpen('chat') && <AskMaestro />}
       {!!shownCards.length && grid}

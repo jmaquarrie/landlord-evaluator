@@ -1,3 +1,4 @@
+import RentBreakdown from './RentBreakdown.jsx';
 // Unified Business briefing for Today: 4-figure FigureRow, entity runway,
 // commercial watchlist, sortable Properties table, and 3-month Cashflow view behind one API call.
 import { lazy, Suspense, useState } from 'react';
@@ -83,7 +84,7 @@ const WATCH_DOT = {
   neutral: 'bg-line',
 };
 
-export default function BusinessBriefing({ Card, day, briefing }) {
+export default function BusinessBriefing({ Card, day, briefing, focus }) {
   const session = useSession();
   const [tab, setTab] = useState('overview');
   const [sort, setSort] = useState({ key: 'equity', dir: 'desc' });
@@ -196,6 +197,7 @@ export default function BusinessBriefing({ Card, day, briefing }) {
             />
           </FigureRow>
 
+          {!focus && <RentBreakdown rent={rent} month={data.month} />}
           {totals.hasIncompleteCosts && (
             <Notice tone="warning">
               Some project costs are incomplete — <a href="#/tasks" className="font-semibold underline">review projects</a> for exact available cash.

@@ -2,7 +2,7 @@
 
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
-- [x] Today opens in Focus view with decisions, schedule and portfolio health. The top-right settings menu saves Focus or Original per account.
+- [x] Today opens in Focus view with decisions, schedule and portfolio health. Expand rent by entity and property in either layout. The top-right settings menu saves Focus or Original per account.
 - [x] Today flags blank rent on a live tenancy and skips vacancies. Property forecasts still require a rent figure.
 - [x] [0.8.0 action menus](ui/STYLE-GUIDE.md). Shared positioning, keyboard navigation and touch targets. Removed the retired combined inbox panel, old workspace switcher and unused helpers.
 - [x] [0.7.0 integration reliability](INTEGRATION-CHECKS.md). Shared Vapi checks, protected call-result recovery and background calendar delivery for viewing changes.
