@@ -20,6 +20,15 @@ import { keepMissedCalls, numberRung, tidyLines } from '../domain/incomingCalls.
 import { openDirectRecording, removeDirectRecording, tidyDirectCalls } from '../domain/directCalls.js';
 import { stepsTaken } from '../domain/stepsTaken.js';
 import { recipeSummary } from '../domain/recipes/summary.js';
+import {
+  bulkMoveRecipes,
+  diffRecipeVersions,
+  getRecipeMetrics,
+  listRecipeVersions,
+  restoreRecipeVersion,
+  transferRunsToRecipe,
+  unenrolFromRecipe,
+} from '../domain/recipes/hubspotFeatures.js';
 import { contactsWithoutAsking } from '../domain/recipes/askFirst.js';
 import { resolveAiForFunction } from '../domain/hermes.js';
 import { planCallNextStep } from '../domain/nextStepAi.js';
@@ -868,6 +877,48 @@ export default async function recipeRoutes(
     wakeCountdown();
     reply.code(201);
     return { ...result, total: preview.total, excluded: preview.excluded };
+  });
+
+  app.post('/api/recipes/bulk-move', async (req) => {
+    personOnly(req);
+    return bulkMoveRecipes(db, req.body?.recipe_ids || req.body?.recipeIds, req.body?.folder, { actor: actorOf(req) });
+  });
+
+  app.get('/api/recipes/:id/versions', async (req) => {
+    requireOwner(accessOf(req));
+    return { versions: await listRecipeVersions(db, req.params.id) };
+  });
+
+  app.get('/api/recipes/:id/versions/diff', async (req) => {
+    requireOwner(accessOf(req));
+    return diffRecipeVersions(db, req.params.id, req.query?.from, req.query?.to);
+  });
+
+  app.post('/api/recipes/:id/versions/:version/restore', async (req) => {
+    personOnly(req);
+    return restoreRecipeVersion(db, req.params.id, req.params.version, { updateRecipeFn: updateRecipe, actor: actorOf(req) });
+  });
+
+  app.get('/api/recipes/:id/metrics', async (req) => {
+    requireOwner(accessOf(req));
+    return getRecipeMetrics(db, req.params.id);
+  });
+
+  app.post('/api/recipes/:id/unenrol', async (req) => {
+    personOnly(req);
+    return unenrolFromRecipe(db, req.params.id, {
+      runId: req.body?.runId || req.body?.run_id,
+      recordType: req.body?.recordType || req.body?.record_type,
+      recordId: req.body?.recordId || req.body?.record_id,
+    }, { actor: actorOf(req) });
+  });
+
+  app.post('/api/recipes/:id/transfer', async (req) => {
+    personOnly(req);
+    return transferRunsToRecipe(db, req.params.id, {
+      targetRecipeId: req.body?.targetRecipeId || req.body?.target_recipe_id,
+      runIds: req.body?.runIds || req.body?.run_ids,
+    }, { enrolRecordsFn: enrolRecords, actor: actorOf(req) });
   });
 
   app.post('/api/recipes/:id/runs', async (req, reply) => {

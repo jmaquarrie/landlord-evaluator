@@ -13,6 +13,7 @@ import { IF_ACTIONS } from '../../../lib/recipeSteps.js';
 import { canonicalType } from '../../../lib/recipeTypes.js';
 import { UNITS, deadline, waitLength, withDeadline, withWaitLength } from '../../../lib/recipeTiming.js';
 import { withRecordTags } from '../../../lib/recipeTags.js';
+import { objectLabelFor, objectStepPresetsFor, STEP_OBJECT_FILTER_OPTIONS } from '../../../lib/recipeObjectSteps.js';
 import { api, useLoad } from '../../api.js';
 import { ActionsMenu, ErrorNotice } from '../../components.jsx';
 import WorkflowFields from '../../pages/WorkflowFields.jsx';
@@ -25,7 +26,11 @@ import { STEP_GROUPS, STEP_TYPES, stepMeta, stepTheme } from './stepCatalogue.js
 
 // ------------------------------------------------------------------ choosing a step
 
-export function StepPicker({ onPick, onClose }) {
+export function StepPicker({ recordType, onPick, onClose }) {
+  const [objectFilter, setObjectFilter] = useState(recordType || '');
+  const activeObject = objectFilter || recordType || '';
+  const presets = objectStepPresetsFor(activeObject);
+  const objectLabel = objectLabelFor(activeObject);
   const list = (group) => (
     <div className="grid gap-2 sm:grid-cols-2">
       {STEP_TYPES.filter((s) => s.group === group).map((s) => (
@@ -43,6 +48,46 @@ export function StepPicker({ onPick, onClose }) {
   return (
     <Modal open wide title="What should happen next?" onClose={onClose} footer={<Button onClick={onClose}>Cancel</Button>}>
       <div className="space-y-3 sm:space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-paper/50 p-2.5">
+          <div className="min-w-0 text-xs text-muted">
+            {objectLabel
+              ? `Showing actions for ${objectLabel}. Contact, wait and AI steps are always available below.`
+              : 'Pick an object to see tailored actions. Contact, wait and AI steps are always available below.'}
+          </div>
+          <Select
+            aria-label="Filter actions by object"
+            value={objectFilter}
+            onChange={setObjectFilter}
+            options={STEP_OBJECT_FILTER_OPTIONS}
+            className="w-44"
+          />
+        </div>
+
+        {presets.length > 0 && (
+          <section aria-label={`Actions for ${objectLabel}`} className="space-y-1.5">
+            <Heading size="label">Actions for {objectLabel}</Heading>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {presets.map((preset) => {
+                const base = stepMeta(preset.type);
+                return (
+                  <button
+                    key={`${activeObject}:${preset.label}`}
+                    type="button"
+                    onClick={() => onPick({ ...base, ...preset, defaultConfig: { ...(base.defaultConfig || {}), ...(preset.defaultConfig || {}) } })}
+                    className="panel flex min-h-[52px] items-start gap-2.5 border-brand/30 px-3 py-2 text-left transition hover:border-brand hover:shadow-card-hover"
+                  >
+                    <span className={cx('mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', stepTheme(preset.type).iconBox)}>{base.icon}</span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold text-ink">{preset.label}</span>
+                      <span className="block text-xs leading-snug text-muted">{preset.description}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
         {STEP_GROUPS.map((g) => (g.folded
           ? <details key={g.id}><summary className="text-sm">{g.label}</summary><div className="mt-2">{list(g.id)}</div></details>
           : <section key={g.id} aria-label={g.label} className="space-y-1.5"><Heading size="label">{g.label}</Heading>{list(g.id)}</section>))}
