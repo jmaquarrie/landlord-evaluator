@@ -79,3 +79,12 @@ export function daysAway(today, iso) {
   const n = Math.round((Date.parse(iso) - Date.parse(today)) / 86400000);
   return n <= 0 ? 'Today' : n === 1 ? 'Tomorrow' : `${n} days`;
 }
+
+// Today uses calendar entries only. The full calendar still includes task due dates.
+export function todaySchedule({ viewings = [] }, day) {
+  const until = shiftDay(day, 8); // Exclusive end of today plus seven more days.
+  return calendarRows(viewings).filter(event => {
+    const date = calendarDay(event.scheduled_for);
+    return event.event_type !== 'task' && event.status !== 'cancelled' && date >= day && date < until;
+  });
+}

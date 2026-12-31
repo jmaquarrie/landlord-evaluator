@@ -934,7 +934,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
       )}
 
       {pickerIndex !== null && (
-        <StepPicker onPick={(s) => insertStepAt(pickerIndex, s)} onClose={() => setPickerIndex(null)} />
+        <StepPicker recordType={forType} onPick={(s) => insertStepAt(pickerIndex, s)} onClose={() => setPickerIndex(null)} />
       )}
 
       {editingStepIdx !== null && steps[editingStepIdx] && (

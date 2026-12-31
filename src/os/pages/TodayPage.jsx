@@ -1,6 +1,6 @@
 import { AskMaestro, Automations, FocusFigures, FocusHeader, Health, Schedule, ScheduleList, TodaySettings } from '../components/TodayFocus.jsx';
 import HiddenReports from '../components/HiddenReports.jsx';
-import { calendarDay, calendarRows, shiftDay } from '../../lib/calendar.js';
+import { calendarDay, todaySchedule } from '../../lib/calendar.js';
 import { isWide } from '../../lib/reportWidths.js';
 import { NoReportMenu } from '../components/ReportMenu.jsx';
 import LinkedText from '../components/LinkedText.jsx';
@@ -314,7 +314,7 @@ function TasksCard({ items, all }) {
   );
 }
 
-const CAL_DOT = { Tasks: 'bg-emerald-600', Viewings: 'bg-brand', Synced: 'bg-indigo-500', Manual: 'bg-sky-600' };
+const CAL_DOT = { Viewings: 'bg-brand', Synced: 'bg-indigo-500', Manual: 'bg-sky-600' };
 
 function CalendarCard({ entries, day }) {
   return (
@@ -369,7 +369,6 @@ function Dashboard({ focus }) {
   if (data.loading && !data.data) return <div className="space-y-4"><SkeletonStats count={4} /><SkeletonCards count={3} /></div>;
   if (!data.data) return <ErrorNotice error={data.error} onRetry={data.reload} />;
   const { items, work, emails, runs, notices, waiting, recent = [] } = data.data;
-  const { tasks, viewings } = work;
 
   const urgent = items.filter((i) => i.alert);
   const attention = [
@@ -383,9 +382,7 @@ function Dashboard({ focus }) {
   const activeDeals = deals.filter((d) => !isInactiveDeal(d, settings)).length;
   const newListingsCount = researchSummary.data?.newCount || 0;
   const profit = figures.data?.[PROFIT_THIS_MONTH];
-  // Viewings, calendar events and tasks for the next 7 days (F-740).
-  const coming = calendarRows(viewings, tasks || [])
-    .filter((v) => v.status !== 'cancelled' && calendarDay(v.scheduled_for) >= day && calendarDay(v.scheduled_for) <= shiftDay(day, 7));
+  const coming = todaySchedule(work, day);
 
   const tiles = [
     { page: 'deal-inbox', label: 'Opportunities to review', name: 'New opportunities', href: '#/deal-inbox?status=new', value: researchSummary.data ? newListingsCount.toLocaleString('en-GB') : '—', tone: newListingsCount > 0 ? 'accent' : 'neutral',

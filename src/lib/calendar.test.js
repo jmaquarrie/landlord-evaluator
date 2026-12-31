@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {calendarDay,calendarRows,dayTimeline,daysAway,daysShown,entryDays,weekOf} from './calendar.js';
+import {calendarDay,calendarRows,dayTimeline,daysAway,daysShown,entryDays,todaySchedule,weekOf} from './calendar.js';
 
 describe('global calendar',()=>{
   it('uses UK calendar dates including summer time and weeks across the new year',()=>{
@@ -45,4 +45,21 @@ it('names the project and its property above a task (F-423)', () => {
 
 it('says how far off a day is (F-587)', () => {
   expect(['2026-12-27', '2026-12-28', '2027-01-02'].map((d) => daysAway('2026-12-27', d))).toEqual(['Today', 'Tomorrow', '6 days']);
+});
+
+it('keeps viewings, synced and manual events in Today without task dates', () => {
+  const day = '2026-12-31';
+  const rows = todaySchedule({
+    tasks: [{ id: 'task', due_on: day }],
+    viewings: [
+      { id: 'later', scheduled_for: '2027-01-08' },
+      { id: 'last', scheduled_for: '2027-01-07' },
+      { id: 'manual', scheduled_for: '2027-01-06', event_type: 'event' },
+      { id: 'viewing', scheduled_for: day, status: 'completed' },
+      { id: 'synced', scheduled_for: '2027-01-02', source: 'ical:personal' },
+      { id: 'cancelled', scheduled_for: day, status: 'cancelled' },
+      { id: 'task-event', scheduled_for: day, event_type: 'task' },
+    ],
+  }, day);
+  expect(rows.map(row=>row.category)).toEqual(['Viewings','Synced','Manual','Viewings']);
 });

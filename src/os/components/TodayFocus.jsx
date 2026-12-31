@@ -202,8 +202,8 @@ export function Schedule({ entries, day, dots }) {
     <section className="panel flex min-w-0 flex-col p-3 sm:p-4">
       <PanelTitle
         title="Today’s schedule"
-        href={session.can('calendar') && session.isOwner ? '#/viewings' : '#/tasks'}
-        link={session.can('calendar') && session.isOwner ? 'Calendar' : 'Tasks'}
+        href={session.can('calendar') && session.isOwner ? '#/viewings' : null}
+        link="Calendar"
       />
       <ScheduleList entries={entries} day={day} dots={dots} />
       <div className="mt-2 flex flex-wrap justify-between gap-2 border-t border-line pt-2">
@@ -410,7 +410,7 @@ export function AskMaestro() {
 }
 
 export function ScheduleList({ entries, day, dots }) {
-  const list = entries.filter(v => v.status !== 'completed').slice(0, 5);
+  const list = entries.slice(0, 5);
   const next = list.findIndex(v => calendarDay(v.scheduled_for) > day);
   return <>
       {!list.length && (
@@ -432,7 +432,7 @@ export function ScheduleList({ entries, day, dots }) {
                 {calendarDay(v.scheduled_for) > day && (
                   <span className="block text-xs text-muted">{daysAway(day, calendarDay(v.scheduled_for))}</span>
                 )}
-                {v.category === 'Tasks' ? 'Due' : v.all_day ? 'All day' : calendarTime(v.scheduled_for)}
+                {v.all_day ? 'All day' : calendarTime(v.scheduled_for)}
               </span>
               <span className="relative mt-1 border-l border-dashed border-edge group-last:border-transparent">
                 <span className={cx('absolute -left-1 top-2 h-2 w-2 rounded-full', dots[v.category])} />
