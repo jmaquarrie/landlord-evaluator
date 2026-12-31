@@ -2,42 +2,44 @@
 // place of the main side menu while you are in Settings; on a phone it is the first page of Settings.
 // Anything about servers, keys and other programs goes under Advanced.
 export const SETTINGS_GROUPS = [
-  { label: 'You and your team', hint: 'Sign-in, look, alerts and who has access', items: [
+  { label: 'Personal', hint: 'Sign-in, display and alerts', items: [
     { id: 'account', label: 'My account' },
     { id: 'appearance', label: 'Appearance' },
     { id: 'notifications', label: 'Notifications' },
+  ] },
+  { label: 'Workspace', hint: 'Access, records and reusable templates', items: [
     { id: 'users', label: 'People and access', admin: true },
+    { id: 'fields', label: 'Custom fields' },
+    { id: 'lists', label: 'Lists' },
+    { id: 'templates', label: 'Project templates' },
   ] },
-  { label: 'Connections, email and files', hint: 'What NectarOS is joined to, mailboxes, Google and where files are kept', items: [
-    { id: 'connections', label: 'Connections' },
-    { id: 'email', label: 'Email' },
-    { id: 'calendar', label: 'Calendar' },
-    { id: 'drive', label: 'Files and scans' },
-  ] },
-  { label: 'Properties and money', hint: 'Rules and limits for each part of the app, and FreeAgent', items: [
+  { label: 'Property management', hint: 'Property, deal, finance and task defaults', items: [
     { id: 'portfolio', label: 'Portfolio' },
     { id: 'deals', label: 'Deals' },
     { id: 'work', label: 'Work' },
     { id: 'finance', label: 'Finance and FreeAgent' },
   ] },
-  { label: 'Fields, lists and templates', hint: 'What each record holds, and what projects start with', items: [
-    { id: 'fields', label: 'Custom fields' },
-    { id: 'lists', label: 'Lists' },
-    { id: 'templates', label: 'Project templates' },
+  { label: 'Integrations', hint: 'Accounts, communications and files', items: [
+    { id: 'connections', label: 'Connected services' },
+    { id: 'email', label: 'Email' },
+    { id: 'calendar', label: 'Calendar' },
+    { id: 'recipes', label: 'Phone and messaging' },
+    { id: 'drive', label: 'Files and scans' },
   ] },
-  { label: 'AI and automation', hint: 'The assistant, what runs by itself, and calls', items: [
-    { id: 'sending', label: 'Message approval' },
-    { id: 'ai', label: 'AI and Hermes' },
-    { id: 'autopilot', label: 'Autopilot & rules' },
-    { id: 'agents', label: 'Agents' },
-    { id: 'recipes', label: 'Recipes & calls' },
+  { label: 'AI and automation', hint: 'Agents, schedules, spending and approvals', items: [
+    { id: 'ai', label: 'Maestro and AI providers' },
+    { id: 'agents', label: 'Agent workshop' },
+    { id: 'usage', label: 'Usage and spending' },
+    { id: 'autopilot', label: 'Automation rules' },
+    { id: 'sending', label: 'Approvals and safety' },
   ] },
-  { label: 'Advanced', hint: 'Server, backups, web address and other programs', items: [
+  { label: 'Advanced', hint: 'Diagnostics, hosting and developer tools', items: [
+    { id: 'health', label: 'System health' },
     { id: 'server', label: 'Server, data and import' },
-    { id: 'domain', label: 'Domain' },
+    { id: 'domain', label: 'Web address' },
     { id: 'workflows', label: 'n8n' },
-    { id: 'mcp', label: 'Outside agents' },
-    { id: 'enhancements', label: 'Enhancements' },
+    { id: 'mcp', label: 'External AI access' },
+    { id: 'enhancements', label: 'Feedback and enhancements' },
   ] },
 ];
 

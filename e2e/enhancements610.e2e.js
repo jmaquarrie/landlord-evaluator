@@ -113,6 +113,7 @@ test('rent received can be changed, and tied to a transaction that fills it in',
 
 test('the Companies House key has a box in Settings › Connections', async ({ page, open }) => {
   await open('/settings/connections');
+  await page.getByRole('button',{name:'Add integration'}).click();
   await page.getByRole('button', { name: 'Set up Companies House' }).click();
   const popup = page.getByRole('dialog', { name: 'Companies House' });
   await expect(popup.getByRole('button', { name: 'Save key' })).toBeDisabled();

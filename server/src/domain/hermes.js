@@ -1,3 +1,4 @@
+import { assignedAgent } from '../../../src/lib/agentChoice.js';
 // Chat with your Hermes agent from inside the app.
 //
 // Hermes Agent (Nous Research) has an OpenAI-compatible API server: set API_SERVER_ENABLED=true and
@@ -452,27 +453,14 @@ export async function chat(db, { conversationId = null, message, context = null,
 export async function defaultAgentFor(db, role = null, explicit = null) {
   if (explicit) return explicit;
   const defaults = (await setting(db, 'agent_defaults')) || {};
-  const pick = (key) => (typeof defaults[key] === 'string' && defaults[key].trim() ? defaults[key].trim() : null);
-  if (role) {
-    const direct = pick(role);
-    if (direct) return direct;
-    const parent={
-      recipe_email:'recipes_builder',recipe_review:'recipes',call_next:'calls',
-      email:'email_drafts',listing_contact:'research',invoice:'finance',weekly:'finance',strategy:'finance',record_summary:'chat',
-    }[role];
-    if(parent && pick(parent)) return pick(parent);
-    if (['recipe_email','recipes_builder','call_next'].includes(role) && pick('recipes')) return pick('recipes');
-    if (role==='email' && pick('email_sync')) return pick('email_sync');
-    if (role === 'calls' && pick('recipes')) return pick('recipes');
-    if (role === 'email_drafts' && pick('email_sync')) return pick('email_sync');
-    if (role === 'deals' && pick('research')) return pick('research');
-    if (role === 'research' && pick('deals')) return pick('deals');
-  }
+  const chosen = assignedAgent(defaults,role);
+  if (chosen) return chosen;
   if (role === 'email_sync' || role === 'email_drafts') {
     const email = (await setting(db, 'email')) || {};
     if (email.agent) return email.agent;
   }
-  if (pick('chat')) return pick('chat');
+  const chatAgent = assignedAgent(defaults,'chat');
+  if (chatAgent) return chatAgent;
   return (await hermesSettings(db)).agent || null;
 }
 

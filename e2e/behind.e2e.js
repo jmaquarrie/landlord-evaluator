@@ -15,14 +15,15 @@ test('an event says whose it is', async ({ page, open }) => {
   await expect(page.locator('main').getByRole('link', { name: /Viewing: Alpha Avenue/ }).getByRole('img', { name: 'Owner: Sam Sample' })).toBeVisible();
 });
 
-test('Settings opens on your own account, which is first in the list on a phone', async ({ page, open, isMobile }) => {
+test('Settings opens an overview for owners and puts account first on phones', async ({ page, open, isMobile }) => {
   await open('/settings');
   if (isMobile) {
     const first = page.locator('main li a').filter({ visible: true }).first();
     await expect(first).toHaveText('My account');
     await first.click();
   }
-  await expect(page.getByRole('heading', { level: 1, name: 'My account' })).toBeAttached();
+  if (isMobile) await expect(page.getByRole('heading', { level: 1, name: 'My account' })).toBeAttached();
+  else await expect(page.getByRole('heading', { name: 'Workspace overview' })).toBeVisible();
 });
 
 test('a point on a Finance chart opens the month behind it', async ({ page, open }) => {

@@ -1,3 +1,8 @@
+import { agentChoice } from '../../lib/agentChoice.js';
+import { useComputer } from '../../lib/phone.js';
+import { useUnsavedGuard } from '../../lib/useUnsavedGuard.js';
+import SettingsHome, { WorkspaceLinks } from './SettingsHome.jsx';
+import { useSharedSettings, saveSetting } from '../settingsData.js';
 import { syncCalendar } from '../calendarSync.js';
 // Everything configurable lives here: custom fields, lists, templates (versioned), rules and
 // thresholds (effective-dated), automations, users and access, and the server connection.
@@ -56,6 +61,7 @@ const N8nKeySettings = lazy(() => import('../components/N8nKeySettings.jsx'));
 const ConnectionsSettings = lazy(() => import('./ConnectionsSettings.jsx'));
 const AgentsSettings = lazy(() => import('./AgentsSettings.jsx'));
 const WorkflowSettings = named(() => import('./WorkflowSettings.jsx'), 'WorkflowSettings');
+const RecipeSafety = named(() => import('./RecipesSettings.jsx'), 'RecipeSafety');
 const RecipesSettings = lazy(() => import('./RecipesSettings.jsx'));
 const AutopilotSettings = lazy(() => import('./AutopilotSettings.jsx'));
 const AppearanceSettings = lazy(() => import('./AppearanceSettings.jsx'));
@@ -72,8 +78,26 @@ import FormModal, { Fields, More } from '../components/FormModal.jsx';
 
 export default function SettingsPage({ section }) {
   const session = useSession();
+  const computer = useComputer();
   const mine = session.status !== 'ready' || session.isAdmin;
-  const active = settingsSection(section, mine);
+  const active = !section && session.isAdmin ? 'overview' : settingsSection(section, mine);
+  useEffect(() => {
+    const {card} = hashQuery();
+    if (!card || !session.isAdmin) return;
+    const moved = {
+      'Global kill switch': ['sending','Pause all recipes'],
+      'Global safety limits': ['sending','Recipe safety limits'],
+      'Call triage rules': ['recipes','Incoming call handling'],
+      'How agents handle calls': ['recipes','Guidance for AI calls'],
+      'AI spending cap': ['usage',card],
+      'Model token costs': ['usage','AI pricing'],
+      'Switches on the server': ['health','Server diagnostics'],
+      'Background jobs': ['health',card],
+    }[card];
+    if (card === 'Approval history') window.location.replace('#/history?approvals=1');
+    else if (Array.isArray(moved) && (active !== moved[0] || card !== moved[1]))
+      window.location.replace('#/settings/'+moved[0]+'?'+new URLSearchParams({...hashQuery(),card:moved[1]}));
+  }, [active,session.isAdmin,hashQuery().card]);
   const groups = settingsGroups(mine);
   const search = useSettingsSearch();
   const page = useRef(null);
@@ -109,8 +133,12 @@ export default function SettingsPage({ section }) {
         <div ref={page} className="max-w-5xl">
         <Suspense fallback={<SkeletonList rows={5} />}>
         <div className="min-w-0 space-y-3 sm:space-y-4">
+          {session.isAdmin && <WorkspaceLinks active={active} />}
           {active === 'server' ? <><ServerSection />{session.status === 'ready' && session.isAdmin && <><ImportSection /><OnsRentsImport /><OtherSettings /></>}</> : active === 'appearance' ? <AppearanceSettings>{session.status === 'ready' && <MobileBottomNavSettingsCard />}</AppearanceSettings> : session.status !== 'ready' ? <ConnectPanel /> : (
             <>
+              {active === 'overview' && computer && <SettingsHome />}
+              {active === 'health' && <><AutopilotSettings jobsOnly /><ServerDiagnostics /></>}
+              {active === 'usage' && <AssistantSettingsSection />}
               {active === 'account' && <AccountSection />}
               {active === 'notifications' && <><NotificationSettings />{session.isAdmin && <FoldingCards search={false}><AlertRules /></FoldingCards>}</>}
               {active === 'drive' && <><StorageSettings /><FoldingCards search={false}><UploadLinksCard /><ScanRules /></FoldingCards></>}
@@ -126,14 +154,14 @@ export default function SettingsPage({ section }) {
               {active === 'recipes' && (
                 <RecipesSettings />
               )}
-              {active === 'sending' && <><SendingSettings /><FoldingCards search={false}><ApprovalRules /></FoldingCards></>}
+              {active === 'sending' && <><RecipeSafety /><SendingSettings /><FoldingCards search={false}><ApprovalRules /></FoldingCards></>}
               {active === 'autopilot' && session.isAdmin && <FoldingCards placeholder="Find an autopilot setting"><AutopilotSettings /><AutomationsSection /></FoldingCards>}
               {active === 'users' && <UsersSection />}
               {active === 'mcp' && session.isAdmin && <McpSettings />}
               {active === 'domain' && session.isAdmin && <FoldingCards placeholder="Find a domain setting"><DomainSettings /></FoldingCards>}
               {active === 'connections' && session.isAdmin && <ConnectionsSettings />}
               {active === 'email' && <EmailSettingsSection />}
-              {active === 'ai' && <FoldingCards><MaestroSettingsCard /><HermesSettings /><RecordSummarySettings /><AssistantSettingsSection /></FoldingCards>}
+              {active === 'ai' && <FoldingCards><MaestroSettingsCard /><AgentDefaultsCard /><HermesSettings /><RecordSummarySettings /></FoldingCards>}
               {active === 'calendar' && <><CalendarSettings /><CalendarN8nSyncCard /></>}
               {active === 'enhancements' && session.isAdmin && <EnhancementsSettings />}
             </>
@@ -956,53 +984,24 @@ function TemplateEditor({ template, versions, canEdit, onPick, onSaved }) {
 
 // ---------------------------------------------------------------- Automations
 function AutomationsSection() {
-  const session = useSession();
-  const rules = useLoad(() => api.get('/api/automation-rules', { sort: 'name' }), 'rules');
-  const [error, setError] = useState(null);
-  const patch = async (r, p) => {
-    setError(null);
-    try {
-      const upd = await api.patch(`/api/automation-rules/${r.id}`, p);
-      rules.setData((l) => l.map((x) => (x.id === r.id ? upd : x)));
-    } catch (e) {
-      setError(e);
-    }
-  };
-  const describeTrigger = (t) => String(t || '').replaceAll('_', ' ').replaceAll('.', ' › ');
-  const describeConditions = (c) => Object.entries(c || {})
-    .map(([k, v]) => `${k.replaceAll('_', ' ')}: ${Array.isArray(v) ? v.join(', ') : String(v)}`)
-    .join(' · ');
-  return (
-    <Card fold title="Legacy event rules" subtitle="Earlier automatic rules — recipes replace these">
-      <ErrorNotice error={error || rules.error} />
-      {rules.loading ? <Loading /> : (
-        <ul className="divide-y divide-line">
-          {(rules.data || []).map((r) => {
-            const cond = describeConditions(r.conditions);
-            return (
-              <li key={r.id} className="flex flex-wrap items-center gap-4 py-3">
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm font-medium">{r.name}</div>
-                  <div className="text-xs text-muted">When {describeTrigger(r.trigger)}{cond ? ` (${cond})` : ''} — {r.action?.do?.replace(/_/g, ' ')}</div>
-                </div>
-                <Toggle label="Enabled" checked={r.enabled} onChange={(v) => session.isAdmin && patch(r, { enabled: v })} />
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </Card>
-  );
+  return <Card title="Recipes" info="Recipes run when their start conditions are met. Earlier event rules remain in configuration exports.">
+    <div className="flex flex-wrap gap-2">
+      <Button href="#/recipes">Manage recipes</Button>
+      <Button href="#/recipes/marketplace">Recipe marketplace</Button>
+      <Button href="#/settings/health">Background jobs</Button>
+    </div>
+  </Card>;
 }
 
 // ---------------------------------------------------------------- Users
 function SignInLinksCard() {
-  const cfg = useLoad(() => api.get('/api/config/settings').then((all) => all.sign_in || {}), 'sign-in-cfg');
+  const shared = useSharedSettings();
+  const cfg = {...shared,data:shared.data?.sign_in};
   const [error, setError] = useState(null);
   if (cfg.loading) return null;
   const save = async (patch) => {
     setError(null);
-    try { await api.put('/api/config/settings/sign_in', { value: { ...cfg.data, ...patch } }); cfg.reload(); } catch (e) { setError(e); }
+    try { await saveSetting('sign_in',cfg.data,{...cfg.data,...patch}); cfg.reload(); } catch (e) { setError(e); }
   };
   return (
     <Card title="Sign-in links" info="Email sign-in links, sent by n8n">
@@ -1213,23 +1212,40 @@ const AGENT_GROUPS = [
 
 const MIXED_AGENT = '__mixed__';
 
+function AgentCheck({agent,label,disabled}) {
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState('');
+  async function test() {
+    setBusy(true);
+    try {
+      const result=await api.post('/api/hermes/connections/'+encodeURIComponent(agent.connection)+'/test',{});
+      setMessage(result.ok?'Provider responded.':'Provider health check failed.');
+    } catch(e) { setMessage(e.message); } finally { setBusy(false); }
+  }
+  return <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+    <span>{agent ? 'Uses '+(agent.name||agent.model)+' · '+agent.connectionLabel : 'No listed agent. Check the provider or server fallback.'}</span>
+    {agent && <TextButton disabled={busy||disabled} aria-label={'Test provider for '+label} onClick={test}>{busy?'Testing…':'Test provider'}</TextButton>}
+    {message && <span role="status">{message}</span>}
+  </div>;
+}
+
 function AgentDefaultsCard() {
   const session = useSession();
-  const settings = useLoad(() => api.get('/api/config/settings'), 'agent-defaults-settings');
-  const agentsLoad = useLoad(() => api.get('/api/hermes/agents').catch(() => ({ agents: [], errors: [] })), 'agent-defaults-list');
+  const settings = useSharedSettings();
+  const agentsLoad = useLoad(() => api.get('/api/hermes/agents'), 'agent-defaults-list');
   const [msg, setMsg] = useState(null);
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
 
   if (settings.loading) return <Loading />;
   const defaults = settings.data?.agent_defaults || {};
-  const hermesAgent = settings.data?.hermes_chat?.agent || '';
+
   const agents = agentsLoad.data?.agents || [];
 
   const valueOf = (key) => defaults[key] || (key === 'research' ? defaults.deals || '' : '');
 
   const saveKeys = async (keys, value) => {
-    if (!session.isAdmin || value === MIXED_AGENT) return;
+    if (!settings.data || !session.isAdmin || value === MIXED_AGENT) return;
     setError(null);
     setMsg(null);
     setSaving(true);
@@ -1240,7 +1256,7 @@ function AgentDefaultsCard() {
         if (fn === 'research') patch.deals = value;
       }
       const next = { ...defaults, ...patch };
-      await api.put('/api/config/settings/agent_defaults', { value: next });
+      await saveSetting('agent_defaults',settings.data.agent_defaults,next);
       settings.setData((prev) => ({ ...(prev || {}), agent_defaults: next }));
       setMsg('Default agent saved.');
     } catch (e) {
@@ -1255,7 +1271,7 @@ function AgentDefaultsCard() {
     const connectionAgents = agents.filter((a) => !(a.isWorkshop || String(a.id || '').startsWith('workshop::')));
     const base = [
       ...(mixed ? [{ value: MIXED_AGENT, label: 'Mixed — see overrides below' }] : []),
-      { value: '', label: hermesAgent ? 'Use global default agent' : 'Use global default (none set)' },
+      { value: '', label: 'Use default' },
       ...workshopAgents.map((a) => ({
         value: a.id,
         group: 'Your agents',
@@ -1291,12 +1307,13 @@ function AgentDefaultsCard() {
         </div>
       }
     >
-      <ErrorNotice error={error || settings.error} />
+      <ErrorNotice error={error || settings.error || agentsLoad.error} onRetry={settings.reload} />
       {msg && <div className="mb-3"><Notice tone="success">{msg}</Notice></div>}
+      {agentsLoad.data?.errors?.map(e=><Notice key={e.connection} tone="warning">{e.error}</Notice>)}
       {!agentsLoad.loading && agents.length === 0 && (
         <div className="mb-3">
           <Notice tone="warning">
-            No agents loaded yet. Connect a Hermes server above or build custom agents in <a href="#/settings/agents" className="font-semibold underline">Agents</a>.
+            No agents loaded yet. Connect an AI provider or build custom agents in <a href="#/settings/agents" className="font-semibold underline">Agents</a>.
           </Notice>
         </div>
       )}
@@ -1324,6 +1341,7 @@ function AgentDefaultsCard() {
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           {AGENT_FUNCTIONS.map((fn) => {
             const val = valueOf(fn.key);
+            const effective = agentChoice(settings.data || {},fn.key);
             return (
               <div key={fn.key} className="min-w-0">
                 <Select
@@ -1334,6 +1352,7 @@ function AgentDefaultsCard() {
                   onChange={(v) => saveKeys([fn.key], v)}
                   options={optionsFor(val)}
                 />
+                <AgentCheck key={effective || 'none'} agent={agents.find(a=>a.id===effective)} label={fn.label} disabled={saving} />
               </div>
             );
           })}
@@ -1345,37 +1364,14 @@ function AgentDefaultsCard() {
 
 // ---------------------------------------------------------------- Assistant & AI (F-86, F-87, F-88)
 
-const CLIENT_DEFAULT_MODEL_COSTS = {
-  'gpt-4o': { in: 2.5, out: 10, currency: 'USD' },
-  'gpt-4o-mini': { in: 0.15, out: 0.6, currency: 'USD' },
-  'gpt-4.1': { in: 2, out: 8, currency: 'USD' },
-  'gpt-4.1-mini': { in: 0.4, out: 1.6, currency: 'USD' },
-  'o1': { in: 15, out: 60, currency: 'USD' },
-  'o3-mini': { in: 1.1, out: 4.4, currency: 'USD' },
-  'o4-mini': { in: 1.1, out: 4.4, currency: 'USD' },
-  'claude-3.5-sonnet': { in: 3, out: 15, currency: 'USD' },
-  'claude-3-5-sonnet': { in: 3, out: 15, currency: 'USD' },
-  'claude-3.7-sonnet': { in: 3, out: 15, currency: 'USD' },
-  'claude-sonnet-4': { in: 3, out: 15, currency: 'USD' },
-  'claude-3.5-haiku': { in: 0.8, out: 4, currency: 'USD' },
-  'gemini-2.5-flash': { in: 0.15, out: 0.6, currency: 'USD' },
-  'gemini-2.5-pro': { in: 1.25, out: 10, currency: 'USD' },
-  'gemini-2.0-flash': { in: 0.1, out: 0.4, currency: 'USD' },
-  'deepseek-chat': { in: 0.27, out: 1.1, currency: 'USD' },
-  'deepseek-reasoner': { in: 0.55, out: 2.19, currency: 'USD' },
-};
+const EMPTY_MODEL_COSTS = {};
 
-const KIND_LABEL = { email: 'Email', message: 'Message', ledger: 'Books', freeagent: 'FreeAgent', task: 'Task', payment: 'Payment', other: 'Other' };
-const whenIso = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
-const gbp2 = (n) => `£${Number(n || 0).toFixed(2)}`;
+const gbp2 = (n) => '£' + Number(n || 0).toFixed(2);
 
 function AssistantSettingsSection() {
   const session = useSession();
   const budget = useLoad(() => api.get('/api/ai/budget'), 'assistant-budget');
-  const cfg = useLoad(() => api.get('/api/agent/config'), 'assistant-agentcfg');
-  const settings = useLoad(() => api.get('/api/config/settings'), 'assistant-settings');
-  const history = useLoad(() => api.get('/api/approvals', { limit: 50 }), 'assistant-approval-history');
-  const [reindex, setReindex] = useState(null);
+  const settings = useSharedSettings();
   const [capInput, setCapInput] = useState('');
   const [warnInput, setWarnInput] = useState('');
   const [capSaving, setCapSaving] = useState(false);
@@ -1385,13 +1381,16 @@ function AssistantSettingsSection() {
   const aiBudget = settings.data?.ai_budget || {};
   const savedCapStr = aiBudget.monthlyCapGbp != null ? String(aiBudget.monthlyCapGbp) : '';
   const savedWarnStr = aiBudget.warnAtPercent != null ? String(aiBudget.warnAtPercent) : '80';
-  const capDirty = capInput !== savedCapStr || warnInput !== savedWarnStr;
+  const [baseline,setBaseline] = useState(null);
+  const capDirty = !!baseline && (capInput !== baseline.cap || warnInput !== baseline.warn);
+  useUnsavedGuard(capDirty);
   useEffect(() => {
-    if (settings.data) {
+    if (settings.data && !capDirty) {
+      setBaseline({cap:savedCapStr,warn:savedWarnStr,original:settings.data.ai_budget});
       setCapInput(savedCapStr);
       setWarnInput(savedWarnStr);
     }
-  }, [settings.data, savedCapStr, savedWarnStr]);
+  }, [settings.data, savedCapStr, savedWarnStr, capDirty]);
 
   if (budget.loading || settings.loading) return <Loading />;
   const b = budget.data;
@@ -1403,11 +1402,13 @@ function AssistantSettingsSection() {
     setCapMsg(null);
     setCapSaving(true);
     try {
-      const monthlyCapGbp = capInput.trim() === '' ? 0 : Math.max(0, Number(capInput) || 0);
+      if (!baseline) throw new Error('Wait for settings to load.');
+      const monthlyCapGbp = Number(capInput);
+      if (!Number.isFinite(monthlyCapGbp) || monthlyCapGbp < 0) throw new Error('Enter a valid non-negative monthly cap.');
       const warnAtPercent = warnInput.trim() === '' ? 80 : Math.min(100, Math.max(1, Number(warnInput) || 80));
-      await api.put('/api/config/settings/ai_budget', {
-        value: { ...aiBudget, monthlyCapGbp, warnAtPercent },
-      });
+      const updated = await saveSetting('ai_budget',baseline.original,{...aiBudget,monthlyCapGbp,warnAtPercent});
+      settings.setData(old=>({...old,ai_budget:updated.value}));
+      setBaseline(null);
       setCapMsg('Monthly cap saved.');
       settings.reload();
       budget.reload();
@@ -1418,20 +1419,8 @@ function AssistantSettingsSection() {
     }
   };
 
-  const doReindex = async () => {
-    setReindex('Reading…');
-    try {
-      const r = await api.post('/api/documents/reindex', {});
-      setReindex(`Checked ${r.checked}: ${r.ok} with text, ${r.ocr || 0} read by OCR, ${r.ocr_pending || 0} being read, ${r.no_text} without text, ${r.failed} failed.`);
-      cfg.reload();
-    } catch (e) {
-      setReindex(e.message);
-    }
-  };
-
   return (
     <>
-      <AgentDefaultsCard />
       <ErrorNotice error={budget.error || settings.error} onRetry={budget.reload} />
       {b && (
         <Card
@@ -1441,7 +1430,8 @@ function AssistantSettingsSection() {
           <FigureRow label="AI spend">
             <Stat label="Spent" value={gbp2(b.spent)} hint={b.reserved > 0 ? `${gbp2(b.reserved)} held for pending jobs` : undefined} />
             <Stat label="Monthly cap" value={b.cap ? gbp2(b.cap) : 'None'} />
-            <Stat label="Tokens" value={b.tokens.toLocaleString('en-GB')} />
+            <Stat label="Projected spend" value={gbp2(b.spent * new Date(new Date().getFullYear(), new Date().getMonth()+1,0).getDate() / new Date().getDate())} hint="At this month’s daily average" />
+            <Stat label="Tokens"  value={b.tokens.toLocaleString('en-GB')} />
           </FigureRow>
 
           {b.cap > 0 && (
@@ -1511,39 +1501,22 @@ function AssistantSettingsSection() {
         </Card>
       )}
 
-      <ModelCostsCard
-        savedCosts={settings.data?.model_costs || {}}
-        budgetData={b}
-        canEdit={session.isAdmin}
-        onSaved={() => { settings.reload(); budget.reload(); }}
-      />
-
-      <Card fold title="Switches on the server" subtitle="Server options from .env and document reading" info="Set in the .env file on the machine NectarOS runs on. The name to set is in brackets">
-        <ul className="space-y-2 text-sm">
-          <li className="flex flex-wrap items-center justify-between gap-2"><span>Approvals sent to n8n for phone buttons (APPROVAL_WEBHOOK_URL)</span><Tag tone={cfg.data?.approvalWebhook ? 'success' : 'neutral'}>{cfg.data?.approvalWebhook ? 'On' : 'Off'}</Tag></li>
-          <li className="flex flex-wrap items-center justify-between gap-2"><span>Home Assistant notifications, if you use it (HA_URL, HA_TOKEN, HA_NOTIFY_SERVICE)</span><Tag tone={cfg.data?.homeAssistant ? 'success' : 'neutral'}>{cfg.data?.homeAssistant ? 'On' : 'Off'}</Tag></li>
-          <li className="flex flex-wrap items-center justify-between gap-2"><span>Approve from the phone (APPROVAL_TOKEN)</span><Tag tone={cfg.data?.approvalToken ? 'success' : 'neutral'}>{cfg.data?.approvalToken ? 'On' : 'Off'}</Tag></li>
-          <li className="flex flex-wrap items-center justify-between gap-2"><span>Reading photos and scanned PDFs (Tesseract OCR on the server)</span><Tag tone={cfg.data?.ocr ? 'success' : 'neutral'}>{cfg.data?.ocr ? 'On' : 'Not installed'}</Tag></li>
-          <li className="flex flex-wrap items-center justify-between gap-2"><span>AI answers for Ask Docs (ASK_AI_* or STATEMENT_AI_*)</span><Tag tone={cfg.data?.askAiModel ? 'success' : 'neutral'}>{cfg.data?.askAiModel || 'Off: search only'}</Tag></li>
-        </ul>
-        <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4 text-sm">
-          <span>Documents read for search: {Object.entries(cfg.data?.documents || {}).map(([k, n]) => `${n} ${k.replace('_', ' ')}`).join(', ') || 'none yet'}</span>
-          <Button onClick={doReindex}>Read new documents</Button>
-          {reindex && <span className="text-muted">{reindex}</span>}
-        </div>
-      </Card>
-
-      <Card fold title="Approval history" subtitle="Recent approved, rejected and expired proposals" padded={false}>
-        <Table rows={history.data || []} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">Nothing yet.</p>}
-          columns={[
-            { key: 'title', label: 'What', render: (a) => <div><div className="font-medium">{a.title}</div><div className="text-xs text-muted">{KIND_LABEL[a.kind] || a.kind} · from {a.requested_by} · run by {a.executor}</div></div> },
-            { key: 'created_at', label: 'Asked', render: (a) => whenIso(a.created_at) },
-            { key: 'status', label: 'Status', render: (a) => <Tag tone={{ pending: 'warning', approved: 'accent', done: 'success', rejected: 'neutral', failed: 'danger', expired: 'neutral', withdrawn: 'neutral' }[a.status]}>{a.status}</Tag> },
-            { key: 'decided_by', label: 'Decided', render: (a) => (a.decided_by ? `${a.decided_by}, ${whenIso(a.decided_at)}` : '—') },
-          ]} />
-      </Card>
+      <PricingSettings settings={settings} budget={budget} />
     </>
   );
+}
+
+function PricingSettings({settings,budget}) {
+  const [open,setOpen]=useState(hashQuery().card==='AI pricing');
+  const session=useSession();
+  useEffect(()=>{
+    const show=()=>{if(hashQuery().card==='AI pricing') setOpen(true);};
+    window.addEventListener('hashchange',show);
+    return ()=>window.removeEventListener('hashchange',show);
+  },[]);
+  return open ? <ModelCostsCard savedCosts={settings.data?.model_costs} budgetData={budget.data}
+    canEdit={session.isAdmin} onSaved={()=>{settings.reload();budget.reload();}}/> :
+    <Button onClick={()=>setOpen(true)}>Advanced AI pricing</Button>;
 }
 
 function defaultForModel(model, defaultsMap) {
@@ -1567,13 +1540,20 @@ function ModelCostsCard({ savedCosts, budgetData, canEdit, onSaved }) {
     };
   }, 'model-costs-hermes');
 
-  const defaultsMap = budgetData?.defaultModelCosts || CLIENT_DEFAULT_MODEL_COSTS;
-  const [rows, setRows] = useState([]);
+  const defaultsMap = budgetData?.defaultModelCosts || EMPTY_MODEL_COSTS;
+  const [rows, updateRows] = useState([]);
+  const [draft, setDraft] = useState(null);
+  useUnsavedGuard(!!draft);
+  const setRows = (change) => {
+    setDraft(old => old || {previous:savedCosts});
+    updateRows(change);
+  };
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState(null);
   const [error, setError] = useState(null);
 
   useEffect(() => {
+    if (draft) return;
     const discovered = new Map();
     const addModel = (name, source) => {
       const m = String(name || '').trim();
@@ -1602,8 +1582,8 @@ function ModelCostsCard({ savedCosts, budgetData, canEdit, onSaved }) {
         source: saved ? 'Saved' : [...meta.sources].join(', '),
       };
     });
-    setRows(built);
-  }, [savedCosts, budgetData, hermesModels.data, defaultsMap]);
+    updateRows(built);
+  }, [savedCosts, budgetData, hermesModels.data, defaultsMap, draft]);
 
   const setRow = (i, patch) => setRows((prev) => prev.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
@@ -1617,14 +1597,17 @@ function ModelCostsCard({ savedCosts, budgetData, canEdit, onSaved }) {
       for (const r of rows) {
         const m = r.model.trim();
         if (!m) continue;
+        if ([r.in,r.out].some(value => !String(value).trim() || !Number.isFinite(Number(value)) || Number(value)<0))
+          throw new Error('Enter valid prices for '+m+'.');
         next[m] = {
           in: Math.max(0, Number(r.in) || 0),
           out: Math.max(0, Number(r.out) || 0),
           currency: r.currency === 'USD' ? 'USD' : 'GBP',
         };
       }
-      await api.put('/api/config/settings/model_costs', { value: next });
-      setMsg('Model token costs saved.');
+      await saveSetting('model_costs',draft ? draft.previous : savedCosts,next);
+      setDraft(null);
+      setMsg('AI pricing saved.');
       toastSaved();
       onSaved();
     } catch (e) {
@@ -1637,7 +1620,7 @@ function ModelCostsCard({ savedCosts, budgetData, canEdit, onSaved }) {
 
   return (
     <Card
-      title="Model token costs"
+      title="AI pricing"
       info="Cost per 1M input and output tokens (£ or $), synced from Hermes and AI logs"
       actions={
         <div className="flex flex-wrap gap-2">
@@ -1770,8 +1753,10 @@ function ModelCostsCard({ savedCosts, budgetData, canEdit, onSaved }) {
 
 function CalendarN8nSyncCard() {
   const session = useSession();
-  const settings = useLoad(() => api.get('/api/config/settings'), 'calendar-sync-settings');
+  const settings = useSharedSettings();
   const [form, setForm] = useState(null);
+  const [original,setOriginal] = useState(null);
+  useUnsavedGuard(!!form && original?.form !== form);
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [msg, setMsg] = useState(null);
@@ -1780,19 +1765,21 @@ function CalendarN8nSyncCard() {
   const appUrls = useAppUrls();
 
   useEffect(() => {
-    if (settings.data && !form) {
+    if (settings.data && (!form || original?.form === form)) {
       const cfg = settings.data.calendar_sync || {};
-      setForm({
+      const initial = {
         enabled: !!cfg.enabled,
         webhookUrl: cfg.webhookUrl || '',
         syncViewings: cfg.syncViewings !== false,
         syncTasks: cfg.syncTasks !== false,
         syncBookings: !!cfg.syncBookings,
-      });
+      };
+      setForm(initial);
+      setOriginal({form:initial,value:settings.data.calendar_sync});
     }
   }, [settings.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (settings.loading || !form) return null;
+  if (!form) return settings.error ? <ErrorNotice error={settings.error} onRetry={settings.reload} /> : <Loading />;
 
   const canEdit = session.isAdmin;
   const syncPayloadUrl = `${appUrls.machine}/api/calendar/sync-payload`;
@@ -1810,7 +1797,8 @@ function CalendarN8nSyncCard() {
         syncTasks: form.syncTasks !== false,
         syncBookings: !!form.syncBookings,
       };
-      await api.put('/api/config/settings/calendar_sync', { value });
+      await saveSetting('calendar_sync',original.value,value);
+      setOriginal({form:value,value});
       setForm(value);
       setMsg('Calendar sync settings saved.');
       settings.reload();
@@ -1835,7 +1823,9 @@ function CalendarN8nSyncCard() {
         syncTasks: form.syncTasks !== false,
         syncBookings: !!form.syncBookings,
       };
-      await api.put('/api/config/settings/calendar_sync', { value });
+      await saveSetting('calendar_sync',original.value,value);
+      setOriginal({form:value,value});
+      setForm(value);
       const res = await syncCalendar('outbound', { manual: true });
       if (res.skipped) throw new Error(res.reason);
       setMsg(
@@ -2107,3 +2097,36 @@ function N8nHermesFrameworkCard() {
   );
 }
 
+
+function ServerDiagnostics() {
+  const cfg = useLoad(() => api.get('/api/agent/config'), 'assistant-agentcfg');
+  const [reindex, setReindex] = useState(null);
+  const doReindex = async () => {
+    setReindex('Reading…');
+    try {
+      const r = await api.post('/api/documents/reindex', {});
+      setReindex(`Checked ${r.checked}: ${r.ok} with text, ${r.ocr || 0} read by OCR, ${r.ocr_pending || 0} being read, ${r.no_text} without text, ${r.failed} failed.`);
+      cfg.reload();
+    } catch (e) {
+      setReindex(e.message);
+    }
+  };
+
+  return (
+      <Card fold title="Server diagnostics" subtitle="Server options from .env and document reading" info="Set in the .env file on the machine NectarOS runs on. The name to set is in brackets">
+        <ul className="space-y-2 text-sm">
+          <li className="flex flex-wrap items-center justify-between gap-2"><span>Approvals sent to n8n for phone buttons (APPROVAL_WEBHOOK_URL)</span><Tag tone={cfg.data?.approvalWebhook ? 'success' : 'neutral'}>{cfg.data?.approvalWebhook ? 'On' : 'Off'}</Tag></li>
+          <li className="flex flex-wrap items-center justify-between gap-2"><span>Home Assistant notifications, if you use it (HA_URL, HA_TOKEN, HA_NOTIFY_SERVICE)</span><Tag tone={cfg.data?.homeAssistant ? 'success' : 'neutral'}>{cfg.data?.homeAssistant ? 'On' : 'Off'}</Tag></li>
+          <li className="flex flex-wrap items-center justify-between gap-2"><span>Approve from the phone (APPROVAL_TOKEN)</span><Tag tone={cfg.data?.approvalToken ? 'success' : 'neutral'}>{cfg.data?.approvalToken ? 'On' : 'Off'}</Tag></li>
+          <li className="flex flex-wrap items-center justify-between gap-2"><span>Reading photos and scanned PDFs (Tesseract OCR on the server)</span><Tag tone={cfg.data?.ocr ? 'success' : 'neutral'}>{cfg.data?.ocr ? 'On' : 'Not installed'}</Tag></li>
+          <li className="flex flex-wrap items-center justify-between gap-2"><span>AI answers for Ask Docs (ASK_AI_* or STATEMENT_AI_*)</span><Tag tone={cfg.data?.askAiModel ? 'success' : 'neutral'}>{cfg.data?.askAiModel || 'Off: search only'}</Tag></li>
+        </ul>
+        <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4 text-sm">
+          <span>Documents read for search: {Object.entries(cfg.data?.documents || {}).map(([k, n]) => `${n} ${k.replace('_', ' ')}`).join(', ') || 'none yet'}</span>
+          <Button onClick={doReindex}>Read new documents</Button>
+          {reindex && <span className="text-muted">{reindex}</span>}
+        </div>
+      </Card>
+
+  );
+}

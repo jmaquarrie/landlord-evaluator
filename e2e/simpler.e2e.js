@@ -41,6 +41,7 @@ test('pointing at the menu opens it when what the pointer was on has just closed
 
 test('Settings lists every connection and links to where it is set up', async ({ page, open }) => {
   await open('/settings/connections');
+  await page.getByRole('button',{name:'Add integration'}).click();
   await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: 'FreeAgent' }).getByText('Not set up')).toBeVisible();
   await page.getByRole('link', { name: 'Set up AI calls' }).click();
   await expect(page.getByRole('heading', { name: /^Providers/ })).toBeInViewport();

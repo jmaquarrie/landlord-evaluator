@@ -1,52 +1,148 @@
-// Settings › Connections: every outside service in one list, with whether it works. Each is set up on its own page,
-// except one that only needs a key, which opens here.
-// The list shows at once from what the app knows, then again once the ones that can answer have been asked.
 import { useState } from 'react';
-import { Button, Card, RefreshButton, Tag } from '../../components/ui.jsx';
-import { api, useLoad } from '../api.js';
+import { Button, Card, Modal, RefreshButton, Tag, TextButton } from '../../components/ui.jsx';
+import { api } from '../api.js';
+import { useSettingsRead } from '../settingsData.js';
 import { ErrorNotice, Loading } from '../components.jsx';
 import CompaniesHouseKey from '../components/CompaniesHouseKey.jsx';
 
-const STATES = {
-  problem: { label: 'Not working', tone: 'danger' },
+const states = {
+  problem: { label: 'Needs attention', tone: 'danger' },
   working: { label: 'Working', tone: 'success' },
   ready: { label: 'Set up', tone: 'neutral' },
   off: { label: 'Not set up', tone: 'neutral' },
 };
-const POPUPS = { 'companies-house': CompaniesHouseKey };
-const ORDER = Object.keys(STATES);
+const order = Object.keys(states);
+const probes = new Set(['hermes', 'n8n', 'companies-house', 'ai-calls']);
+const tag = (c) => <Tag tone={states[c.state].tone}>{states[c.state].label}</Tag>;
 
 export default function ConnectionsSettings() {
-  const known = useLoad(() => api.get('/api/connections'), 'connections');
-  const asked = useLoad(() => api.get('/api/connections', { check: 1 }), 'connections-checked');
+  const known = useSettingsRead('services', () => api.get('/api/connections'));
   const [open, setOpen] = useState(null);
-  const rows = asked.data || known.data;
-  if (!rows) return known.error ? <ErrorNotice error={known.error} onRetry={known.reload} /> : <Loading />;
-  const Popup = POPUPS[open];
-  const again = () => { known.reload(); asked.reload(); };
-  const busy = asked.loading || asked.refreshing;
-  const n = (state) => rows.filter((r) => r.state === state).length;
-  const wrong = n('problem');
-  const sorted = [...rows].sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state));
-  return (
-    <Card padded={false} className="[&>header]:px-3 [&>header]:pt-3 sm:[&>header]:px-4" title={wrong ? `${wrong} ${wrong === 1 ? 'connection needs' : 'connections need'} a look` : 'Nothing is reporting a problem'}
-      subtitle={busy ? 'Asking each one if it works' : `${n('working')} working, ${n('off')} not set up`}
-      info="Working means it answered just now, or its last job went through. Set up means the details are saved, but nothing here shows whether it works"
-      actions={<RefreshButton onClick={again} busy={busy} />}>
-      <ErrorNotice error={asked.error} onRetry={asked.reload} />
-      <ul className="divide-y divide-line">
-        {sorted.map((c) => (
-          <li key={c.id} className="flex items-center gap-3 px-3 py-2.5 sm:px-4">
-            <div className="min-w-0 flex-1 text-sm">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium text-ink">{c.name}<Tag tone={STATES[c.state].tone}>{STATES[c.state].label}</Tag></div>
-              <div className="text-muted">{c.gives}</div>
-              {c.detail && <div className="break-words text-ink">{c.detail}</div>}
+  const [adding, setAdding] = useState(false);
+  const [checked, setChecked] = useState({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  if (!known.data) return known.error ? <ErrorNotice error={known.error} onRetry={known.reload} /> : <Loading />;
+  const rows = known.data
+    .map((c) => (checked[c.id]?.source === known.data ? checked[c.id].result : c))
+    .sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state));
+  const off = rows.filter((c) => c.state === 'off');
+  const visible = rows.filter((c) => c.state !== 'off');
+  const current = rows.find((c) => c.id === open);
+  async function check(id) {
+    setBusy(true);
+    setError(null);
+    try {
+      const results = await api.get('/api/connections', { check: 1, service: id });
+      const time = new Date().toLocaleTimeString('en-GB');
+      setChecked((old) => ({
+        ...old,
+        ...Object.fromEntries(results.map((result) => [result.id, { result, time, source: known.data }])),
+      }));
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const setup = (c) => {
+    const label = (c.state === 'off' ? 'Set up ' : 'Settings for ') + c.name;
+    const text = c.state === 'off' ? 'Set up' : 'Manage';
+    return c.id === 'companies-house' ? (
+      <Button aria-label={label} onClick={() => setOpen('key')}>
+        {text}
+      </Button>
+    ) : (
+      <Button href={c.href} aria-label={label}>
+        {text}
+      </Button>
+    );
+  };
+  const list = (services) => (
+    <ul className="divide-y divide-line">
+      {services.map((c) => (
+        <li key={c.id} className="flex items-center gap-2 py-3 text-sm">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <strong>{c.name}</strong>
+              {tag(c)}
             </div>
-            <Button {...(POPUPS[c.id] ? { onClick: () => setOpen(c.id) } : { href: c.href })} aria-label={`${c.state === 'off' ? 'Set up' : 'Settings for'} ${c.name}`}>{c.state === 'off' ? 'Set up' : 'Settings'}</Button>
-          </li>
-        ))}
-      </ul>
-      {Popup && <Popup onClose={() => setOpen(null)} onSaved={again} />}
-    </Card>
+            <p className="break-words text-muted">{c.gives}</p>
+            {c.state === 'problem' && <p className="break-words text-rose-700">{c.detail}</p>}
+          </div>
+          {c.state === 'off' ? (
+            setup(c)
+          ) : (
+            <TextButton
+              onClick={() => {
+                setError(null);
+                setOpen(c.id);
+              }}
+              aria-label={'Review ' + c.name}
+            >
+              Review
+            </TextButton>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+  return (
+    <>
+      <Card
+        title="Service status"
+        subtitle={
+          visible.length + ' configured · ' + rows.filter((c) => c.state === 'problem').length + ' need attention'
+        }
+        info="Working means a successful check or recent activity. Set up means credentials or configuration exist without proof of a successful run."
+        actions={<RefreshButton label="Check services" busy={busy} onClick={() => check()} />}
+      >
+        <ErrorNotice error={known.error || (!current && error)} onRetry={known.reload} />
+        {visible.length ? list(visible) : <p className="text-sm text-muted">Add a service to get started.</p>}
+        {!!off.length && (
+          <Button className="mt-3" aria-expanded={adding} onClick={() => setAdding(!adding)}>
+            {adding ? 'Hide available services' : 'Add integration'}
+          </Button>
+        )}
+        {adding && list(off)}
+      </Card>
+      {current && (
+        <Modal
+          open
+          title={current.name}
+          onClose={() => setOpen(null)}
+          footer={
+            <>
+              <Button disabled={busy} onClick={() => check(current.id)}>
+                {busy ? 'Checking…' : probes.has(current.id) ? 'Test connection' : 'Refresh status'}
+              </Button>
+              {setup(current)}
+            </>
+          }
+        >
+          <div className="space-y-3 break-words text-sm">
+            {tag(current)}
+            <p>{current.gives}</p>
+            <p>{current.detail || 'No activity recorded.'}</p>
+            {checked[current.id]?.source === known.data && (
+              <p className="text-muted">Status refreshed at {checked[current.id].time}</p>
+            )}
+            {current.state === 'ready' && (
+              <p>Configuration is saved. A successful live operation has not been verified.</p>
+            )}
+            <ErrorNotice error={error} />
+          </div>
+        </Modal>
+      )}
+      {open === 'key' && (
+        <CompaniesHouseKey
+          onClose={() => setOpen(null)}
+          onSaved={() => {
+            setChecked({});
+            known.reload();
+          }}
+        />
+      )}
+    </>
   );
 }

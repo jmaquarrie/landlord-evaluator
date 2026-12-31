@@ -2,6 +2,7 @@
 
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
+- [x] v0.9.0–0.9.3 Settings overview, shared reads and guarded saves, integration checks, AI assignments, spending and outbound safety.
 - [x] Today opens in Focus view with decisions, schedule and portfolio health. Expand rent by entity and property in either layout. The top-right settings menu saves Focus or Original per account.
 - [x] Today flags blank rent on a live tenancy and skips vacancies. Property forecasts still require a rent figure.
 - [x] [0.8.0 action menus](ui/STYLE-GUIDE.md). Shared positioning, keyboard navigation and touch targets. Removed the retired combined inbox panel, old workspace switcher and unused helpers.

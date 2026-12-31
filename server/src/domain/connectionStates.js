@@ -143,7 +143,7 @@ const SERVICES = [
 ];
 
 export async function connectionStates(ctx) {
-  return Promise.all(SERVICES.map(async ({ read, ...service }) => {
+  return Promise.all(SERVICES.filter(s => !ctx.service || s.id === ctx.service).map(async ({ read, ...service }) => {
     try { return { ...service, detail: null, ...await read(ctx) }; } catch { return { ...service, state: 'problem', detail: 'It couldn’t be looked at. Open its settings' }; }
   }));
 }

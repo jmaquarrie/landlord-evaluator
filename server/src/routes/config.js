@@ -4,7 +4,7 @@
 // (/api/field-definitions, /api/pipelines, /api/automation-rules).
 import { workflowUrl } from '../../../src/lib/workflowUrl.js';
 import { audit } from '../domain/audit.js';
-import { badRequest, notFound } from '../domain/errors.js';
+import { badRequest, conflict, notFound } from '../domain/errors.js';
 import { newId, today } from '../domain/ids.js';
 import { syncLicences } from '../domain/licences.js';
 import { DOMAIN_KEY, checkAddress, cleanDomain, loadDomain, machineUrl, publicUrl, savedDomain } from '../domain/publicUrl.js';
@@ -147,11 +147,20 @@ export default async function configRoutes(app, { db, env = process.env, fetchIm
     }
     if (req.params.key === 'reserves' && reservesProblem(value)) throw badRequest(reservesProblem(value));
     if (req.params.key === 'workflows' && !workflowUrl(value?.url)) throw badRequest('Enter a valid n8n editor address without credentials.');
+    // Compare inside the write so two editors cannot both update the same
+    // version. Older clients omit previous and retain the original behaviour.
+    const guarded = Object.hasOwn(req.body, 'previous');
     const { rows } = await db.query(
-      `INSERT INTO settings (key, effective_from, value) VALUES ($1, $2, $3)
-       ON CONFLICT (key, effective_from) DO UPDATE SET value = EXCLUDED.value, updated_at = now() RETURNING *`,
-      [req.params.key, effective_from, JSON.stringify(value)],
+      `INSERT INTO settings (key, effective_from, value)
+       SELECT $1, $2::date, $3::jsonb
+       WHERE NOT $4::boolean OR $5::jsonb IS NULL
+          OR EXISTS (SELECT 1 FROM settings WHERE key=$1 AND effective_from=$2 AND value=$5)
+       ON CONFLICT (key, effective_from) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
+       WHERE NOT $4 OR settings.value=$5 RETURNING *`,
+      [req.params.key, effective_from, JSON.stringify(value), guarded,
+        req.body.previous == null ? null : JSON.stringify(req.body.previous)],
     );
+    if (!rows.length) throw conflict('These settings changed in another session. Reload and check the latest values before saving.');
     await audit(db, { actor: actorOf(req), action: 'update', recordType: 'settings', recordId: `${req.params.key}@${effective_from}`, after: rows[0] });
     if (req.params.key === DOMAIN_KEY) await loadDomain(db);
     if (['area_rules', 'compliance_rules'].includes(req.params.key)) await syncLicences(db, { fetchImpl }).catch((err) => req.log.warn(err, 'Licence checks were not updated'));

@@ -6,10 +6,10 @@ import { formatUkTime } from '../../lib/ukDate.js';
 // expandable verbose descriptions, field diffs, AI token/cost stats, and record links.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { todayIso } from '../format.js';
-import { Button, Caret, Notice, Stat, Tag, cx, Heading, DataTable, TextButton, FigureRow } from '../../components/ui.jsx';
+import { Button, Card, Caret, Notice, Stat, Tag, cx, Heading, DataTable, TextButton, FigureRow } from '../../components/ui.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
-import { ErrorNotice, PageHeader, RequireServer, SkeletonList } from '../components.jsx';
+import { ErrorNotice, Table, PageHeader, RequireServer, SkeletonList } from '../components.jsx';
 import ListBar, { ListFrame } from '../components/ListBar.jsx';
 import { useSession } from '../session.jsx';
 
@@ -119,9 +119,10 @@ function exportHistoryCsv(items) {
 }
 
 export default function HistoryPage() {
+  const session = useSession();
   return (
     <RequireServer title="History">
-      <HistoryView />
+      {session.isAdmin && hashQuery().approvals === '1' ? <ApprovalHistory /> : <HistoryView />}
     </RequireServer>
   );
 }
@@ -254,6 +255,7 @@ function HistoryView() {
         title="History"
         refresh={{ busy: loading, onClick: () => fetchHistory({ append: false }) }}
         menu={[
+          session.isAdmin && { label: 'Approval history', href: '#/history?approvals=1' },
           { label: allExpanded ? 'Close all' : 'Open all', disabled: !items.length, onClick: toggleExpandAll },
           { label: 'Export CSV', disabled: !items.length, onClick: () => exportHistoryCsv(items) },
         ]}
@@ -487,4 +489,27 @@ function HistoryView() {
       </ListFrame>
     </>
   );
+}
+
+const KIND_LABEL = { email: 'Email', message: 'Message', ledger: 'Books', freeagent: 'FreeAgent', task: 'Task', payment: 'Payment', other: 'Other' };
+const whenIso = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
+
+function ApprovalHistory() {
+  const session=useSession();
+  const history = useLoad(() => api.get('/api/approvals', { limit: 50 }), 'assistant-approval-history');
+  if (!session.isAdmin) return null;
+  return <>
+    <PageHeader title="Approval history" />
+    <Button href="#/history">All history</Button>
+    <ErrorNotice error={history.error} onRetry={history.reload}/>
+      <Card title="Recent decisions" subtitle="Recent approved, rejected and expired proposals" padded={false}>
+        <Table rows={history.data || []} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">Nothing yet.</p>}
+          columns={[
+            { key: 'title', label: 'What', render: (a) => <div><div className="font-medium">{a.title}</div><div className="text-xs text-muted">{KIND_LABEL[a.kind] || a.kind} · from {a.requested_by} · run by {a.executor}</div></div> },
+            { key: 'created_at', label: 'Asked', render: (a) => whenIso(a.created_at) },
+            { key: 'status', label: 'Status', render: (a) => <Tag tone={{ pending: 'warning', approved: 'accent', done: 'success', rejected: 'neutral', failed: 'danger', expired: 'neutral', withdrawn: 'neutral' }[a.status]}>{a.status}</Tag> },
+            { key: 'decided_by', label: 'Decided', render: (a) => (a.decided_by ? `${a.decided_by}, ${whenIso(a.decided_at)}` : '—') },
+          ]} />
+      </Card>
+  </>;
 }
