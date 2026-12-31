@@ -1,8 +1,8 @@
-// Settings > Agents: named agents built on your Hermes profiles, used by Chat, research and recipes.
+// Automations > Agents: named agents built on your Hermes profiles, used by Chat, research and recipes.
 import { useState } from 'react';
 import { Button, Card, Notice, Select, TextInput, Tag, cx, Heading, TextBox, Glyph, TextButton, RefreshButton } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
-import { ErrorNotice, Loading, TableHeader } from '../components.jsx';
+import { PageHeader, ErrorNotice, Loading, TableHeader } from '../components.jsx';
 
 const keyOf = (row) => 'workshop::' + row.id;
 const unique = (choices) => [...new Map(choices.map((v) => [v.value, v])).values()];
@@ -256,6 +256,7 @@ export default function AgentsSettings() {
   };
   return (
     <div className="space-y-3 sm:space-y-4">
+      <PageHeader title="Agents" />
       <ErrorNotice error={error || data.error} />
       {msg && <Notice tone="success">{msg}</Notice>}
       {errors.map((e) => (

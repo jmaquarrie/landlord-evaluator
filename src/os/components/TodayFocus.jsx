@@ -85,29 +85,18 @@ const icons = {
 };
 const labels = { 'deal-inbox': 'Opportunities', email: 'Unread emails', calls: 'Unread calls' };
 
-export function FocusFigures({ tiles, work, scoped, previous, added, onAdd }) {
-  const session = useSession();
-  const [error, setError] = useState(null);
-  const [saving, setSaving] = useState(false);
-  const order = session.preferences?.todayFigures || [];
-  const key = (t) => t.id || t.page;
+export function FocusFigures({ tiles, work, scoped, previous, added, cards }) {
+  const order = cards.figures;
+  const key = (t) => t.id || t.label;
   const rank = (t) => (order.includes(key(t)) ? order.indexOf(key(t)) : order.length);
   const ordered = [...tiles]
     .sort((a, b) => Number(b.page === 'finance') - Number(a.page === 'finance'))
     .sort((a, b) => rank(a) - rank(b));
-  async function move(from, to) {
-    if (saving || from === to || from < 0 || to < 0 || to >= ordered.length) return;
+  function move(from, to) {
+    if (from === to || from < 0 || to < 0 || to >= ordered.length) return;
     const ids = ordered.map(key);
     ids.splice(to, 0, ids.splice(from, 1)[0]);
-    setSaving(true);
-    try {
-      await session.updatePreferences({ todayFigures: ids });
-      setError(null);
-    } catch (e) {
-      setError(e);
-    } finally {
-      setSaving(false);
-    }
+    cards.setFigures(ids);
   }
   return (
     <div
@@ -116,9 +105,9 @@ export function FocusFigures({ tiles, work, scoped, previous, added, onAdd }) {
       className="group/figures relative grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6 xl:gap-3"
     >
       <div className="absolute -right-2 -top-3 z-10 rounded-full bg-surface shadow-sm [@media(hover:hover)]:opacity-0 group-hover/figures:opacity-100 focus-within:opacity-100">
-        <AddBox added={added} onAdd={onAdd} />
+        <AddBox added={added} onAdd={cards.addBox} />
       </div>
-      {error && <ErrorNotice error={error} />}
+      {cards.error && <ErrorNotice error={cards.error} />}
       {ordered.map((t, i) => {
         const global = scoped && ['deal-inbox', 'deals'].includes(t.page);
         const late = t.page === 'projects' && work.behind;
@@ -175,15 +164,16 @@ export function FocusFigures({ tiles, work, scoped, previous, added, onAdd }) {
               <IconButton
                 icon="left"
                 label={'Move ' + t.label + ' earlier'}
-                disabled={!i || saving}
+                disabled={!i}
                 onClick={() => move(i, i - 1)}
               />
               <IconButton
                 icon="right"
                 label={'Move ' + t.label + ' later'}
-                disabled={i === ordered.length - 1 || saving}
+                disabled={i === ordered.length - 1}
                 onClick={() => move(i, i + 1)}
               />
+              {t.id && <IconButton icon="close" label={'Remove '+t.label} onClick={()=>cards.dropBox(t.id)} />}
             </div>
           </div>
         );

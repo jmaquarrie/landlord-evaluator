@@ -1113,7 +1113,7 @@ export default async function recipeRoutes(
     if(['all','sms'].includes(req.query.media)){
       const sms=await listTexts(db,req.query);
       rows.push(...sms);
-      rows.sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at)||b.id.localeCompare(a.id));
+      rows.sort((a,b)=>new Date(b.started_at)-new Date(a.started_at)||b.id.localeCompare(a.id));
       rows.splice(Math.min(500,Math.max(1,Number(req.query.limit)||100)));
     }
     return rows.map(formatCallRow);

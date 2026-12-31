@@ -66,7 +66,7 @@ it('adds them up into one verdict, with the company’s own costs taken off the 
   expect(r.totals).toMatchObject({ value: 400000, debt: 150000, equity: 250000, income: 4628 - 6807 - 240, growth: 12000, ltv: 37.5, totalReturn: 3.8 });
   expect(r.verdict.label).toBe('Well below par');
   expect(r.allLet.totalReturn).toBe(9.4);
-  expect(r.checks.map((c) => [c.id.split('-')[0], c.tone])).toEqual([['rent', 'danger'], ['borrowing', 'success'], ['fix', 'danger'], ['let', 'warning']]);
+  expect(r.checks.map((c) => [c.id.split('-')[0], c.tone])).toEqual([['rent', 'warning'], ['borrowing', 'success'], ['fix', 'danger'], ['let', 'warning']]);
   expect(r.trust).toBe('Partly');
   expect(r.missing.map((m) => m.short)).toEqual(expect.arrayContaining(['books', 'buying costs']));
 });

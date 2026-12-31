@@ -672,7 +672,7 @@ export async function listNotifications(
   // 4 & 5. Calls needing action, new call transcripts & unread calls (owner only)
   if (enabled('call_action') || enabled('call_transcript') || enabled('call_new')) {
     const params = [];
-    const where = ["c.inbox_state = 'new'"];
+    const where = ["c.inbox_state = 'new' AND (c.remind_at IS NULL OR c.remind_at <= now())"];
     if (scopedEntityIds) {
       params.push(scopedEntityIds);
       where.push(`(p.entity_id IS NULL OR p.entity_id = ANY($${params.length}))`);

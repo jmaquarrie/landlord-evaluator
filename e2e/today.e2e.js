@@ -28,7 +28,7 @@ test('on a phone the background starts beneath the top bar, Ask is only its sign
   test.skip(!isMobile, 'the phone’s layout');
   await open('/');
   await page.evaluate(() => {
-    localStorage.setItem('nectaros:appearance', JSON.stringify({ mode: 'device', background: true, look: 'clean' }));
+    localStorage.setItem('nectaros:appearance', JSON.stringify({ mode: 'device', background: true, pattern: 'streets', look: 'clean' }));
     window.dispatchEvent(new Event('nectar:appearance'));
   });
   await expect(page.locator('[data-background]')).toBeVisible();

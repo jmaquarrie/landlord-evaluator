@@ -179,9 +179,13 @@ const add = (list, key) => list.reduce((t, x) => t + num(x?.[key]), 0);
 /** The four checks beside the verdict: { id, label, value, tone, detail }. */
 function checksFor({ on, cfg, rows, totals, fixes }) {
   const out = [];
-  const negative = rows.filter((p) => p.now?.income < 0);
-  out.push({ id: 'rent', label: 'Rent after all costs', value: `${gbp(totals.income)} a year`, tone: totals.income < 0 ? 'danger' : negative.length ? 'warning' : 'success',
-    detail: negative.length ? `${negative.map((p) => p.name).join(' and ')} cost${negative.length === 1 ? 's' : ''} more than ${negative.length === 1 ? 'it brings' : 'they bring'} in` : 'Every property pays for itself' });
+  const observed=rows.filter(p=>p.history);
+  const losses=observed.filter(p=>p.history.income<0);
+  const monthly=observed.reduce((sum,p)=>sum+p.history.income,0)/12;
+  out.push({id:'rent',label:'Average monthly property income after costs',
+    value:observed.length?gbp(monthly):'No data',
+    tone:!observed.length?'neutral':monthly<0?'danger':losses.length||observed.length<rows.length?'warning':'success',
+    detail:[observed.length+' of '+rows.length+' properties with data in the last 12 months',losses.length?'Losses at '+losses.map(p=>p.name).join(', '):''].filter(Boolean).join(' · ')});
   if (totals.ltv != null) {
     out.push({ id: 'borrowing', label: 'Borrowing against value', value: `${totals.ltv}%`, tone: totals.ltv > cfg.ltvActPercent ? 'danger' : totals.ltv >= cfg.ltvLookPercent ? 'warning' : 'success', detail: `Your limit is ${cfg.ltvActPercent}%` });
   }
@@ -249,15 +253,6 @@ export async function performance(db, { on = today(), entityIds = null } = {}) {
   const fixes = loans.filter((l) => l.fixedUntil).map((l) => ({ ...l, days: daysTo(on, l.fixedUntil), extra: l.after != null && l.rate != null ? round(l.balance * (l.after - l.rate) / 100) : 0 })).sort((a, b) => a.days - b.days);
   const missing = rows.flatMap((p) => p.missing);
   const checks = checksFor({ on, cfg, rows, totals, fixes });
-  const observed=rows.filter(p=>p.history);
-  const losses=observed.filter(p=>p.history.income<0);
-  const monthly=observed.reduce((sum,p)=>sum+p.history.income,0)/12;
-  checks[0]={id:'rent',label:'Average monthly property income after costs',
-    value:observed.length?gbp(monthly):'No data',
-    tone:!observed.length?'neutral':monthly<0?'danger':losses.length||observed.length<rows.length?'warning':'success',
-    detail:[observed.length+' of '+rows.length+' properties with data in the last 12 months',losses.length?'Losses at '+losses.map(p=>p.name).join(', '):''].filter(Boolean).join(' · ')};
-
-
   // What would help most, worth the most first.
   const moves = [
     ...waiting.map((p) => ({ id: `let-${p.property_id}`, title: `Let ${p.name} again`, detail: `at ${gbp(p.lastRent)} a month, its last rent`, gain: p.ifLet.income - p.now.income, href: `/property/${p.property_id}/tenancy` })),

@@ -14,7 +14,7 @@ export function useFinancePeriod() {
   const saved = defaultPeriod(useSession().preferences?.reportDates || 'months:0', today);
   const [key, setKey] = useState(()=>sessionStorage.getItem('nectar:financePeriod'));
   const period = Object.values(groups).flat().find(p=>p.key===key) || saved || groups.years[1];
-  const kind = Object.keys(groups).find(k=>groups[k].includes(period));
+  const kind = Object.keys(groups).find(k=>groups[k].some(p=>p.key===period.key));
   const choose = next=>{
     setKey(next);
     sessionStorage.setItem('nectar:financePeriod',next);

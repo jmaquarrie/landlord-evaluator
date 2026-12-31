@@ -40,7 +40,7 @@ describe('buttons and menus follow docs/ui/STYLE-GUIDE.md', () => {
     expect(each(['a'], (e) => /[→←]\s*(<\/(span|strong)>)?\s*('|`|$)/.test(e.body) || (/↗/.test(e.body) && !/target="_blank"/.test(e.tag)))).toEqual([]);
   });
   it('labels are sentence case', () => {
-    const names = /^(NectarOS|Nectar|Google|Hermes|FreeAgent|Companies|House|Drive|OpenStreetMap|Settings|Email|Telegram|Today|Finance|Portfolio|Outreach|UAT|AI|EPC|BRR|BTL|CSV|PDF|JSON|Form|Vapi|Agents|Area|My|To|Done|English|Monday|I)$/;
+    const names = /^(NectarOS|Nectar|Maestro|Google|Hermes|FreeAgent|Companies|House|Drive|OpenStreetMap|Settings|Email|Telegram|Today|Finance|Portfolio|Outreach|UAT|AI|EPC|BRR|BTL|CSV|PDF|JSON|Form|Vapi|Agents|Area|My|To|Done|English|Monday|I)$/;
     const wrong = (t) => t.split(/\s+/).slice(1).some((w) => /^[A-Z][a-z]+$/.test(w) && !names.test(w));
     expect(each(['Button', 'TextButton', 'BackLink'], (e) => labels(e.body).some((t) => t.length < 60 && !/[.·›]/.test(t) && wrong(t)))).toEqual([]);
   });

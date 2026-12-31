@@ -116,7 +116,7 @@ async function inboxCandidates(db, { ids, propertyId, access }) {
     can(access, 'recipes') ? attentionRuns(db, { ids, propertyId }) : [],
     !can(access, 'calls') ? [] : db.query(`SELECT c.id, c.summary, c.from_number, ct.name AS contact_name, p.name AS property_name, p.entity_id, c.property_id
         FROM call_records c LEFT JOIN contacts ct ON ct.id = c.contact_id LEFT JOIN properties p ON p.id = c.property_id
-       WHERE c.inbox_state = 'new' AND c.triage->>'urgency' = 'urgent'${where.map((w) => ` AND ${w}`).join('')} ORDER BY c.started_at DESC LIMIT 20`, params).then((r) => r.rows),
+       WHERE c.inbox_state = 'new' AND (c.remind_at IS NULL OR c.remind_at <= now()) AND c.triage->>'urgency' = 'urgent'${where.map((w) => ` AND ${w}`).join('')} ORDER BY c.started_at DESC LIMIT 20`, params).then((r) => r.rows),
   ]);
   return [
     ...emails.map((e) => ({

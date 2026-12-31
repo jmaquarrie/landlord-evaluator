@@ -28,7 +28,7 @@ test('a question can be asked, or looked for inside documents', async ({ page, o
   let box = await find(page, 'when does the boiler cover end?');
   await expect(box.getByRole('button').filter({ hasText: 'Ask “' })).toBeVisible();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('dialog', { name: 'Assistant' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Maestro' })).toBeVisible();
   await page.getByRole('button', { name: 'Close chat' }).click();
   box = await find(page, 'boiler cover');
   await box.getByRole('button', { name: /inside your documents/ }).click();

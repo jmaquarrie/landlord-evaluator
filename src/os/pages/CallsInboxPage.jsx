@@ -283,7 +283,7 @@ function CallsInboxView({ routeCallId }) {
     return (
       <div className="space-y-3">
         <PageHeader title="Calls &amp; SMS" />
-        <Notice tone="info">The Calls inbox is only available to account owners.</Notice>
+        <Notice tone="info">The Calls &amp; SMS inbox is only available to account owners.</Notice>
       </div>
     );
   }
@@ -306,7 +306,7 @@ function CallsInboxView({ routeCallId }) {
       </div>
 
       <ListFrame>
-        <InboxBar name="Calls" hideOnPhone={Boolean(selectedId)}
+        <InboxBar name="Calls &amp; SMS" hideOnPhone={Boolean(selectedId)}
           show={{ value: bucket, onChange: setBucket, options: [
             { value: 'active', label: 'Active' },
             { value: 'unread', label: withCount('Unread', summary.unread) },
@@ -322,7 +322,7 @@ function CallsInboxView({ routeCallId }) {
             { label: 'Source', value: provider, onChange: setProvider, options: PROVIDER_OPTIONS },
             { label: 'Category', value: category, onChange: setCategory, options: CATEGORY_OPTIONS },
           ]}
-          search={{ label: 'Search calls', value: searchInput, onChange: setSearchInput }}
+          search={{ label: 'Search calls and texts', value: searchInput, onChange: setSearchInput }}
           onClear={hasFilters ? resetFilters : undefined}
         />
 
@@ -343,16 +343,16 @@ function CallsInboxView({ routeCallId }) {
         <div className="lg:grid lg:min-h-[calc(100dvh-160px)] lg:grid-cols-[360px_minmax(0,1fr)]">
           {/* LEFT PANE: Call list */}
           <aside className={cx('min-w-0 lg:max-h-[calc(100dvh-160px)] lg:overflow-y-auto lg:border-r lg:border-line', selectedId && 'hidden lg:block')}>
-            {items.length > 0 && <InboxCount n={items.length} one="call" />}
+            {items.length > 0 && <InboxCount n={items.length} one={media==="sms"?"text":media==="calls"?"call":"item"} />}
             {callsLoad.loading && !callsLoad.data ? (
               <SkeletonList rows={5} className="border-0 shadow-none" />
             ) : items.length === 0 ? (
               <div className="px-4 py-10 text-center">
-                <p className="font-display text-sm font-semibold text-ink">No calls found</p>
+                <p className="font-display text-sm font-semibold text-ink">No matching calls or messages</p>
                 <p className="mt-1 text-xs text-muted">
                   {hasFilters
                     ? 'Try adjusting or resetting your filters.'
-                    : 'Calls you make, take or log are kept here.'}
+                    : 'Calls and synced Vapi texts appear here.'}
                 </p>
                 {hasFilters && (
                   <div className="mt-3 flex flex-nowrap items-center justify-center gap-1.5">

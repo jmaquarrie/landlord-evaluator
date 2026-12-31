@@ -10,7 +10,7 @@ test('the bar is the same on all three, with the choices each one needs', async 
   const seen = [];
   for (const [at, name, first, chip, menus] of [
     ['/email', 'Email', 'To do', 'Needs attention', ['Sender type', 'Filter by tag']],
-    ['/calls', 'Calls', 'Active', 'Urgent', ['Direction', 'Source', 'Category']],
+    ['/calls', 'Calls & SMS', 'Active', 'Urgent', ['Type','Direction', 'Source', 'Category']],
     ['/whatsapp', 'WhatsApp', 'Active', 'Needs reply', ['Who from', 'Property', 'Filter by tag']],
   ]) {
     const errors = await open(at);
