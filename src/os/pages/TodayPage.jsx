@@ -479,7 +479,7 @@ function Dashboard({ focus }) {
     const scheduled = session.canOpen('projects') || (session.isOwner && session.can('calendar'));
     return <div className="mx-auto max-w-[1180px] space-y-3 sm:space-y-4">
       <ErrorNotice error={data.error} />
-      <FocusFigures previous={briefing.data?.cashflow?.months?.at(-2)} tiles={[...tiles, ...boxIds.map(addedTile)]} work={work} scoped={!!session.entity} />
+      <FocusFigures added={boxIds} onAdd={cards.addBox} previous={briefing.data?.cashflow?.months?.at(-2)} tiles={[...tiles, ...boxIds.map(addedTile)]} work={work} scoped={!!session.entity} />
       <div className={cx('grid gap-3 sm:gap-4', scheduled && 'lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]')}>
         <section className="panel min-w-0 p-3 sm:p-4">
           {session.isOwner && <Suspense fallback={<Loading />}><PendingApprovalsStrip focus onChanged={data.reload} /></Suspense>}
@@ -494,7 +494,7 @@ function Dashboard({ focus }) {
       {health && expanded && <Suspense fallback={<SkeletonCards count={1} />}>
         <BusinessBriefing focus key={JSON.stringify(filter)} Card={BaseCard} day={day} briefing={briefing} />
       </Suspense>}
-      {session.isOwner && session.canOpen('chat') && <AskMaestro />}
+      {session.isOwner && session.canOpen('chat') && <div className={cx('grid gap-3 sm:gap-4', health && automation && 'lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]')}><AskMaestro /></div>}
       {!!shownCards.length && grid}
     </div>;
   }

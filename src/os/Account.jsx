@@ -193,7 +193,7 @@ export function AccountMenu({ up }) {
         <div className="break-words px-2.5 py-2 text-sm font-semibold leading-snug text-ink">{user.name}</div>
         <hr />
         <Button href="#/settings/account"><Glyph name="settings" className="text-muted" />Account settings</Button>
-        <Button href="#/settings/appearance"><Glyph name="home" className="text-muted" />Appearance and mobile menu</Button>
+        <Button href="#/settings/appearance"><Glyph name="home" className="text-muted" />Appearance</Button>
         <Button onClick={() => setDetails(true)}><Glyph name="people" className="text-muted" />Account details</Button>
         <PasswordButton menuItem />
         <hr />

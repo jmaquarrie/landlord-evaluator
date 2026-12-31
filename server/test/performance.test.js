@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { connectMemory, connectPostgres, migrate } from '../src/db.js';
 import { buildApp } from '../src/app.js';
-import { keepMonth, performance } from '../src/domain/performance.js';
+import { keepMonth, performance, trailingYear } from '../src/domain/performance.js';
 
 const ON = '2026-12-01';
 let db; let app; let co; let joint; let let_; let empty;
@@ -128,4 +128,16 @@ it('puts what the deal said beside what the property does', async () => {
   // One without the figures to judge by says nothing.
   await db.query("UPDATE projects SET data = $1 WHERE id = 'p1'", [JSON.stringify({ baseline: { on: '2025-12-01', inputs: { ...deal, arv: 0 }, missing: ['arv'] } })]);
   expect(await forecast()).toBeNull();
+});
+
+it('annualises observed months including known vacancies but skips gaps in coverage',()=>{
+  const rows=[
+    {date:'2025-12-28',amount:2000,category:'Rent'},
+    {date:'2026-08-05',amount:900,category:'Rent'},
+    {date:'2026-10-05',amount:900,category:'Rent'},
+    {date:'2026-11-10',amount:-300,category:'Repairs'},
+  ];
+  const ended=[{start_on:'2024-01-01',ended_on:'2026-10-31'}];
+  expect(trailingYear(rows,ended,'2026-12-31')).toEqual({months:4,rent:5400,costs:900,interest:0});
+  expect(trailingYear([],[],'2026-12-31')).toBeNull();
 });

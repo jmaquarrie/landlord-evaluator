@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Backdrop } from '../../components/BackgroundCanvas.jsx';
 import { Button, Card, Chip, Field, Glyph, Segmented, Toggle, cx } from '../../components/ui.jsx';
-import { ACCENTS, DEFAULT_APPEARANCE, FONTS, MENUS, MODES, PAGES, PATTERNS, SCHEMES, TEXT_SIZES, applyAppearance, pageImage, savedAppearance, schemeOf } from '../../lib/appearance.js';
+import { ACCENTS, DEFAULT_APPEARANCE, FONTS, MENUS, MODES, PATTERNS, SCHEMES, TEXT_SIZES, applyAppearance, savedAppearance, schemeOf } from '../../lib/appearance.js';
 import { ErrorNotice } from '../components.jsx';
 import { useSession } from '../session.jsx';
 
@@ -37,26 +37,12 @@ function Schemes({ look, onChange }) {
 }
 
 /** Each background as it looks now, in light or dark. */
-function Pages({ look, onChange }) {
-  const shade = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
-  return (
-    <div className="flex flex-wrap gap-2">
-      {PAGES.map((p) => (
-        <Chip key={p.id} active={look.page === p.id} onClick={() => onChange(p.id)}>
-          <span className="h-3.5 w-6 rounded-full border border-ink/25 bg-paper" style={{ backgroundImage: pageImage(p[shade]) }} aria-hidden="true" />
-          {p.label}
-        </Chip>
-      ))}
-    </div>
-  );
-}
 
-/** A small picture of the page with each pattern (F-399). Click one to use it. */
 function Patterns({ look, onChange, still }) {
   const chosen = look.background ? look.pattern : null;
   return (
     <div role="radiogroup" aria-label="Pattern" className="grid max-w-3xl grid-cols-2 gap-3 sm:grid-cols-3">
-      {[{ id: null, label: 'None' }, ...PATTERNS].map(({ id, label }) => (
+      {[{ id: null, label: 'None' }, ...PATTERNS.filter(p=>['streets','contours'].includes(p.id))].map(({ id, label }) => (
         <button key={label} type="button" role="radio" aria-checked={chosen === id} onClick={() => onChange(id ? { background: true, pattern: id } : { background: false })}
           className={cx('panel overflow-hidden text-left transition', chosen === id ? 'border-brand ring-2 ring-brand/30' : 'hover:border-brand/40')}>
           <span className="page-background relative block h-24 bg-paper" aria-hidden="true">
@@ -115,12 +101,11 @@ export default function AppearanceSettings({ children }) {
             </div>
           </Field>
           <Field label="Text size"><Segmented value={look.text} onChange={(text) => change({ text })} options={TEXT_SIZES.map((t) => ({ value: t.id, label: t.label }))} /></Field>
-          <Field label="Page background"><Pages look={look} onChange={(page) => change({ page })} /></Field>
-          <Field label="Pattern" hint="Drawn faintly over the page background. Street map and Paper grain are still, the others move slowly.">
+<Field label="Today wallpaper" hint="Only shown on Today.">
             <Patterns look={look} onChange={change} still={lessMotion && !look.motion} />
           </Field>
           {look.background && lessMotion && PATTERNS.find((p) => p.id === look.pattern).fps > 0 && (
-            <Toggle label="Let it move on this device" hint="Your device is set to reduce motion, so Data is hidden here and the other patterns stay still until you turn this on."
+            <Toggle label="Let it move on this device" hint="Your device is set to reduce motion, so contours stay still until you turn this on."
               checked={look.motion} onChange={(motion) => change({ motion })} />
           )}
         </div>

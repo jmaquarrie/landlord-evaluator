@@ -286,7 +286,13 @@ export function Transactions({ picker, filter, period }) {
         />
         <div className="px-3 empty:hidden sm:px-5"><ErrorNotice error={problem || lines.error} onRetry={problem ? undefined : lines.reload} /></div>
         {lines.loading && !lines.data ? <div className="p-3 sm:p-5"><Loading /></div> : (
-          <ListTable name="transactions" label="Transactions" rows={rows} onRowClick={session.isOwner ? (t) => setOpen(t.id) : undefined}
+          <ListTable additional={[
+              {key:'account_name',label:'Bank account',render:t=>t.account_name||'—'},
+              {key:'unexplained_amount',label:'Unexplained amount',render:t=>gbp2(t.unexplained_amount),value:t=>Number(t.unexplained_amount)||0,format:'money'},
+              {key:'subdomain',label:'FreeAgent account',render:t=>t.subdomain||'—'},
+              {key:'id',label:'Transaction ID',render:t=>t.id},
+              {key:'external_url',label:'FreeAgent reference',render:t=>t.external_url||'—'}
+            ]} name="transactions"  label="Transactions" rows={rows} onRowClick={session.isOwner ? (t) => setOpen(t.id) : undefined}
             phone={(t) => ({ title: t.description || '—', sub: [dayMonth(t.dated_on), t.account_name].filter(Boolean).join(' · '), right: `${t.amount > 0 ? '+' : ''}${gbp2(t.amount)}` })}
             empty={<p className="p-6 text-center text-sm text-muted">{books.data?.connected?.length ? 'No bank lines in FreeAgent for this period and filter.' : <>Connect FreeAgent in <a className="underline" href="#/settings/freeagent">Settings › Finance and FreeAgent</a>, then press Refresh.</>}</p>}
             columns={[

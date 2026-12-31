@@ -17,6 +17,7 @@ import { api, useLoad } from '../api.js';
 import { ErrorNotice, PageHeader, RequireServer, SkeletonDetail, SkeletonList } from '../components.jsx';
 import { ListFrame } from '../components/ListBar.jsx';
 import InboxBar, { InboxCount, withCount } from '../components/InboxBar.jsx';
+import RemindMenu from '../components/RemindMenu.jsx';
 import { showToast } from '../toast.js';
 import { useSession, entityFilter } from '../session.jsx';
 import { startCall } from '../components/DirectCall.jsx';
@@ -121,7 +122,7 @@ function exportCallsCsv(items) {
         c.direction,
         c.status,
         c.provider,
-        `${attr.who} (${attr.source})`,
+        `${c.media==='sms'?'SMS':attr.who} (${attr.source})`,
         c.contact_name || '',
         phoneOf(c),
         c.company_name || c.contact_company || '',
@@ -148,7 +149,7 @@ function exportCallsCsv(items) {
 
 export default function CallsInboxPage({ id = null }) {
   return (
-    <RequireServer title="Calls">
+    <RequireServer title="Calls &amp; SMS">
       <CallsInboxView routeCallId={id} />
     </RequireServer>
   );
@@ -156,6 +157,7 @@ export default function CallsInboxPage({ id = null }) {
 
 function CallsInboxView({ routeCallId }) {
   const session = useSession();
+  const [media,setMedia]=useState('all');
   const [bucket, setBucket] = useState(() => hashQuery().unread ? 'unread' : 'active'); // active | unread | archived | all
   const [urgentOnly, setUrgentOnly] = useState(false);
   const [direction, setDirection] = useState('all');
@@ -181,8 +183,9 @@ function CallsInboxView({ routeCallId }) {
   }, [searchInput]);
 
   const listParams = useMemo(() => ({
-    sort: 'recent',
+    media, sort: 'recent',
     limit: 200,
+    ...(bucket === 'later' ? {inbox:'later'} : {}),
     ...(bucket === 'active' ? { inbox: 'new,read,forwarded,actioned' } : {}),
     ...(bucket === 'unread' ? { inbox: 'new', ...entityFilter(session), property_id:session.property?.id } : {}),
     ...(urgentOnly ? { urgency: 'urgent' } : {}),
@@ -191,7 +194,7 @@ function CallsInboxView({ routeCallId }) {
     ...(provider ? { provider } : {}),
     ...(category ? { category } : {}),
     ...(query ? { q: query } : {}),
-  }), [bucket, urgentOnly, direction, provider, category, query, session.entityId, session.property?.id]);
+  }), [media, bucket, urgentOnly, direction, provider, category, query, session.entityId, session.property?.id]);
 
   const callsLoad = useLoad(
     () => (session.isOwner ? api.get('/api/calls', listParams) : Promise.resolve([])),
@@ -205,7 +208,7 @@ function CallsInboxView({ routeCallId }) {
 
   const items = callsLoad.data || [];
   const summary = summaryLoad.data || { total: 0, unread: 0, urgent: 0, vapi: 0, device: 0, mock: 0, totalDurationSec: 0, lastSyncedAt: null };
-  const hasFilters = bucket !== 'active' || urgentOnly || direction !== 'all' || Boolean(provider) || Boolean(category) || Boolean(query);
+  const hasFilters = media!=='all' || bucket !== 'active' || urgentOnly || direction !== 'all' || Boolean(provider) || Boolean(category) || Boolean(query);
 
   // On desktop, auto-select the first call if none selected.
   useEffect(() => {
@@ -219,13 +222,37 @@ function CallsInboxView({ routeCallId }) {
     await Promise.all([callsLoad.reload(), summaryLoad.reload()]);
   }, [callsLoad, summaryLoad]);
 
+  const [checked,check]=useState([]);
+  const [batchBusy,setBatchBusy]=useState(false);
+  const picked=items.filter(c=>checked.includes(c.id));
+  useEffect(()=>{check([]);},[listParams]);
+  useEffect(()=>{
+    // A scheduled call becomes active without waiting for another server write.
+    const timer=setInterval(()=>{if(!document.hidden) callsLoad.reload();},60000);
+    return ()=>clearInterval(timer);
+  },[listParams]);
+  async function batch(patch){
+    if(batchBusy)return;
+    setBatchBusy(true);
+    const failed=[];
+    try{
+      for(const call of picked){
+        try{await api.patch('/api/calls/'+call.id,patch);}
+        catch{failed.push(call.id);}
+      }
+      check(failed);
+      if(failed.length)showToast(failed.length+' calls could not be updated.',{tone:'danger'});
+      if(picked.some(c=>c.id===selectedId)&&!failed.includes(selectedId)){setSelectedId(null);if(routeCallId)navigate('/calls');}
+      await reloadAll();
+    }finally{setBatchBusy(false);}
+  }
   const handleSyncVapi = async () => {
     setSyncing(true);
     setError(null);
     setNotice(null);
     try {
-      const res = await api.post('/api/calls/sync-vapi', { limit: 100 });
-      setNotice(`Checked Vapi: ${res.added} added, ${res.updated} updated, ${res.skipped} unchanged.`);
+      const res = await api.post('/api/calls/sync-vapi', { limit: 100, includeSms:true });
+      setNotice(`Checked Vapi: ${res.added} added, ${res.updated} updated, ${res.skipped} unchanged. ${res.sms?.error || (res.sms?.added||0)+' SMS added.'}`);
       await reloadAll();
     } catch (e) {
       setError(e);
@@ -235,6 +262,7 @@ function CallsInboxView({ routeCallId }) {
   };
 
   const resetFilters = () => {
+    setMedia('all');
     setBucket('active');
     setUrgentOnly(false);
     setDirection('all');
@@ -254,7 +282,7 @@ function CallsInboxView({ routeCallId }) {
   if (!session.isOwner) {
     return (
       <div className="space-y-3">
-        <PageHeader title="Calls" />
+        <PageHeader title="Calls &amp; SMS" />
         <Notice tone="info">The Calls inbox is only available to account owners.</Notice>
       </div>
     );
@@ -264,7 +292,7 @@ function CallsInboxView({ routeCallId }) {
     <>
       <div className={cx(selectedId && 'hidden lg:block')}>
         <PageHeader
-          title="Calls"
+          title="Calls &amp; SMS"
           refresh={{ busy: syncing, onClick: handleSyncVapi }}
           menu={[
             session.can('recipes') && { label: 'AI call', onClick: () => setCalling(true) },
@@ -282,11 +310,13 @@ function CallsInboxView({ routeCallId }) {
           show={{ value: bucket, onChange: setBucket, options: [
             { value: 'active', label: 'Active' },
             { value: 'unread', label: withCount('Unread', summary.unread) },
+            { value: 'later', label: 'Later' },
             { value: 'archived', label: 'Archived' },
             { value: 'all', label: 'All' },
           ] }}
           chips={[{ label: 'Urgent', active: urgentOnly, count: summary.urgent, onClick: () => setUrgentOnly((v) => !v) }]}
           menus={[
+            {label:'Type',value:media,onChange:v=>{setMedia(v||'all');setSelectedId(null);if(routeCallId)navigate('/calls');},options:[{value:'all',label:'Calls & SMS'},{value:'calls',label:'Calls'},{value:'sms',label:'SMS'}]},
             { label: 'Direction', value: direction, onChange: setDirection,
               options: [{ value: 'all', label: 'In and out' }, { value: 'inbound', label: 'Inbound' }, { value: 'outbound', label: 'Outbound' }] },
             { label: 'Source', value: provider, onChange: setProvider, options: PROVIDER_OPTIONS },
@@ -331,6 +361,14 @@ function CallsInboxView({ routeCallId }) {
                 )}
               </div>
             ) : (
+              <><div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 text-xs">
+                <label><input type="checkbox" disabled={batchBusy} checked={items.length>0&&picked.length===items.length} onChange={e=>check(e.target.checked?items.map(c=>c.id):[])}/> {picked.length || 'Select all'}</label>
+                {picked.length>0 && <>
+                  <Button disabled={batchBusy} onClick={()=>batch({inbox_state:'archived'})}>Archive</Button>
+                  <RemindMenu disabled={batchBusy} onPick={at=>batch({remind_at:at,inbox_state:'new'})}/>
+                  {bucket==='later' && <Button disabled={batchBusy} onClick={()=>batch({remind_at:null})}>Show now</Button>}
+                </>}
+              </div>
               <ul className="divide-y divide-line border-b border-line">
                 {items.map((c) => {
                   const isSelected = c.id === selectedId;
@@ -342,17 +380,18 @@ function CallsInboxView({ routeCallId }) {
                   const attr = callerAttribution(c);
 
                   return (
-                    <li key={c.id}>
+                    <li key={c.id} className="flex items-center">
+                      <input className="ml-3 shrink-0 accent-brand" type="checkbox" aria-label={'Select '+title} disabled={batchBusy} checked={checked.includes(c.id)} onChange={e=>check(e.target.checked?[...checked,c.id]:checked.filter(id=>id!==c.id))}/>
                       <button
                         type="button"
                         onClick={() => selectCall(c.id)}
                         className={cx(
-                          'flex w-full flex-col gap-1 px-3 py-2.5 text-left transition sm:px-4',
+                          'flex min-w-0 flex-1 flex-col gap-1 px-3 py-2.5 text-left transition sm:px-4',
                           isSelected ? 'bg-brand-soft/45 shadow-[inset_2px_0_0_rgb(var(--brand))]' : 'hover:bg-paper/60',
                         )}
                       >
                         <div className="flex items-start gap-2">
-                          <DirectionIcon direction={c.direction} />
+                          {c.media==='sms'?<svg role="img" aria-label="SMS" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M3 4h18v13H9l-6 4zM7 9h10M7 13h6"/></svg>:<DirectionIcon direction={c.direction} />}
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center justify-between gap-2">
                               <span className={cx('flex min-w-0 items-center gap-1.5 text-sm', isUnread ? 'font-semibold text-ink' : 'font-semibold text-ink/90')}>
@@ -372,13 +411,13 @@ function CallsInboxView({ routeCallId }) {
                             {prov.label}
                           </span>
                           <span className="rounded-md bg-paper px-1.5 py-0 font-mono text-2xs tabular-nums text-ink/75">
-                            {formatDuration(c.duration_sec)}
+                            {c.media==='sms'?'SMS · '+c.direction:formatDuration(c.duration_sec)}
                           </span>
                           {c.status && c.status !== 'completed' && (
                             <Tag tone="warning">{c.status.replace('_', ' ')}</Tag>
                           )}
-                          <span className="truncate text-2xs text-muted" title={`${attr.verb} ${attr.who}`}>
-                            {attr.who}
+                          <span className="truncate text-2xs text-muted" title={`${attr.verb} ${c.media==='sms'?null:attr.who}`}>
+                            {c.media==='sms'?null:attr.who}
                           </span>
                           {c.property_name && (
                             <span className="chip max-w-[120px] truncate border border-line bg-surface text-brand">
@@ -400,7 +439,7 @@ function CallsInboxView({ routeCallId }) {
                     </li>
                   );
                 })}
-              </ul>
+              </ul></>
             )}
           </aside>
 
@@ -408,9 +447,10 @@ function CallsInboxView({ routeCallId }) {
           <section aria-label="Call" className={cx('min-w-0 px-3 py-3 sm:px-5 sm:py-4', !selectedId && 'hidden lg:block')}>
             {!selectedId ? (
               <div className="flex min-h-[320px] items-center justify-center p-8 text-sm text-muted">
-                Pick a call to read it here
+                Pick a call or SMS to read it here
               </div>
             ) : (
+              selectedId.startsWith('sms-')?<SmsDetail key={selectedId} id={selectedId} back={()=>{setSelectedId(null);navigate('/calls');}} changed={reloadAll}/>:
               <CallDetailPane
                 key={selectedId}
                 callId={selectedId}
@@ -443,6 +483,30 @@ function CallsInboxView({ routeCallId }) {
       )}
     </>
   );
+}
+
+function SmsDetail({id,back,changed}) {
+  const [error,setError]=useState(null);
+  const path='/api/calls/'+id;
+  const detail=useLoad(()=>api.get(path),id);
+  const sms=detail.data;
+  const save=async(patch,close=true)=>{
+    try{detail.setData(await api.patch(path,patch)); if(close)back();await changed();}
+    catch(e){setError(e);}
+  };
+  useEffect(()=>{if(sms?.inbox_state==='new' && !(Date.parse(sms.remind_at)>Date.now())) save({inbox_state:'read'},false);},[sms?.id]);
+  return <Card title="SMS" actions={<Button onClick={back}>Back</Button>}>
+    <ErrorNotice error={error||detail.error}/>
+    {sms && <>
+      <p className="font-semibold">{sms.direction==='inbound'?'From':'To'} {sms.contact_phone}</p>
+      <p className="text-xs text-muted">{new Date(sms.started_at).toLocaleString('en-GB')} · Vapi</p>
+      <p className="my-4 whitespace-pre-wrap break-words">{sms.summary}</p>
+      <div className="flex gap-2">
+        <RemindMenu remindAt={sms.remind_at} onPick={at=>save({inbox_state:'new',remind_at:at})}/>
+        <Button onClick={()=>save({inbox_state:sms.inbox_state==='archived'?'read':'archived'})}>{sms.inbox_state==='archived'?'Restore':'Archive'}</Button>
+      </div>
+    </>}
+  </Card>;
 }
 
 function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {

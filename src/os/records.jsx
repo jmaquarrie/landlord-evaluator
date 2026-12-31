@@ -1,7 +1,7 @@
 import {ActivityButton} from './components/Activity.jsx';
 // A generic list + add/edit form for any record type, driven by a field list.
 // Used for loans, insurance, compliance items, ledger lines, tasks and more.
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { Button, Card, Select, TextArea, TextInput, Heading, TextButton } from '../components/ui.jsx';
 import { toastSaved } from './toast.js';
 import { api, useLoad } from './api.js';
@@ -21,8 +21,28 @@ import { CustomFieldInputs, ErrorNotice, Loading, Table, TableHeader, formatCust
  * a closed row of that name, and `when: (form, record) => bool` shows one only when it matters. `need` is how a
  * required one is named beside Save: 'a lender'. `full` takes the whole line.
  */
+const TenantContactModal=lazy(()=>import('./pages/ContactsPage.jsx').then(m=>({default:m.ContactModal})));
+function TenantPicker({value,onChange,picked,onPick}) {
+  const [adding,add]=useState(false);
+  const contacts=useLoad(()=>api.get('/api/contacts',{limit:5000,sort:'name'}),'tenant-contacts');
+  const choose=c=>{
+    if (!c) return;
+    const names=value.split(',').map(n=>n.trim()).filter(Boolean);
+    onChange([...new Set([...names,c.name])].join(', '));
+    onPick([...picked.filter(x=>x.id!==c.id),c]);
+  };
+  return <div className="sm:col-span-2">
+    <TextInput label="Tenants" value={value} onChange={onChange} placeholder="Separate names with commas"/>
+    <Select label="Add from contacts" value="" onChange={id=>choose(contacts.data?.find(c=>c.id===id))}
+      options={[{value:'',label:'Choose contact'},...(contacts.data||[]).map(c=>({value:c.id,label:[c.name,c.email||c.phone].filter(Boolean).join(' · ')}))]}/>
+    <Button onClick={()=>add(true)}>New tenant contact</Button>
+    {adding && <Suspense fallback={null}><TenantContactModal contact={{kind:'Tenant'}} onClose={()=>add(false)} onSaved={c=>{choose(c);add(false);contacts.reload();}}/></Suspense>}
+  </div>;
+}
 export function RecordModal({ title, path, record, fields, defaults = {}, customType, fileType, onClose, onSaved, onDelete }) {
   const defs = useFieldDefs(customType || null);
+  const [picked,onPick]=useState([]);
+  const mayLink=useSession().can('contacts');
   const owned = hasOwner(path);
   const [owner, setOwner] = useState(record ? record.owner_user_id ?? null : defaults.owner_user_id);
   const [form, setForm] = useState(() => {
@@ -62,6 +82,15 @@ export function RecordModal({ title, path, record, fields, defaults = {}, custom
       const body = toBody();
       const id = record?.id || made?.id;
       const saved = id ? await api.patch(`/api/${path}/${id}`, body) : await api.post(`/api/${path}`, body);
+      if (path==='tenancies' && picked.length) {
+        setMade(saved);
+        for(const c of picked.filter(c=>body.tenants.includes(c.name))) {
+          const home=saved.property_id || defaults.property_id;
+          const links=await api.get('/api/record-links',{contact_id:c.id});
+          if(!links.some(l=>l.record_type==='property' && l.record_id===home))
+            await api.post('/api/record-links',{contact_id:c.id,record_type:'property',record_id:home,role:'Tenant'});
+        }
+      }
       if (files.length) {
         setMade(saved);
         const parts = new FormData();
@@ -103,6 +132,7 @@ export function RecordModal({ title, path, record, fields, defaults = {}, custom
       if (fd.clears && v !== form[fd.key]) set(fd.clears, '');
       set(fd.key, v);
     };
+    if(path==='tenancies' && fd.key==='tenants' && mayLink) return <TenantPicker key={fd.key} value={form.tenants||''} onChange={change} picked={picked} onPick={onPick}/>;
     return <RecordField key={fd.key} field={field} value={form[fd.key]} onChange={change} />;
   });
 

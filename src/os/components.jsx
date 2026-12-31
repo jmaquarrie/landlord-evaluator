@@ -317,7 +317,7 @@ export function TableHeader({ title, subtitle, info, actions }) {
 /**
  * Lines between columns and a picture on each name. Use ListTable for one that fills the page. Columns can also give `icon`, `head` (in place of the name) and `onHide`. `foot` goes under the rows.
  */
-export function Table({ columns, rows, groups, onRowClick, empty, rowKey = (r) => r.id, sticky = false, sort = null, onSort = null, grid = true, rowProps, foot, label, widths = null, onResize = null, onReorder = null }) {
+export function Table({ columns, availableFields, rows, groups, onRowClick, empty, rowKey = (r) => r.id, sticky = false, sort = null, onSort = null, grid = true, rowProps, foot, label, widths = null, onResize = null, onReorder = null }) {
   const parts = groups?.filter((g) => g.rows.length) || (rows?.length ? [{ id: 'all', rows }] : []);
   if (!parts.length) return empty ?? null;
   const specialStart = new Set(['select', 'tick', 'check']);
@@ -343,7 +343,7 @@ export function Table({ columns, rows, groups, onRowClick, empty, rowKey = (r) =
     window.addEventListener('pointerup', onUp);
   };
   return (
-    <DataTable sticky={sticky} grid={grid} label={label}>
+    <DataTable sticky={sticky} grid={grid} label={label} availableFields={availableFields}>
       <thead>
         <tr className={grid ? 'border-b border-line' : 'border-t'}>
           {columns.map((c) => {

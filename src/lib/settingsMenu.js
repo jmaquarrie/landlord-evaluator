@@ -28,7 +28,6 @@ export const SETTINGS_GROUPS = [
   ] },
   { label: 'AI and automation', hint: 'Agents, schedules, spending and approvals', items: [
     { id: 'ai', label: 'Maestro and AI providers' },
-    { id: 'agents', label: 'Agent workshop' },
     { id: 'usage', label: 'Usage and spending' },
     { id: 'autopilot', label: 'Automation rules' },
     { id: 'sending', label: 'Approvals and safety' },
@@ -44,7 +43,7 @@ export const SETTINGS_GROUPS = [
 ];
 
 // Old links open the page the setting is on now. Rules and thresholds was split up (decision 215).
-const ALIASES = { workshop: 'agents', n8n: 'workflows', hermes: 'ai', assistant: 'ai', import: 'server', automations: 'autopilot', 'property-data': 'deals', research: 'deals', freeagent: 'finance', rules: 'portfolio' };
+const ALIASES = { workshop: 'ai', n8n: 'workflows', hermes: 'ai', assistant: 'ai', import: 'server', automations: 'autopilot', 'property-data': 'deals', research: 'deals', freeagent: 'finance', rules: 'portfolio' };
 const IDS = SETTINGS_GROUPS.flatMap((g) => g.items.map((s) => s.id));
 
 const MINE = [{ ...SETTINGS_GROUPS[0], label: 'You', items: SETTINGS_GROUPS[0].items.filter((s) => !s.admin) }];

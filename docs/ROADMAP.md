@@ -2,6 +2,7 @@
 
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
+- [x] December 31 feedback F-742–F-771. Today figures and entity bars, Maestro routing, contacts and tenancies, phone and text inbox, Finance history, navigation and appearance.
 - [x] v0.9.0–0.9.3 Settings overview, shared reads and guarded saves, integration checks, AI assignments, spending and outbound safety.
 - [x] Today opens in Focus view with decisions, schedule and portfolio health. Expand rent by entity and property in either layout. The top-right settings menu saves Focus or Original per account.
 - [x] Today flags blank rent on a live tenancy and skips vacancies. Property forecasts still require a rent figure.

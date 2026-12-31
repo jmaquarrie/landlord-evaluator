@@ -269,8 +269,16 @@ export async function todayBriefing(
   const rentArrears = round2(
     arrearsEntries.reduce((s, r) => s + Math.max(0, (Number(r.expected_amount) || 0) - (Number(r.received_amount) || 0)), 0),
   );
+  const monthly = lines.filter(l=>l.date>=curStart && (!propertyId || propertyId===l.property_id) && l.capital_or_revenue!=='capital');
+  const byOwner=groupBy(monthly,'entity_id');
+  const rentByOwner=groupBy(postings,'entity_id');
+  const contributions=activeEntities.map(({id,name,color})=>({
+    id,name,color,
+    rent:booked(rentByOwner.get(id)||[]).received,
+    profit:round2((byOwner.get(id)||[]).reduce((sum,l)=>sum+Number(l.amount),0)),
+  }));
   const rent = {
-    byEntity, finance,
+    byEntity, finance, contributions,
     expected: rentExpected,
     received: rentReceived,
     arrears: rentArrears,

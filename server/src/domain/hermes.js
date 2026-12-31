@@ -1,4 +1,4 @@
-import { assignedAgent } from '../../../src/lib/agentChoice.js';
+import { assignedAgent, maestroRole } from '../../../src/lib/agentChoice.js';
 // Chat with your Hermes agent from inside the app.
 //
 // Hermes Agent (Nous Research) has an OpenAI-compatible API server: set API_SERVER_ENABLED=true and
@@ -305,10 +305,19 @@ export async function chat(db, { conversationId = null, message, context = null,
   const selected = agent || convo?.agent || (await defaultAgentFor(db, 'chat'));
   const isMaestro = selected === MAESTRO_AGENT_ID;
   const backingSelected = isMaestro ? await defaultAgentFor(db, MAESTRO_AGENT_ID) : selected;
-  const chosen = await selectedAgent(db, parseAgent(backingSelected));
+  let chosen = await selectedAgent(db, parseAgent(backingSelected));
+  const role=isMaestro && maestroRole(textIn);
+  let routed=false;
+  if(role && (await setting(db,'maestro'))?.specialistRouting===true){
+    const specialist=assignedAgent((await setting(db,'agent_defaults'))||{},role);
+    if(specialist && specialist!==backingSelected){
+      const candidate=await selectedAgent(db,parseAgent(specialist));
+      if(candidate){ chosen=candidate; routed=true; }
+    }
+  }
   if (!chosen) {
     throw badRequest(isMaestro
-      ? 'Pick a Hermes agent for Property Maestro in Settings > AI and Hermes'
+      ? 'Pick a Hermes agent for Property Maestro in Settings > Maestro and AI providers'
       : 'Pick a Hermes agent first in Settings > Hermes chat');
   }
   // Independent reads. Do not send a prompt or write a turn until all checks pass.
@@ -439,7 +448,7 @@ export async function chat(db, { conversationId = null, message, context = null,
   const saved = (await db.query(
     `INSERT INTO chat_messages (id, conversation_id, role, content, ok, prompt_tokens, completion_tokens, agent_name)
      VALUES ($1, $2, 'assistant', $3, $4, $5, $6, $7) RETURNING *`,
-    [newId(), convo.id, reply, ok, usage?.prompt_tokens ?? null, usage?.completion_tokens ?? null, isMaestro ? 'Property Maestro' : (chosen.name || chosen.model)],
+    [newId(), convo.id, reply, ok, usage?.prompt_tokens ?? null, usage?.completion_tokens ?? null, routed ? 'Maestro · '+(chosen.name || chosen.model) : isMaestro ? 'Property Maestro' : (chosen.name || chosen.model)],
   )).rows[0];
   if (cards.length) {
     await db.query('UPDATE assistant_actions SET message_id = $1 WHERE id = ANY($2)', [saved.id, cards.map((c) => c.id)]);

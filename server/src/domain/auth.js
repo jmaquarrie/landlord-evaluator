@@ -217,6 +217,11 @@ export function validatePreferencesPatch(body = {}) {
     if (!['focus', 'original'].includes(body.todayLayout)) throw badRequest('Invalid Today layout');
     patch.todayLayout = body.todayLayout;
   }
+  if (body.todayFigures !== undefined) {
+    const ids=body.todayFigures;
+    if(!Array.isArray(ids)||ids.length>150||ids.some(k=>typeof k!=='string'||k.length>120)) throw badRequest('Invalid figure order');
+    patch.todayFigures=[...new Set(ids)];
+  }
   if (body.todayCards) {
     // hidden: folded shut. removed: standard cards taken off. reports: ones added. order: where each goes.
     const {day,hidden}=body.todayCards;

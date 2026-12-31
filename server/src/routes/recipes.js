@@ -30,6 +30,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { forbidden, requireOwner } from '../domain/access.js';
 import { accessFor, userFromToken, usersExist } from '../domain/auth.js';
 import { audit } from '../domain/audit.js';
+import {listTexts,readText,syncTexts} from '../domain/recipes/vapiSms.js';
 import { HttpError, badRequest } from '../domain/errors.js';
 import { newId } from '../domain/ids.js';
 import { getRecord } from '../domain/records.js';
@@ -1095,7 +1096,7 @@ export default async function recipeRoutes(
 
   app.get('/api/calls', async (req) => {
     requireOwner(accessOf(req));
-    const rows = await listCalls(db, {
+    const rows = req.query.media==='sms'?[]:await listCalls(db, {
       projectId: req.query.project_id, offset: req.query.offset,
       entityId: req.query.entity_id, propertyId: req.query.property_id, dealId: req.query.deal_id || null, contactId: req.query.contact_id || null,
       inbox: req.query.inbox,
@@ -1109,6 +1110,12 @@ export default async function recipeRoutes(
       sort: req.query.sort,
       limit: req.query.limit,
     });
+    if(['all','sms'].includes(req.query.media)){
+      const sms=await listTexts(db,req.query);
+      rows.push(...sms);
+      rows.sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at)||b.id.localeCompare(a.id));
+      rows.splice(Math.min(500,Math.max(1,Number(req.query.limit)||100)));
+    }
     return rows.map(formatCallRow);
   });
 
@@ -1120,12 +1127,14 @@ export default async function recipeRoutes(
   app.post('/api/calls/sync-vapi', async (req) => {
     requireOwner(accessOf(req));
     const secrets = await getProviderSecrets(db, env);
-    return syncVapiCalls(db, {
+    const texts=req.body?.includeSms ? syncTexts(db,{apiKey:secrets.vapiApiKey,fetchImpl}).catch(()=>({error:'Could not sync SMS. Check Vapi session access.'})) : null;
+    const result=await syncVapiCalls(db, {
       apiKey: secrets.vapiApiKey,
       fetchImpl,
       limit: req.body?.limit,
       actor: actorOf(req),
     });
+    return texts ? {...result,sms:await texts} : result;
   });
 
   app.post('/api/calls/log-manual', async (req, reply) => {
@@ -1137,6 +1146,7 @@ export default async function recipeRoutes(
 
   app.get('/api/calls/:id', async (req) => {
     requireOwner(accessOf(req));
+    if(req.params.id.startsWith('sms-'))return readText(db,req.params.id);
     return formatCallRow(await getCall(db, req.params.id));
   });
 
@@ -1159,6 +1169,7 @@ export default async function recipeRoutes(
 
   app.patch('/api/calls/:id', async (req) => {
     requireOwner(accessOf(req));
+    if(req.params.id.startsWith('sms-'))return readText(db,req.params.id,req.body||{});
     return formatCallRow(await updateCall(db, req.params.id, req.body || {}, actorOf(req)));
   });
 
