@@ -200,17 +200,17 @@ export function Schedule({ entries, day, dots }) {
   const session = useSession();
   const [week, setWeek] = useState(false);
   const [more, setMore] = useState(false);
-  const list = entries.filter((v) => v.status !== 'completed' && (week || calendarDay(v.scheduled_for) === day));
+  const list = entries.filter((v) => week || calendarDay(v.scheduled_for) === day);
   return (
     <section className="panel flex min-w-0 flex-col p-3 sm:p-4">
       <PanelTitle
         title={week ? 'Next seven days' : 'Today’s schedule'}
-        href={session.can('calendar') && session.isOwner ? '#/viewings' : '#/tasks'}
-        link={session.can('calendar') && session.isOwner ? 'Calendar' : 'Tasks'}
+        href={session.can('calendar') && session.isOwner ? '#/viewings' : null}
+        link="Calendar"
       />
       {!list.length && (
         <p className="pb-4 text-sm text-muted">
-          {week ? 'Nothing scheduled this week.' : 'No more events or tasks today.'}
+          {week ? 'Nothing scheduled this week.' : 'No calendar events today.'}
         </p>
       )}
       <ul className="flex-1">
@@ -221,7 +221,7 @@ export function Schedule({ entries, day, dots }) {
                 {week && (
                   <span className="block text-xs text-muted">{daysAway(day, calendarDay(v.scheduled_for))}</span>
                 )}
-                {v.category === 'Tasks' ? 'Due' : v.all_day ? 'All day' : calendarTime(v.scheduled_for)}
+                {v.all_day ? 'All day' : calendarTime(v.scheduled_for)}
               </span>
               <span className="relative mt-1 border-l border-dashed border-edge group-last:border-transparent">
                 <span className={cx('absolute -left-1 top-2 h-2 w-2 rounded-full', dots[v.category])} />
@@ -252,7 +252,7 @@ export function Schedule({ entries, day, dots }) {
             setWeek(!week);
           }}
         >
-          {week ? 'Today only' : 'Next 7 days (' + entries.filter((v) => v.status !== 'completed').length + ')'}
+          {week ? 'Today only' : 'Next 7 days (' + entries.length + ')'}
         </TextButton>
       </div>
     </section>
