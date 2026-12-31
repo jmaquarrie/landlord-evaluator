@@ -202,7 +202,7 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath, focus = fa
           {!!sleeping.length && <span className="text-xs text-muted">{sleeping.length} snoozed</span>}
         </div>
         {isAdmin && <div className="flex flex-wrap items-center gap-3 text-xs">
-          <a href="#/settings/ai" className="font-medium text-ink hover:underline">
+          <a href="#/history?approvals=1" className="font-medium text-ink hover:underline">
             Approval history
           </a>
         </div>}

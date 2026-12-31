@@ -1,3 +1,4 @@
+import { useUnsavedGuard } from '../../lib/useUnsavedGuard.js';
 import { useEffect, useState } from 'react';
 import { Button, Card, FoldingCards, Notice, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, Heading, Input } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
@@ -95,7 +96,7 @@ function KillSwitchCard({ canEdit }) {
       const saved = await api.put('/api/settings/kill-switch', payload);
       load.setData(saved);
       setForm({ enabled: Boolean(saved.enabled), reason: saved.reason || '' });
-      setSavedMsg(saved.enabled ? 'Kill switch enabled — all outbound steps paused.' : 'Kill switch turned off.');
+      setSavedMsg(saved.enabled ? 'Outbound recipe steps paused.' : 'Outbound recipe steps resumed.');
     } catch (e) {
       setError(e);
     } finally {
@@ -103,13 +104,14 @@ function KillSwitchCard({ canEdit }) {
     }
   };
 
-  if (load.loading && !load.data) return <Card title="Global kill switch"><Loading /></Card>;
+  if (load.loading && !load.data) return <Card title="Pause all recipes"><Loading /></Card>;
 
-  const enabled = Boolean(form.enabled);
+  if (!load.data) return <ErrorNotice error={load.error} onRetry={load.reload} />;
+  const enabled = Boolean(load.data.enabled);
 
   return (
     <Card
-      title="Global kill switch"
+      title="Pause all recipes"
       info="Immediately pauses all outbound calls, SMS, emails, and commits across every recipe"
       actions={<Tag tone={enabled ? 'danger' : 'success'}>{enabled ? 'PAUSED' : 'Active'}</Tag>}
     >
@@ -123,9 +125,8 @@ function KillSwitchCard({ canEdit }) {
             info="Active waiting runs stay paused safely until you switch this back off."
             checked={enabled}
             onChange={(v) => {
-              if (!canEdit) return;
+              if (!canEdit || busy || !load.data) return;
               const next = { ...form, enabled: v };
-              setForm(next);
               save(next);
             }}
           />
@@ -141,7 +142,7 @@ function KillSwitchCard({ canEdit }) {
             onChange={(reason) => { setForm({ ...form, reason }); setSavedMsg(''); }}
           />
           {canEdit && (
-            <Button disabled={busy} onClick={() => save()}>
+            <Button disabled={busy} onClick={() => save({...form, enabled})}>
               {busy ? 'Saving…' : 'Save note'}
             </Button>
           )}
@@ -208,8 +209,8 @@ function SafetyLimitsCard({ canEdit }) {
     }
   };
 
-  if (load.loading && !form) return <Card title="Global safety limits"><Loading /></Card>;
-  if (!form) return <Card title="Global safety limits"><ErrorNotice error={load.error} onRetry={load.reload} /></Card>;
+  if (load.loading && !form) return <Card title="Recipe safety limits"><Loading /></Card>;
+  if (!form) return <Card title="Recipe safety limits"><ErrorNotice error={load.error} onRetry={load.reload} /></Card>;
 
   const setNum = (key, v) => {
     setForm((f) => ({ ...f, [key]: v === '' ? '' : Number(v) }));
@@ -217,7 +218,7 @@ function SafetyLimitsCard({ canEdit }) {
   };
 
   return (
-    <Card title="Global safety limits" info="Hard ceilings that apply to every recipe and run">
+    <Card title="Recipe safety limits" info="Hard ceilings that apply to every recipe and run">
       <form onSubmit={save} className="space-y-4">
         <ErrorNotice error={error || load.error} />
         {savedMsg && <Notice tone="success">{savedMsg}</Notice>}
@@ -416,7 +417,7 @@ function TriageRulesCard({ canEdit }) {
       const saved = await api.put('/api/settings/triage', { rules });
       load.setData(saved);
       setRules(JSON.parse(JSON.stringify(saved.rules || rules)));
-      setSavedMsg('Call triage rules saved.');
+      setSavedMsg('Incoming call handling saved.');
     } catch (e) {
       setError(e);
     } finally {
@@ -424,11 +425,11 @@ function TriageRulesCard({ canEdit }) {
     }
   };
 
-  if (load.loading && !load.data) return <Card title="Call triage rules"><Loading /></Card>;
+  if (load.loading && !load.data) return <Card title="Incoming call handling"><Loading /></Card>;
 
   return (
     <Card
-      title="Call triage rules"
+      title="Incoming call handling"
       info="Ordered list evaluated top-to-bottom — first match wins"
       actions={
         canEdit && (
@@ -1091,6 +1092,7 @@ function useRoutineForm(load) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [saved, setSaved] = useState(false);
+  useUnsavedGuard(Boolean(changed));
   const save = async () => {
     setBusy(true);
     setError(null);
@@ -1120,26 +1122,15 @@ function CallGuidanceCard({ load, canEdit }) {
           <TextArea label="How should the agent sound and act?" rows={5} maxLength={part.max} disabled={!canEdit} placeholder={`For example: ${part.placeholder}`}
             hint="Tone, how to open, how to act. Not the message itself. The agent still says it is an AI first."
             value={form.value.guidance || ''} onChange={(text) => form.set('guidance', text)} />
-          {canEdit && form.button}
-        </div>
-      )}
-    </Card>
-  );
-}
-
-/** What an AI does at each stage of a call, alongside the script written for that one call. */
-function CallRoutineCard({ load, canEdit }) {
-  const form = useRoutineForm(load);
-  return (
-    <Card title="How agents handle calls" info="Used on every AI call, with the script written for that call">
-      {load.loading && !load.data ? <Loading /> : (
-        <div className="space-y-3">
-          {form.notices}
-          <p className="text-sm text-muted">Leave a box empty to let the agent decide. The AI always says it is an AI first, and your safety limits come before anything written here.</p>
+          <details>
+            <summary className="cursor-pointer text-sm font-medium">How agents handle calls</summary>
+            <div className="mt-3 space-y-3">
           {CALL_ROUTINE.filter((part) => part.key !== 'guidance').map((part) => (
             <TextArea key={part.key} label={part.label} rows={2} maxLength={1500} disabled={!canEdit} placeholder={`For example: ${part.placeholder}`}
               value={form.value[part.key] || ''} onChange={(text) => form.set(part.key, text)} />
           ))}
+            </div>
+          </details>
           {canEdit && form.button}
         </div>
       )}
@@ -1155,11 +1146,10 @@ export default function RecipesSettings() {
   const routine = useLoad(() => api.get('/api/settings/call-routine'), 'call-routine');
   return (
     <div className="space-y-3 sm:space-y-4">
-      <KillSwitchCard canEdit={canEdit} />
+
       <CallGuidanceCard load={routine} canEdit={canEdit} />
       <FoldingCards>
-        <SafetyLimitsCard canEdit={canEdit} />
-        <CallRoutineCard load={routine} canEdit={canEdit} />
+
         <TriageRulesCard canEdit={canEdit} />
         <ProvidersCard canEdit={canEdit} />
         <DirectCallsCard canEdit={canEdit} />
@@ -1167,4 +1157,12 @@ export default function RecipesSettings() {
       </FoldingCards>
     </div>
   );
+}
+
+export function RecipeSafety() {
+  const { isAdmin } = useSession();
+  return <>
+    <KillSwitchCard canEdit={isAdmin} />
+    <SafetyLimitsCard canEdit={isAdmin} />
+  </>;
 }

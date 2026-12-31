@@ -371,3 +371,13 @@ describe('list validation and search escaping', () => {
     expect(under.body.map((c) => c.name)).toEqual(['Under_score Name']);
   });
 });
+
+it('rejects stale settings writes including two attempts to create the same key',async()=>{
+  const path='/api/config/settings/test_settings_revision';
+  const first={limit:10}, next={limit:20};
+  expect((await call('PUT',path,{previous:null,value:first})).status).toBe(200);
+  expect((await call('PUT',path,{previous:null,value:next})).status).toBe(409);
+  expect((await call('PUT',path,{previous:first,value:next})).status).toBe(200);
+  expect((await call('PUT',path,{previous:first,value:first})).status).toBe(409);
+  expect((await call('GET','/api/config/settings')).body.test_settings_revision).toEqual(next);
+});

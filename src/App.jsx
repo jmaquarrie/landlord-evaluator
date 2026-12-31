@@ -554,7 +554,7 @@ function DarkModeIcon() {
 /** The side menu while you are in Settings: its pages, with Back to Today at the top. */
 function SettingsMenu({ section }) {
   const session = useSession();
-  const active = settingsSection(section, session.status !== 'ready' || session.isAdmin);
+  const active = !section && session.isAdmin ? 'overview' : settingsSection(section, session.status !== 'ready' || session.isAdmin);
   const row = 'flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm font-medium transition';
   const current = useRef(null);
   const groups = settingsGroups(session.status !== 'ready' || session.isAdmin);
@@ -566,6 +566,7 @@ function SettingsMenu({ section }) {
     <nav aria-label="Settings" className="flex min-h-0 flex-1 flex-col pt-1">
       <a href="#/" className={cx(row, 'mb-2 text-menu-ink/80 hover:bg-menu-soft hover:text-menu-ink')}><Glyph name="left" />Back</a>
       <div className="mb-2.5 px-0.5">{search.box}</div>
+      {session.isAdmin && <a href="#/settings" aria-current={active==='overview'?'page':undefined} className={cx(row,'mb-1 text-menu-ink hover:bg-menu-soft',active==='overview'&&'bg-menu-soft')}>Overview</a>}
       <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
       {search.results ? <SettingsResults dark results={search.results} query={search.query} active={active} /> : groups.map((g) => (
         <div key={g.label} role="group" aria-label={g.label} className="mb-1 flex flex-col gap-0.5">

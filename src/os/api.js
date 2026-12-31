@@ -40,7 +40,10 @@ export async function request(method, path, body, { query, cfg = getServerConfig
     ? await sharedFetch(url, cfg, params)
     : await send(url, method, body, cfg, signal);
   // After a change, the next read must not join a request that started before it.
-  if (method !== 'GET') inFlight.clear();
+  if (method !== 'GET') {
+    inFlight.clear();
+    for (const key of remembered.keys()) if (key.includes('|["settings",')) remembered.delete(key);
+  }
   let data = null;
   try {
     data = reply.text ? JSON.parse(reply.text) : null;

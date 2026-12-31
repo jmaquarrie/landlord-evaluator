@@ -17,7 +17,7 @@ describe('settings search (F-527)', () => {
   it('finds each rule on the page of what it changes, and only there', () => {
     const at = (card) => [...new Set(index.filter((e) => e.card === card).map((e) => e.page))];
     expect(['Compliance rules', 'Outreach letters', 'Following repairs', 'Cashflow forecast', 'What needs attention, and when', 'Follow-up cadence by contact type (days)', 'AI spending cap', 'Reading photos and scans (OCR)'].map(at))
-      .toEqual([['portfolio'], ['deals'], ['work'], ['finance'], ['notifications'], ['fields'], ['ai'], ['drive']]);
+      .toEqual([['portfolio'], ['deals'], ['work'], ['finance'], ['notifications'], ['fields'], ['usage'], ['drive']]);
   });
 
   it('finds pages by name and by the words on them', () => {

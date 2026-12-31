@@ -23,7 +23,7 @@ function fmtTime(iso) {
   return `${dayMonth(iso)}, ${time}`;
 }
 
-export default function AutopilotSettings() {
+export default function AutopilotSettings({ jobsOnly = false }) {
   const auto = useLoad(() => api.get('/api/autopilot'), 'autopilot');
 
   const [draft, setDraft] = useState(null);
@@ -64,7 +64,7 @@ export default function AutopilotSettings() {
       <ErrorNotice error={error} />
       {message && <Notice tone="success">{message}</Notice>}
 
-      <Card title="Autopilot schedules and rules" info="Runs inside NectarOS without needing n8n cron workflows.">
+      {!jobsOnly && <Card title="Autopilot schedules and rules" info="Runs inside NectarOS without needing n8n cron workflows.">
         <div className="space-y-3 sm:space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <Toggle
@@ -152,9 +152,9 @@ export default function AutopilotSettings() {
             </Button>
           </div>
         </div>
-      </Card>
+      </Card>}
 
-      <Card padded={false} title="Background jobs" subtitle="When each one last ran" info="Run one now if you don't want to wait for its next turn.">
+      {jobsOnly && <Card padded={false} title="Background jobs" subtitle="When each one last ran" info="Run one now if you don't want to wait for its next turn.">
         <DataTable>
           <thead>
             <tr>
@@ -192,7 +192,7 @@ export default function AutopilotSettings() {
             })}
           </tbody>
         </DataTable>
-      </Card>
+      </Card>}
     </>
   );
 }

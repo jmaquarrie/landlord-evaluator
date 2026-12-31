@@ -1,3 +1,4 @@
+import { useSharedSettings, saveSetting } from '../settingsData.js';
 import { searchRecipe } from '../../lib/recipeStarts.js';
 import SearchTemplates from '../components/SearchTemplates.jsx';
 import { useEffect, useState } from 'react';
@@ -904,7 +905,7 @@ function SearchCard({ job, edit, reload }) {
 }
 
 function SearchDefaults() {
-  const settings = useLoad(() => api.get('/api/config/settings'), 'search-settings');
+  const settings = useSharedSettings();
   const [patch, setPatch] = useState({});
   const [message, setMessage] = useState('');
   const [error, setError] = useState(null);
@@ -921,7 +922,7 @@ function SearchDefaults() {
     setError(null);
     try {
       const live = await api.get('/api/config/settings');
-      await api.put('/api/config/settings/deal_research', { value: { ...live.deal_research, ...patch } });
+      await saveSetting('deal_research',live.deal_research,{...live.deal_research,...patch});
       setMessage('Defaults saved.');
       settings.reload();
     } catch (e) {
