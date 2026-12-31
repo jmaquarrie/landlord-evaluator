@@ -74,7 +74,7 @@ export function StepPicker({ recordType, onPick, onClose }) {
                     key={`${activeObject}:${preset.label}`}
                     type="button"
                     onClick={() => onPick({ ...base, ...preset, defaultConfig: { ...(base.defaultConfig || {}), ...(preset.defaultConfig || {}) } })}
-                    className="panel flex min-h-[52px] items-start gap-2.5 border-brand/30 p-3 text-left transition hover:border-brand hover:shadow-card-hover"
+                    className="panel flex min-h-[52px] items-start gap-2.5 border-brand/30 px-3 py-2 text-left transition hover:border-brand hover:shadow-card-hover"
                   >
                     <span className={cx('mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', stepTheme(preset.type).iconBox)}>{base.icon}</span>
                     <span className="min-w-0">
