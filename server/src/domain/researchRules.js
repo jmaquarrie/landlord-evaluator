@@ -89,13 +89,13 @@ export function isPostcodeExcluded(postcode, excludedList) {
   });
 }
 
-export function searchConfig(input) {
+export function searchConfig(input, {preview=false}={}) {
   const name = clean(input?.name, 120);
   const postcode = postcodeOf(input?.postcode);
   if (!name || !postcode) throw badRequest('Name the search and enter a full UK postcode.');
   const agent = clean(input.agent, 300),
     parsed = parseAgent(agent);
-  if (!parsed?.model || /[\r\n]/.test(agent)) throw badRequest('Choose a Hermes research agent.');
+  if (!preview && (!parsed?.model || /[\r\n]/.test(agent))) throw badRequest('Choose a Hermes research agent.');
   if (!Array.isArray(input.websites) || !input.websites.length || input.websites.length > 20)
     throw badRequest('Choose between 1 and 20 websites.');
   const websites = [
@@ -155,7 +155,7 @@ export function searchConfig(input) {
       throw badRequest('Check excluded postcodes. Enter prefixes such as FY69 or FY6.');
     if (!excludedPostcodes.includes(norm)) excludedPostcodes.push(norm);
   }
-  return { name, postcode, agent, websites, intervalMinutes, resultsPerSite, timeoutMinutes, excludedPostcodes, rules };
+  return { ...(clean(input.recipeId,100)?{recipeId:clean(input.recipeId,100)}:{}), ...(input.notify===false?{notify:false}:{}), ...Object.fromEntries(["location","keywords","instructions"].filter(k=>clean(input[k],1500)).map(k=>[k,clean(input[k],1500)])), name, postcode, agent, websites, intervalMinutes, resultsPerSite, timeoutMinutes, excludedPostcodes, rules };
 }
 
 function listingURL(value, site) {

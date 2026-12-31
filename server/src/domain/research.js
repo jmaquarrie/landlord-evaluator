@@ -1,13 +1,13 @@
+import { templates, resolveSearch } from "./searchTemplates.js";
 import { audit } from './audit.js';
 import { badRequest, conflict, HttpError, notFound } from './errors.js';
-import { connections, parseAgent } from './hermes.js';
+import { connections, defaultAgentFor, parseAgent } from './hermes.js';
 import { newId } from './ids.js';
 import { setting } from './settings.js';
 import { runLogger } from './researchLog.js';
 import { discover } from './researchAgent.js';
 import { fetchPhotoBuffers, purgeExpiredDismissed, storeMatches } from './researchInbox.js';
 import { selectedAgent } from './workshop.js';
-import { searchConfig } from './researchRules.js';
 
 export async function searchOverview(db) {
   const jobs = (
@@ -23,8 +23,9 @@ export async function searchOverview(db) {
   const savedDefaults = (await setting(db, 'deal_research')) || {};
   return {
     jobs,
+    templates: await templates(db),
     newCount: n,
-    defaults: { timeoutMinutes: 3, blacklistedPostcodes: [], ...savedDefaults },
+    defaults: { agent: await defaultAgentFor(db,'research'), timeoutMinutes: 3, blacklistedPostcodes: [], ...savedDefaults },
   };
 }
 
@@ -66,7 +67,7 @@ async function stopRun(tx, job, actor, status, error) {
 }
 
 export async function saveSearch(db, id, body, actor, env) {
-  const config = body.config ? searchConfig(body.config) : null;
+  let config = body.config ? resolveSearch(body.config, await templates(db)) : null;
   if (!id && !config) throw badRequest('Configure a search first.');
   if (['enabled', 'archived'].some((k) => body[k] !== undefined && typeof body[k] !== 'boolean'))
     throw badRequest('Check the search status.');
@@ -76,6 +77,10 @@ export async function saveSearch(db, id, body, actor, env) {
   if (body.nextRunAt != null && (typeof body.nextRunAt !== 'string' || !Number.isFinite(Date.parse(body.nextRunAt))))
     throw badRequest('Check the first run date.');
   return db.transaction(async (tx) => {
+    if (config?.templateIds) {
+      await tx.query("LOCK TABLE search_templates IN SHARE MODE");
+      config = resolveSearch(body.config, await templates(tx));
+    }
     const before = id ? (await tx.query('SELECT * FROM deal_searches WHERE id=$1 FOR UPDATE', [id])).rows[0] : null;
     if (id && !before) throw notFound('Search not found.');
     if (before && body.version !== before.version) throw conflict('This search has changed. Reload before saving.');
@@ -182,7 +187,7 @@ async function finish(db, job, actor, { report, matches }, opts = {}) {
       m.photoBuffers = await fetchPhotoBuffers(m.listing.photoUrls, { fetchImpl: opts.fetchImpl });
     }
   }
-  await db.transaction(async (tx) => {
+  const added = await db.transaction(async (tx) => {
     const live = (await tx.query('SELECT running_id FROM deal_searches WHERE id=$1 FOR UPDATE', [job.id])).rows[0];
     if (live?.running_id !== job.running_id) return; // edited, paused or recovered
     await storeMatches(tx, job, matches, actor, new Date().toISOString(), opts);
@@ -215,7 +220,17 @@ async function finish(db, job, actor, { report, matches }, opts = {}) {
       recordId: job.running_id,
       after: summary,
     });
+    return summary.added;
   });
+  if (added && job.config.recipeId) {
+    const {emitRecipeEvent}=await import('./recipes/engine.js');
+    const result=await emitRecipeEvent(db,'research.matches',{
+      searchId:job.id, searchName:job.config.name, added, runId:job.running_id,
+      matchesUrl:'#/deal-inbox?run='+job.running_id,
+    },{dedupeKey:'research:'+job.running_id,searchRecipeId:job.config.recipeId,outside:true});
+    await db.query("UPDATE deal_search_runs SET report=report || $2::jsonb WHERE id=$1",
+      [job.running_id, JSON.stringify({recipeRuns:result.runIds})]);
+  }
 }
 
 // The production API polls for due searches. The web app can close after Run now.

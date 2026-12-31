@@ -573,3 +573,32 @@ describe('regular searches and recoverable failures', () => {
     expect(calls.length).toBe(before);
   });
 });
+
+it('updates linked searches atomically and preserves manual sources',async()=>{
+  const url='/api/research/templates';
+  const t=await request('POST',url,{name:'Homes',pattern:'https://homes.test/{beds}bed?limit={maxPrice}'});
+  const input={...config,templateIds:[t.id]};
+  const preview=await request('POST','/api/research/preview',{...input,agent:''});
+  expect(preview.websites).toHaveLength(3);
+  await request('POST','/api/research/searches',{config:{...input,agent:''}},400);
+  const job=await request('POST','/api/research/searches',{config:input},201);
+  expect(job.config.websites).toEqual(['https://homes.test/','https://homes.test/2bed?limit=120000','https://homes.test/3bed?limit=120000']);
+  await request('POST',url,{...t,usage:1,pattern:'https://homes.test/{locationId}'},400);
+  await request('POST',url,{...t,usage:1,pattern:'https://homes.test/{minBeds}plus'});
+  const updated=(await request('GET','/api/research')).jobs.find(j=>j.id===job.id);
+  expect(updated.config.websites).toEqual(['https://homes.test/','https://homes.test/2plus']);
+  await request('POST',url,{name:'Bad',pattern:'https://localhost/{beds}'},400);
+});
+
+it('runs the chosen reusable recipe once per batch and ignores disabled recipes',async()=>{
+  const { emitRecipeEvent }=await import('../src/domain/recipes/engine.js');
+  await db.query(`INSERT INTO recipes (id,name,version,enabled,is_example,trigger,steps)
+      VALUES ('batch-test','Batch',1,true,false,$1,$2)`, [
+    JSON.stringify({kind:'manual'}), JSON.stringify([{id:'log',type:'log',name:'Log'}]),
+  ]);
+  const run=key=>emitRecipeEvent(db,'research.matches',{added:2},{searchRecipeId:'batch-test',dedupeKey:key,outside:true});
+  expect((await run('batch1')).triggered).toBe(1);
+  expect((await run('batch1')).triggered).toBe(0);
+  await db.query("UPDATE recipes SET enabled=false WHERE id='batch-test'");
+  expect((await run('batch2')).triggered).toBe(0);
+});

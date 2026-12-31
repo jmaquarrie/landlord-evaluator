@@ -1,0 +1,30 @@
+import { test, expect } from './app.mjs';
+
+test('Opportunities opens a search modal with editable URL snippets', async ({ page, open }) => {
+  const errors = await open('/deal-inbox');
+  const nav = page.getByRole('navigation', { name: 'Opportunity tools' });
+  await nav.getByText('Saved searches').click();
+  await page.getByRole('button', { name: 'New search', exact: true }).first().click();
+  const modal = page.getByRole('dialog', { name: 'New search' });
+  await modal.getByLabel('Search name', { exact: true }).fill('Blackpool');
+  await modal.getByText('Create template', { exact: true }).click();
+  const url = modal.getByLabel('Public search URL');
+  await url.fill('https://homes.test/2bed');
+  await url.press('End');
+  await url.press('ArrowLeft');
+  await url.press('ArrowLeft');
+  await url.press('ArrowLeft');
+  await url.press('Shift+ArrowLeft');
+  await modal.getByText('beds', { exact: true }).click();
+  await expect(url).toHaveValue('https://homes.test/{beds}bed');
+  await modal.getByText('Cancel template', { exact: true }).click();
+  await modal.getByLabel('Centre postcode').fill('FY4 1AA');
+  await modal.getByLabel('Website or search URL').fill('https://homes.test/search');
+  await modal.getByText('Test search', { exact: true }).click();
+  await expect(modal.getByText('Validated URLs')).toBeVisible();
+  await modal.getByText('Cancel', { exact: true }).click();
+  await nav.getByText('Search templates').click();
+  await expect(page.getByText('Create template', { exact: true })).toBeVisible();
+  await nav.getByText('Opportunities').click();
+  expect(errors).toEqual([]);
+});

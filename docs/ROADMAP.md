@@ -6,6 +6,7 @@ Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 - [x] Today flags blank rent on a live tenancy and skips vacancies. Property forecasts still require a rent figure.
 - [x] [0.8.0 action menus](ui/STYLE-GUIDE.md). Shared positioning, keyboard navigation and touch targets. Removed the retired combined inbox panel, old workspace switcher and unused helpers.
 - [x] [0.7.0 integration reliability](INTEGRATION-CHECKS.md). Shared Vapi checks, protected call-result recovery and background calendar delivery for viewing changes.
+- [x] Opportunity search modal, saved searches and linked website templates (migration 116).
 - [x] [0.5.0 financial accuracy and rent reconciliation](RENT-REVIEW.md). Review changes in Finance and on a property, verify payout differences and protect manual decisions.
 - [x] [0.4.0 performance checks](STABILITY.md#040-performance-checks). Shared inbox counts, foreground-only mail updates, on-demand Today cards and scoped financial aggregates.
 - [x] [0.3.0 consolidation](CONSOLIDATION.md) combines the Maestro, navigation and filter changes, centralises calculations and reduces repeated entity reads.

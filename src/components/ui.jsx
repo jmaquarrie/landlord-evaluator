@@ -1123,7 +1123,7 @@ export function Row({ label, value, strong, tone, hint, info }) {
  * `above`: opened from the chat panel, which itself sits over other dialogs. With no `footer` it gets a Close button,
  * so every popup ends the same way. For anything you fill in, use FormModal. `corner`: sits before Minimise and Close.
  */
-export function Modal({ open, title, onClose, children, footer = <Button onClick={onClose}>Close</Button>, wide, above, canFold = true, night = false, corner }) {
+export function Modal({ fullMobile, open, title, onClose, children, footer = <Button onClick={onClose}>Close</Button>, wide, above, canFold = true, night = false, corner }) {
   const panel = useRef(null);
   // Folded down beside the Ask button. Everything in it stays as it is (F-562).
   const [folded, setFolded] = useState(false);
@@ -1175,7 +1175,7 @@ export function Modal({ open, title, onClose, children, footer = <Button onClick
         data-theme={night ? 'dark' : undefined}
         aria-modal={folded ? undefined : 'true'}
         aria-label={title}
-        className={cx('modal-panel-enter flex min-w-0 max-h-[92dvh] w-full flex-col rounded-t-2xl border border-line bg-elevated text-left shadow-float outline-none sm:mt-4 sm:max-h-[calc(100dvh-3rem)] sm:rounded-xl', night && 'ring-1 ring-white/10', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}
+        className={cx(fullMobile && 'max-sm:!max-h-dvh max-sm:h-dvh max-sm:!rounded-none', 'modal-panel-enter flex min-w-0 max-h-[92dvh] w-full flex-col rounded-t-2xl border border-line bg-elevated text-left shadow-float outline-none sm:mt-4 sm:max-h-[calc(100dvh-3rem)] sm:rounded-xl', night && 'ring-1 ring-white/10', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div

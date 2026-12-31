@@ -1,7 +1,8 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { ukToday } from '../lib/ukDate.js';
 import { safeUrl } from '../lib/safeUrl.js';
-import { Button, Card, Chip, DataTable, EmptyState, Modal, Notice, Tag, cx, IconButton, TextButton, Heading } from '../components/ui.jsx';
+import { SearchWorkspace } from "../os/pages/ResearchSettings.jsx";
+import { Button, Tabs, Card, Chip, DataTable, EmptyState, Modal, Notice, Tag, cx, IconButton, TextButton, Heading } from '../components/ui.jsx';
 import { gbp } from '../lib/format.js';
 import { buyBoxScoreOf } from '../lib/candidateScore.js';
 import { filterName, listingAge, listingAgeLabel, summariseRules } from '../lib/research.js';
@@ -295,7 +296,10 @@ function Candidate({ item, search, reload, onBlacklisted }) {
 
 function Inbox({ item: itemProp }) {
   const searches = useResearch();
+  const [creating,setCreating] = useState(false);
   const query = hashQuery();
+  const section = ['saved','templates'].includes(query.section) ? query.section : 'opportunities';
+  const switchTab = id => navigate('/deal-inbox'+(id==='opportunities'?'':'?section='+id));
   const item = itemProp || query.item || undefined;
   const search = query.search || '';
   const run = query.run || ''; // only what one run of a search found (F-490)
@@ -436,9 +440,14 @@ function Inbox({ item: itemProp }) {
         title="Opportunities"
         info="Review Hermes findings before adding a Lead. Check the listing for changes and missing details."
         refresh={{ busy: items.loading, onClick: reload }}
-        actions={<IconButton boxed icon="add" label="New search" onClick={() => navigate('/settings/deals')} />}
-        menu={[!item && status === 'new' && (counts.new || 0) > 0 && { label: 'Dismiss all', danger: true, disabled: busyAction || items.loading, onClick: dismissAll }]}
+        main={{label:'New search',disabled:!searches.data,onClick:()=>setCreating(true)}}
+        menu={[section==='opportunities' && !item && status === 'new' && (counts.new || 0) > 0 && { label: 'Dismiss all', danger: true, disabled: busyAction || items.loading, onClick: dismissAll }]}
       />
+      <Tabs label="Opportunity tools" active={section} onChange={switchTab} tabs={[
+        {id:'opportunities',label:'Opportunities'},{id:'saved',label:'Saved searches'},{id:'templates',label:'Search templates'}
+      ]}/>
+      <SearchWorkspace searches={searches} section={section} creating={creating} close={()=>setCreating(false)} saved={()=>switchTab('saved')}/>
+      {section==='opportunities' && <>
       <ListFrame className="mb-3 sm:mb-4">
         <ListBar
           view={!item ? {
@@ -627,12 +636,12 @@ function Inbox({ item: itemProp }) {
               body={
                 !jobs.length
                   ? 'Choose websites, property criteria and a Hermes agent to start your first search.'
-                  : 'Change the search or review the latest site reports in Deal settings.'
+                  : 'Change the search or review the latest site reports in Saved searches.'
               }
               action={
                 <OwnerOnly>
-                  <Button onClick={() => navigate('/settings/deals')}>
-                    {!jobs.length ? 'Set up deal settings' : 'View searches'}
+                  <Button onClick={() => jobs.length ? switchTab('saved') : setCreating(true)}>
+                    {!jobs.length ? 'Create first search' : 'View searches'}
                   </Button>
                 </OwnerOnly>
               }
@@ -651,6 +660,7 @@ function Inbox({ item: itemProp }) {
           </Button>
         </div>
       )}
+      </>}
     </div>
   );
 }
