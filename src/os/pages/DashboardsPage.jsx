@@ -239,7 +239,7 @@ function DashboardSwitcherBar({ customDashboards, activeMode, activeCustomId, is
       <div className="min-w-0 flex-1">
         <Tabs tabs={tabs} label="Dashboards" active={activeMode === 'custom' ? activeCustomId : activeMode} onChange={(id) => navigate(`/dashboards/${encodeURIComponent(id)}`)} />
       </div>
-      {isOwner && <IconButton boxed icon="add" label="New dashboard" onClick={onNewDashboard} />}
+      {isOwner && activeMode !== "custom" && <IconButton boxed icon="add" label="New dashboard" onClick={onNewDashboard} />}
     </div>
   );
 }
@@ -547,11 +547,12 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
                     { label: 'Duplicate dashboard', onClick: duplicateDashboard },
                     { label: dashboard.is_default ? 'Unset default' : 'Set as default', onClick: toggleDefault },
                     { label: 'New report', onClick: () => navigate(`/reports/new?dashboard=${encodeURIComponent(dashboard.id)}`) },
-                    { label: 'New dashboard', onClick: onOpenCreate },
+
                     'divider',
                     { label: 'Delete dashboard', danger: true, onClick: deleteDashboard },
                   ]}
                 />
+                <Button onClick={onOpenCreate} disabled={busy}>Add dashboard</Button>
                 <Button onClick={() => setAddReportsOpen(true)} disabled={busy}>
                   Add report
                 </Button>

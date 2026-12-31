@@ -52,6 +52,34 @@ function measures(h, y, { growthPercent, cashIn, cfg, plan }) {
   };
 }
 
+// The two overview panels use observed months. A known gap after a tenancy
+// is a zero-rent month, while an unexplained gap in the books is not.
+export function trailingYear(lines,tenancies,on){
+  const end=new Date(on.slice(0,7)+'-01T00:00:00Z');
+  end.setUTCMonth(end.getUTCMonth()-11);
+  const start=end.toISOString().slice(0,10);
+  const actual=lines.filter(l=>l.date>=start && l.date<=on);
+  const months=new Set(actual.map(l=>l.date.slice(0,7)));
+  for(let i=0;i<12;i++){
+    const date=end.toISOString().slice(0,10);
+    const month=date.slice(0,7);
+    if(tenancies.some(t=>t.ended_on && t.ended_on<date) &&
+       !tenancies.some(t=>t.start_on?.slice(0,7)<=month && (!t.ended_on || t.ended_on>=date))) months.add(month);
+    end.setUTCMonth(end.getUTCMonth()+1);
+  }
+  if(!months.size)return null;
+  let rent=0,costs=0,interest=0;
+  for(const l of actual){
+    if(num(l.amount)>0 && /\brent/i.test(l.category||'')) rent+=num(l.amount);
+    else if(num(l.amount)<0){
+      if(isBorrowing(l)||/interest/i.test(l.category||''))interest-=num(l.amount);
+      else costs-=num(l.amount);
+    }
+  }
+  const scale=12/months.size;
+  return {months:months.size,rent:rent*scale,costs:costs*scale,interest:interest*scale};
+}
+
 async function oneProperty(db, id, { on, settings, nw, cfg, plan, growthPercent }) {
   const h = await loadHolding(db, id, { on, settings, nw });
   const { prop } = h;
@@ -115,6 +143,13 @@ async function oneProperty(db, id, { on, settings, nw, cfg, plan, growthPercent 
     const m = measures(h, { ...y, basis: { ...costs, basis: 'books', total: y.costs } }, { growthPercent, cashIn, cfg, plan });
     return { rent: round(y.rent), costs: round(y.costs), interest: round(y.interest), repaid: round(y.repaid), income: round(y.income), cash: round(y.cash), growth: round(h.value * growthPercent / 100), basis: costs.basis, ...m };
   };
+  const past=trailingYear(own.filter(l=>!beforeLet.includes(l)),tenancies,on);
+  if(past){
+    const income=past.rent-past.costs-past.interest;
+    const y={...past,income,cash:income,basis:{basis:'books',total:past.costs,perRent:0,flat:past.costs}};
+    const metrics=measures(h,y,{growthPercent,cashIn,cfg,plan});
+    base.history={...y,...metrics,growth:round(h.value*growthPercent/100),verdict:verdict(metrics.totalReturn,cfg)};
+  }
   const now = empty ? whole(0, { basis: 'estimate', total: upkeep, perRent: 0, flat: upkeep }) : whole(h.rent0, full);
   const ifLet = empty && lastRent ? whole(lastRent * 12, full) : null;
   return { ...base, now, ifLet, verdict: verdict(now.totalReturn, cfg) };
@@ -144,9 +179,13 @@ const add = (list, key) => list.reduce((t, x) => t + num(x?.[key]), 0);
 /** The four checks beside the verdict: { id, label, value, tone, detail }. */
 function checksFor({ on, cfg, rows, totals, fixes }) {
   const out = [];
-  const negative = rows.filter((p) => p.now?.income < 0);
-  out.push({ id: 'rent', label: 'Rent after all costs', value: `${gbp(totals.income)} a year`, tone: totals.income < 0 ? 'danger' : negative.length ? 'warning' : 'success',
-    detail: negative.length ? `${negative.map((p) => p.name).join(' and ')} cost${negative.length === 1 ? 's' : ''} more than ${negative.length === 1 ? 'it brings' : 'they bring'} in` : 'Every property pays for itself' });
+  const observed=rows.filter(p=>p.history);
+  const losses=observed.filter(p=>p.history.income<0);
+  const monthly=observed.reduce((sum,p)=>sum+p.history.income,0)/12;
+  out.push({id:'rent',label:'Average monthly property income after costs',
+    value:observed.length?gbp(monthly):'No data',
+    tone:!observed.length?'neutral':monthly<0?'danger':losses.length||observed.length<rows.length?'warning':'success',
+    detail:[observed.length+' of '+rows.length+' properties with data in the last 12 months',losses.length?'Losses at '+losses.map(p=>p.name).join(', '):''].filter(Boolean).join(' · ')});
   if (totals.ltv != null) {
     out.push({ id: 'borrowing', label: 'Borrowing against value', value: `${totals.ltv}%`, tone: totals.ltv > cfg.ltvActPercent ? 'danger' : totals.ltv >= cfg.ltvLookPercent ? 'warning' : 'success', detail: `Your limit is ${cfg.ltvActPercent}%` });
   }
@@ -214,7 +253,6 @@ export async function performance(db, { on = today(), entityIds = null } = {}) {
   const fixes = loans.filter((l) => l.fixedUntil).map((l) => ({ ...l, days: daysTo(on, l.fixedUntil), extra: l.after != null && l.rate != null ? round(l.balance * (l.after - l.rate) / 100) : 0 })).sort((a, b) => a.days - b.days);
   const missing = rows.flatMap((p) => p.missing);
   const checks = checksFor({ on, cfg, rows, totals, fixes });
-
   // What would help most, worth the most first.
   const moves = [
     ...waiting.map((p) => ({ id: `let-${p.property_id}`, title: `Let ${p.name} again`, detail: `at ${gbp(p.lastRent)} a month, its last rent`, gain: p.ifLet.income - p.now.income, href: `/property/${p.property_id}/tenancy` })),

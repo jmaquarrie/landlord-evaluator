@@ -152,10 +152,10 @@ export const CornerDone = ({ children }) => <CardLink.Provider value={null}><Car
  * the end of the bar, which must be `relative`.
  */
 export function CornerEnd({ link, className, children }) {
-  if (!children) return link ? <span className="absolute right-0 top-1/2 z-10 -translate-y-1/2 rounded-md bg-surface">{link}</span> : null;
+  if (!children) return link ? <span className="absolute right-0 top-1/2 z-10 -translate-y-1/2 rounded-md pointer-events-none hover:bg-surface">{link}</span> : null;
   return (
     <div className={cx(link && 'relative', className)}>
-      {link && <span className="absolute right-0 z-10 rounded-md bg-surface max-sm:bottom-full sm:right-full sm:top-1/2 sm:-translate-y-1/2">{link}</span>}
+      {link && <span className="absolute right-0 z-10 rounded-md pointer-events-none hover:bg-surface max-sm:bottom-full sm:right-full sm:top-1/2 sm:-translate-y-1/2">{link}</span>}
       {children}
     </div>
   );
@@ -685,7 +685,7 @@ export function ScrollArea({ label, className, children }) {
  * grid: fine lines between columns. On unless it is flush or tight.
  * It scrolls sideways by itself when the screen is too narrow, with subtle edge shadows.
  */
-export function DataTable({ flush, tight, sticky, grid = !flush && !tight, className, label = 'Table', onAddField, onSort, ...props }) {
+export function DataTable({ flush, tight, sticky, grid = !flush && !tight, className, label = 'Table', availableFields=[], onAddField, onSort, ...props }) {
   const tableRef = useRef(null);
   const [menu, setMenu] = useState(null);
   const [hiddenCols, setHiddenCols] = useState([]);
@@ -699,11 +699,11 @@ export function DataTable({ flush, tight, sticky, grid = !flush && !tight, class
         cell.style.display = set.has(idx) ? 'none' : '';
       });
     });
-  }, [hiddenCols]);
+  }, [hiddenCols, props.children]);
 
   useEffect(() => {
     if (!menu) return;
-    const close = () => setMenu(null);
+    const close = (e) => {if(!e.target?.closest?.('[aria-label="Column options"]'))setMenu(null);};
     window.addEventListener('click', close);
     window.addEventListener('scroll', close, true);
     return () => {
@@ -719,7 +719,7 @@ export function DataTable({ flush, tight, sticky, grid = !flush && !tight, class
     const cells = Array.from(th.parentElement?.children || []);
     const colIdx = cells.indexOf(th);
     if (colIdx < 0) return;
-    setMenu({ x: e.clientX, y: e.clientY, colIdx, colLabel: th.textContent?.trim() || `Column ${colIdx + 1}` });
+    setMenu({ x: e.clientX, y: e.clientY, colIdx, labels:Array.from(th.parentElement.children,(cell,i)=>cell.textContent.trim() || 'Column '+(i+1)), colLabel: th.textContent?.trim() || `Column ${colIdx + 1}` });
   };
 
   const sortCol = (colIdx, dir) => {
@@ -747,7 +747,7 @@ export function DataTable({ flush, tight, sticky, grid = !flush && !tight, class
   };
 
   return (
-    <ScrollArea label={label} className="data-table-wrap">
+    <ScrollArea label={label} className="data-table-wrap rounded-xl border border-line">
       <table
         ref={tableRef}
         onContextMenu={handleContextMenu}
@@ -758,7 +758,7 @@ export function DataTable({ flush, tight, sticky, grid = !flush && !tight, class
         <div
           role="dialog"
           aria-label="Column options"
-          style={{ position: 'fixed', left: Math.min(menu.x, window.innerWidth - 220), top: Math.min(menu.y, window.innerHeight - 200), zIndex: 60 }}
+          style={{ position: 'fixed', left: Math.min(menu.x, window.innerWidth - 220), top: Math.max(4,Math.min(menu.y, window.innerHeight - 410)),maxHeight:'95vh',overflowY:'auto', zIndex: 60 }}
           className="w-52 rounded-lg border border-edge bg-surface p-1 text-sm shadow-lg"
           onClick={(e) => e.stopPropagation()}
         >
@@ -772,11 +772,22 @@ export function DataTable({ flush, tight, sticky, grid = !flush && !tight, class
           <div className="my-1 border-t border-edge/60" />
           <button
             type="button"
+            disabled={hiddenCols.length>=menu.labels.length-1}
             onClick={() => { setHiddenCols((prev) => (prev.includes(menu.colIdx) ? prev : [...prev, menu.colIdx])); setMenu(null); }}
             className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-ink hover:bg-paper"
           >
             Hide column
           </button>
+          <details className="px-2 py-1.5">
+            <summary className="cursor-pointer">Show column</summary>
+            <div className="max-h-44 overflow-y-auto">
+            {availableFields.map(field=><button key={field.key} type="button" className="block w-full py-1 text-left hover:text-brand"
+              onClick={()=>{field.show();setMenu(null);}}>{field.label}</button>)}
+            {menu.labels.map((label,i)=><button type="button" key={i} className="block w-full py-1 text-left disabled:text-muted"
+              disabled={!hiddenCols.includes(i)} onClick={()=>{setHiddenCols(cols=>cols.filter(x=>x!==i));setMenu(null);}}>
+              {hiddenCols.includes(i)?'':'✓ '}{label}</button>)}
+            </div>
+          </details>
           {hiddenCols.length > 0 && (
             <button
               type="button"

@@ -71,8 +71,8 @@ test.describe('on a computer', () => {
     await expect(bell).toBeFocused();
 
     await page.getByRole('button', { name: 'Ask Property Maestro' }).press('Enter');
-    await expect(page.getByRole('dialog', { name: 'Assistant' })).toBeVisible();
-    expect(await inside(page, 'Assistant')).toBe(true);
+    await expect(page.getByRole('dialog', { name: 'Maestro' })).toBeVisible();
+    expect(await inside(page, 'Maestro')).toBe(true);
     await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: 'Ask Property Maestro' })).toBeFocused();
   });

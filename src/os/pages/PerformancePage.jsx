@@ -108,16 +108,17 @@ function PropertyReturns({ r }) {
       {show(p.now[key])}{p.ifLet && <span className="block text-xs text-muted">{show(p.ifLet[key])} if let</span>}
     </td>
   );
-  const t = r.totals;
+  const history=r.properties.map(p=>({...p,now:p.history,ifLet:null,verdict:p.history?.verdict||{label:'No data',tone:'neutral'}}))
+    .sort((a,b)=>(a.now?.totalReturn??Infinity)-(b.now?.totalReturn??Infinity));
   return (
-    <Card title="Is each property earning its keep?" info="Weakest first. Choose a property to see how its figures are worked out." padded={false} className="[&>header]:mb-0 [&>header]:px-3 [&>header]:py-2.5 sm:[&>header]:px-4">
+    <Card title="Is each property earning its keep?" info="Last 12 months annualised. Includes known vacancies and skips missing months. Growth and IRR remain estimates." padded={false} className="[&>header]:mb-0 [&>header]:px-3 [&>header]:py-2.5 sm:[&>header]:px-4">
       <DataTable label="Returns by property">
         <thead><tr>
           <th>Property</th><th className="text-right">Equity</th><th className="text-right">Net yield</th><th className="text-right">Cash on cash</th><th className="text-right">Return on equity</th>
           <th className="text-right">Total return</th><th className="text-right">{r.years}-year IRR</th><th>Verdict</th>
         </tr></thead>
         <tbody>
-          {r.properties.map((p) => (
+          {history.map((p) => (
             <Fragment key={p.property_id}>
               <tr>
                 <td className="whitespace-nowrap">
@@ -125,29 +126,23 @@ function PropertyReturns({ r }) {
                     <button type="button" aria-expanded={open === p.property_id} onClick={() => setOpen(open === p.property_id ? null : p.property_id)} className="flex min-h-[40px] items-center gap-2 text-left">
                       <Caret open={open === p.property_id} />
                       <span><span className="font-medium">{p.name}</span><PropertyLine p={p} />
+                      <span className="block text-xs text-muted">{gbp(p.now.income/12)}/month · {p.now.months} months</span>
                         <span className="mt-1 flex items-center gap-1.5 sm:hidden"><Tag tone={p.verdict.tone}>{p.verdict.label}</Tag><span className="text-xs">{pc(p.now.totalReturn)} total return</span></span></span>
                     </button>
-                  ) : <a className="font-medium hover:underline" href={`#/property/${p.property_id}/value`}>{p.name}<PropertyLine p={p} /></a>}
+                  ) : <a className="font-medium hover:underline" href={`#/property/${p.property_id}/value`}>{p.name}<PropertyLine p={p} />
+                      </a>}
                 </td>
                 <td className="whitespace-nowrap text-right tabular-nums">{gbp(p.equity)}</td>
                 {p.now ? <>
                   {cell(p, 'netYield')}
                   {p.allCashOut ? <td className="whitespace-nowrap text-right">All cash out<span className="block text-xs text-muted">{gbp(p.now.cash)} a year</span></td> : cell(p, 'cashOnCash')}
                   {cell(p, 'returnOnEquity')}{cell(p, 'totalReturn')}{cell(p, 'irr')}
-                </> : <td colSpan={5} className="text-right text-muted">Needs a value</td>}
+                </> : <td colSpan={5} className="text-right text-muted">No data or valuation</td>}
                 <td><Tag tone={p.verdict.tone}>{p.verdict.label}</Tag></td>
               </tr>
               {open === p.property_id && <tr><td colSpan={8} className="bg-paper/40"><Workings {...{ p, r }} /></td></tr>}
             </Fragment>
           ))}
-          {r.properties.length > 1 && (
-            <tr className="bg-paper/40 font-semibold">
-              <td>Together{r.overheads > 0 && <span className="block text-xs font-normal text-muted">After {gbp(r.overheads)} of company costs</span>}</td>
-              <td className="text-right tabular-nums">{gbp(t.equity)}</td><td className="text-right tabular-nums">{pc(t.netYield)}</td><td className="text-right tabular-nums">{pc(t.cashOnCash)}</td>
-              <td className="text-right tabular-nums">{pc(t.returnOnEquity)}</td><td className="text-right tabular-nums">{pc(t.totalReturn)}</td><td className="text-right">—</td>
-              <td><Tag tone={r.verdict.tone}>{r.verdict.label}</Tag></td>
-            </tr>
-          )}
         </tbody>
       </DataTable>
     </Card>

@@ -55,6 +55,7 @@ const EditMenuModal = lazy(() => import('./os/components/EditMenuModal.jsx'));
 const AdvancedSearchModal = lazy(() => import('./os/components/AdvancedSearchModal.jsx'));
 const RecordSearchModal = lazy(() => import('./os/components/RecordSearchModal.jsx'));
 const ShortcutsModal = lazy(() => import('./os/components/ShortcutsModal.jsx'));
+const AgentsPage = lazy(()=>import('./os/pages/AgentsSettings.jsx'));
 const MaestroVoiceModal = lazy(() => import('./os/components/MaestroVoiceModal.jsx'));
 const DealInbox = lazy(() => import('./pages/DealInbox.jsx'));
 const InboxPage = lazy(() => import('./pages/InboxPage.jsx'));
@@ -118,7 +119,7 @@ const NAV = [
   { id: 'today', label: 'Today', href: '#/', icon: icon(<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z" />) },
   { id: 'dashboards', label: 'Dashboards', href: '#/dashboards', icon: icon(<><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>) },
   { id: 'reports', label: 'Reports', href: '#/reports', icon: icon(<><path d="M3 3v18h18" /><rect x="7" y="12" width="3" height="6" rx="0.5" /><rect x="12" y="8" width="3" height="10" rx="0.5" /><rect x="17" y="5" width="3" height="13" rx="0.5" /></>) },
-  { id: 'calls', label: 'Calls', href: '#/calls', icon: icon(<path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3 5.2 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L9 11a16 16 0 0 0 4 4l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2.9Z" />) },
+  { id: 'calls', label: 'Calls & SMS', href: '#/calls', icon: icon(<path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3 5.2 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L9 11a16 16 0 0 0 4 4l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2.9Z" />) },
   { id: 'history', label: 'History', href: '#/history', icon: icon(<><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l3 2" /></>) },
   { id: 'deal-inbox', label: 'Opportunities', href: '#/deal-inbox', icon: icon(<><path d="M3 12h4l2 3h6l2-3h4" /><path d="M5.4 5h13.2a2 2 0 0 1 2 1.7L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6l1.4-5.3A2 2 0 0 1 5.4 5Z" /></>) },
   { id: 'deals', label: 'Deals', href: '#/deals', icon: icon(<path d="M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v6h-4z" />) },
@@ -149,6 +150,7 @@ const NAV = [
   { id: 'owners', label: 'Owners', href: '#/owners', icon: icon(<><circle cx="8" cy="15" r="4" /><path d="m11 12 8-8M16 7l3 3" /></>) },
   { id: 'recipes', label: 'Recipes', href: '#/recipes', icon: icon(<><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="12" cy="18" r="2.5" /><path d="M8.5 6h7M7.5 8l3.5 7.5M16.5 8l-3.5 7.5" /></>) },
   { id: 'one-shots', label: 'One-shots', href: '#/recipes/one-shots', icon: icon(<><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" /></>) },
+  { id: 'workshop', label: 'Agents', href: '#/workshop', icon: <Glyph name="people" /> },
   { id: 'tables', label: 'Tables', href: '#/recipes/tables', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9.5h18M3 14.5h18M9 9.5V20" /></>) },
   { id: 'data-automation', label: 'Data automation', href: '#/recipes/data', icon: icon(<><ellipse cx="12" cy="5.5" rx="7.5" ry="2.5" /><path d="M4.5 5.5v13c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-13M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5" /></>) },
   { id: 'queue', label: 'Queue', href: '#/queue', icon: icon(<><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>) },
@@ -160,7 +162,7 @@ const SECTION_NAV = {
   project: 'projects', projects: 'projects', tasks: 'projects', maintenance: 'maintenance', 'tenant-projects': 'tenant-projects',
   portfolio: 'portfolio', strategy: 'strategy', property: 'portfolio', entity: 'owners',
   lists: 'lists', contacts: 'contacts', contact: 'contacts', companies: 'companies', company: 'companies', engagement:'engagement',
-  growth:'growth', 'lender-pack': 'finance-borrowing', finance: 'finance', statement: 'finance-suppliers', invoice: 'finance-invoices', dashboards: 'dashboards', reports: 'reports', history: 'history', settings: 'settings', ask: 'ask', chat: 'chat', workshop: 'settings', email: 'email', whatsapp: 'whatsapp', scan: 'scan',
+  growth:'growth', 'lender-pack': 'finance-borrowing', finance: 'finance', statement: 'finance-suppliers', invoice: 'finance-invoices', dashboards: 'dashboards', reports: 'reports', history: 'history', settings: 'settings', ask: 'ask', chat: 'chat', workshop: 'workshop', email: 'email', whatsapp: 'whatsapp', scan: 'scan',
 };
 
 // Pages of their own whose addresses start #/recipes, so links saved earlier still open them.
@@ -185,7 +187,7 @@ const BREADCRUMB_LABELS = {
   history: ['Home', 'History'],
   email: ['Inbox', 'Email'],
   whatsapp: ['Inbox', 'WhatsApp'],
-  calls: ['Inbox', 'Calls'],
+  calls: ['Inbox','Calls & SMS'],
   scan: ['Inbox', 'Scans'],
   portfolio: ['Portfolio', 'Properties'],
   property: ['Portfolio', 'Properties', 'Property'],
@@ -207,6 +209,7 @@ const BREADCRUMB_LABELS = {
   project: ['Work', 'Projects & tasks', 'Project'],
   viewings: ['Inbox', 'Calendar'],
   calendar: ['Inbox', 'Calendar'],
+  workshop: ['Automations','Agents'],
   recipes: ['Automations', 'Recipes'],
   tables: ['Data', 'Tables'],
   data: ['Data', 'Data automation'],
@@ -610,8 +613,9 @@ function PinnedPages({ row, onOpen, heading = 'Pinned' }) {
 /** Records you open every day have a coloured tile; every other page has its line picture. */
 const menuTints = ['bg-sky-100 text-sky-800', 'bg-violet-100 text-violet-800', 'bg-amber-100 text-amber-900', 'bg-emerald-100 text-emerald-800', 'bg-indigo-100 text-indigo-800'];
 const MenuPicture = ({ nav }) => (
-  nav.id === 'settings'
-    ? <span className="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center text-menu-ink/75 [&_svg]:h-3.5 [&_svg]:w-3.5">{nav.icon}</span>
+  ['settings','history'].includes(nav.id)
+    ? <span className="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center text-brand [&_svg]:h-3.5 [&_svg]:w-3.5">{nav.icon}</span>
+    : nav.id==='recipes' ? <span className="inline-flex rounded-md bg-brand-soft p-0.5 text-brand [&_svg]:h-3.5 [&_svg]:w-3.5">{nav.icon}</span>
     : hasTile(nav.id)
       ? <RecordTile kind={nav.id} />
       : <span className={cx('inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] [&_svg]:h-3.5 [&_svg]:w-3.5', menuTints[Array.from(nav.id || nav.label || '').reduce((n, ch) => n + ch.charCodeAt(0), 0) % menuTints.length])}>{nav.icon}</span>
@@ -691,7 +695,7 @@ function Sidebar({ unused, active: here, settings, onNavigate, onOpenSearch, onO
         {onToggleCollapse && (
           <span className={cx('flex shrink-0', collapsed ? 'w-full' : 'w-8')}>
             <SidebarIcon label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={onToggleCollapse}>
-              <Glyph name={collapsed ? 'right' : 'left'} className="h-4 w-4" />
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" className="h-4 w-4" aria-hidden="true"><rect x="1" y="1" width="14" height="14" rx="2"/><path d="M6 1v14M8 5h5M8 8h5M8 11h3"/></svg>
             </SidebarIcon>
           </span>
         )}
@@ -800,7 +804,7 @@ function SearchTrigger({ onOpen, onOpenVoice, showVoice = false }) {
       </button>
       {showVoice && <Tooltip content="Ask Property Maestro" side="bottom">
         <button type="button" data-tour="voice-maestro" aria-label="Ask Property Maestro" onClick={() => window.dispatchEvent(new Event('nectar:toggle-chat'))}
-          className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-menu-ink/15 text-menu-ink/75 transition hover:bg-menu-soft hover:text-menu-ink">
+          className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-menu-ink/15 bg-black text-menu-ink/75">
           <MaestroPortrait />
         </button>
       </Tooltip>}
@@ -913,7 +917,7 @@ const SHORTCUT_CHORDS = [
   { key: 'f', id: 'finance', path: '/finance', label: 'Finance' },
   { key: 'k', id: 'contacts', path: '/contacts', label: 'Contacts' },
   { key: 'e', id: 'email', path: '/email', label: 'Email' },
-  { key: 'v', id: 'calls', path: '/calls', label: 'Calls' },
+  { key: 'v', id: 'calls', path: '/calls', label: 'Calls & SMS' },
   { key: 'r', id: 'recipes', path: '/recipes', label: 'Recipes' },
   { key: 'b', id: 'reports', path: '/reports', label: 'Reports' },
   { key: 'h', id: 'history', path: '/history', label: 'History' },
@@ -1043,7 +1047,7 @@ function MobileMenu({unused, active: here, close, onOpenHelp, onOpenSearch}) {
         <div className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-line px-1 pb-2.5">
           {quickCreate.map((it) => (
             <Button key={it.id} href={it.href} onClick={close}>
-              <span className="shrink-0"><MenuPicture nav={it} /></span>
+              <span className="shrink-0">{it.icon || <MenuPicture nav={it} />}</span>
               {it.label}
             </Button>
           ))}
@@ -1061,7 +1065,7 @@ function MobileMenu({unused, active: here, close, onOpenHelp, onOpenSearch}) {
               <li key={d.label}>
                 <div className="flex items-center">
                   <a href={pages[0].href} onClick={close} aria-current={here ? 'page' : undefined} className={cx('flex min-h-[48px] flex-1 items-center gap-3 px-2 text-base', here ? 'font-semibold text-ink' : 'font-medium text-ink')}>
-                    <span className="shrink-0"><MenuPicture nav={pages[0]} /></span>{d.label}
+                    <span className="shrink-0">{pages[0].icon || <MenuPicture nav={pages[0]} />}</span>{d.label}
                   </a>
                   {pages.length > 1 && <IconButton icon={openGroup === d.label ? 'down' : 'right'} label={`Show ${d.label} pages`} aria-expanded={openGroup === d.label} onClick={() => setOpenGroup(openGroup === d.label ? null : d.label)} />}
                 </div>
@@ -1135,7 +1139,7 @@ function MobileBottomNav({ active, onOpenMore }) {
               )}
             >
               <span className="flex h-6 w-10 shrink-0 items-center justify-center">
-                <MenuPicture nav={t} />
+                {t.icon || <MenuPicture nav={t} />}
               </span>
               <span className="max-w-full truncate leading-tight">{t.label}</span>
             </a>
@@ -1300,7 +1304,7 @@ function Shell() {
   else switch (section) {
     case 'deal': page = <DealPage key={id} id={id} tab={tab} />; break;
     case 'lender-pack': page = <LenderPackPage />; break;
-    case 'workshop': page = <Redirect to="/settings/agents" />; break; // both are in Settings now
+    case 'workshop': page = session.isAdmin ? <AgentsPage /> : <Redirect to='/' />; break;
     case 'workflows': page = <Redirect to="/settings/workflows" />; break;
     case 'recipes': page = id==='marketplace' ? <RecipeMarketplace /> : id==='tables' ? <TablesPage id={tab} /> : id==='data' ? <DataAutomationPage key={window.location.hash} /> : <RecipesPage id={id} tab={id === 'runs' ? 'runs' : undefined} initialTab={id === 'runs' ? 'runs' : undefined} runId={id === 'runs' ? tab : undefined} />; break;
     case 'queue': page = <QueuePage />; break;
@@ -1345,7 +1349,7 @@ function Shell() {
     case 'history': page = id === 'logs' ? <LogsPage /> : <HistoryPage />; break;
     case 'statement': page = <StatementPage id={id} />; break;
     case 'invoice': page = <InvoicePage key={id} id={id} />; break;
-    case 'settings': page = <SettingsPage section={id} />; break;
+    case 'settings': page = ['agents','workshop'].includes(id) ? <Redirect to='/workshop' /> : <SettingsPage section={id} />; break;
     case '': case 'today': case undefined: page = <TodayPage />; break;
     default: page = <PageNotFound />;
   }
@@ -1368,8 +1372,8 @@ function Shell() {
     <div className="relative isolate min-h-screen min-h-[100dvh] bg-surface">
       {/* First Tab stop, out of sight until it has the keyboard. The address is a page name here, so it can't be a # link. */}
       <Button variant="primary" className="skip-link no-print" onClick={() => content.current?.focus()}>Skip to content</Button>
-      <div aria-hidden="true" className="page-background no-print pointer-events-none fixed inset-x-0 bottom-0 top-[calc(52px+env(safe-area-inset-top))] -z-20 lg:top-0" />
-      <DataBackground />
+
+      {!section && <DataBackground />}
       <aside aria-label="Side menu" className={cx('fixed inset-y-0 left-0 z-30 hidden transition-[width] duration-150 lg:block no-print', sidebarCollapsed ? 'w-[64px]' : 'w-[232px]')}>
         <Sidebar unused={unused} active={active} settings={id} collapsed={sidebarCollapsed} onToggleCollapse={toggleSidebar} onOpenSearch={() => setSearchOpen(true)} onOpenVoice={() => setVoiceOpen(true)} onOpenHelp={() => setShortcutsOpen(true)} />
       </aside>
@@ -1383,17 +1387,6 @@ function Shell() {
           <div className="ml-auto flex items-center gap-0.5">
             {!taken && pin}
             <SidebarWorkspaceCard top />
-            {session.status === 'ready' && session.isOwner && session.canOpen('chat') && (
-              <button
-                type="button"
-                data-tour="voice-maestro-mobile"
-                onClick={() => window.dispatchEvent(new Event('nectar:toggle-chat'))}
-                aria-label="Ask Property Maestro"
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-menu-ink/80 hover:bg-menu-soft"
-              >
-                <MaestroPortrait />
-              </button>
-            )}
             <button
               type="button"
               data-tour="search-mobile"
@@ -1407,6 +1400,17 @@ function Shell() {
             </button>
             <span ref={setPhoneSlot} className="flex items-center gap-0.5 empty:hidden" />
             <NotificationBellButton mobile />
+            {session.status === 'ready' && session.isOwner && session.canOpen('chat') && (
+              <button
+                type="button"
+                data-tour="voice-maestro-mobile"
+                onClick={() => window.dispatchEvent(new Event('nectar:toggle-chat'))}
+                aria-label="Ask Property Maestro"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-menu-ink/80 hover:bg-menu-soft"
+              >
+                <MaestroPortrait />
+              </button>
+            )}
           </div>
         </div>
       </header>

@@ -145,79 +145,11 @@ function SetupModal({ open, onClose }) {
   );
 }
 
-function LogMessageModal({ open, onClose, onSaved, contacts, properties }) {
-  const [phone, setPhone] = useState('');
-  const [direction, setDirection] = useState('in');
-  const [senderName, setSenderName] = useState('');
-  const [propertyId, setPropertyId] = useState('');
-  const [body, setBody] = useState('');
-  const [saving, setSaving] = useState(false);
-
-  const submit = async () => {
-    setSaving(true);
-    try {
-      const payload = {
-        direction,
-        from: direction === 'in' ? phone : undefined,
-        to: direction === 'out' ? phone : undefined,
-        sender_name: senderName || undefined,
-        property_id: propertyId || undefined,
-        body,
-      };
-      await api.post('/api/whatsapp/intake', payload);
-      showToast('Message logged.', { tone: 'ok' });
-      setPhone(''); setSenderName(''); setPropertyId(''); setBody('');
-      onSaved(phone);
-      onClose();
-    } catch (err) {
-      showToast(err?.message || 'Could not log message.', { tone: 'danger' });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="Log WhatsApp message"
-      footer={
-        <>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" disabled={saving || !phone.trim() || !body.trim()} onClick={submit}>
-            {saving ? 'Saving…' : 'Log message'}
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-3">
-        <Field label="Phone number" hint="UK numbers such as 07700 900123 are matched automatically.">
-          <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="07700 900123" />
-        </Field>
-        <Field label="Direction">
-          <Picker value={direction} onChange={(e) => setDirection(e.target.value)}>
-            <option value="in">Received (inbound)</option>
-            <option value="out">Sent (outbound)</option>
-          </Picker>
-        </Field>
-        <Field label="Sender name">
-          <Input value={senderName} onChange={(e) => setSenderName(e.target.value)} placeholder="e.g. Sam Tenant" list="wa-contacts" />
-          <datalist id="wa-contacts">
-            {(contacts || []).map((c) => <option key={c.id} value={c.name} />)}
-          </datalist>
-        </Field>
-        <Field label="Property">
-          <Picker value={propertyId} onChange={(e) => setPropertyId(e.target.value)}>
-            <option value="">No property linked</option>
-            {(properties || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </Picker>
-        </Field>
-        <TextArea label="Message" value={body} onChange={setBody} rows={4} placeholder="Paste the WhatsApp message text…" />
-      </div>
-    </Modal>
-  );
+export function WhatsappSetup() {
+  const [open,setOpen] = useState(false);
+  return <><Button onClick={()=>setOpen(true)}>WhatsApp setup</Button>
+    <SetupModal open={open} onClose={()=>setOpen(false)} /></>;
 }
-
 function WhatsappInner({ phoneParam }) {
   const session = useSession();
   const [filter, setFilter] = useState(ANY);
@@ -230,8 +162,7 @@ function WhatsappInner({ phoneParam }) {
   const [history, setHistory] = useState(null);
   const [sending, setSending] = useState(false);
   const asks = useAsksFirst('direct_whatsapp');
-  const [setupOpen, setSetupOpen] = useState(false);
-  const [logOpen, setLogOpen] = useState(false);
+
 
   const threads = useLoad(() => api.get('/api/whatsapp/threads', { limit: 1000 }), 'wa-threads');
   const contacts = useLoad(() => api.get('/api/contacts', { limit: 200 }), 'wa-contacts');
@@ -354,9 +285,9 @@ function WhatsappInner({ phoneParam }) {
           currentSummary && !currentSummary.contact_id && session.can('contacts') && {
             label: 'Create contact', icon: 'people', onClick: () => navigate('/contacts?' + new URLSearchParams({ new: 'contact', phone: selected, name: currentSummary.sender_name || '' })),
           },
-          session.isAdmin && { label: 'Setup', icon: 'settings', onClick: () => setSetupOpen(true) },
+
         ]}
-        main={session.isAdmin && { label: 'Log message', onClick: () => setLogOpen(true) }}
+
       />
 
       <ListFrame>
@@ -399,7 +330,7 @@ function WhatsappInner({ phoneParam }) {
               <p className="p-4 text-sm text-muted">
                 {all.length > 0
                   ? filtered ? 'No conversations match these filters.' : 'All done'
-                  : <>No WhatsApp messages logged yet.{session.isAdmin ? ' Configure the webhook in ⋯ › Setup or log a message manually.' : ''}</>}
+                  : <>No WhatsApp messages yet.</>}
               </p>
             ) : (
               <ul className="divide-y divide-line border-b border-line lg:flex-1 lg:overflow-y-auto">
@@ -564,17 +495,7 @@ function WhatsappInner({ phoneParam }) {
         </div>
       </ListFrame>
 
-      <SetupModal open={setupOpen} onClose={() => setSetupOpen(false)} />
-      <LogMessageModal
-        open={logOpen}
-        onClose={() => setLogOpen(false)}
-        contacts={contacts.data}
-        properties={properties.data}
-        onSaved={(phone) => {
-          threads.reload();
-          if (phone) selectThread(phone);
-        }}
-      />
+
     </>
   );
 }

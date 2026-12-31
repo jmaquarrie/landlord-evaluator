@@ -16,6 +16,7 @@ export const MAESTRO_AGENT_ID = 'maestro';
 export const DEFAULT_MAESTRO_SETTINGS = {
   enabled: true,
   syncHours: 4,
+  specialistRouting: false,
   useAiSynthesis: true,
   voiceProvider: 'browser',
   voiceRate: 1.0,
@@ -60,6 +61,7 @@ export function normalizeMaestroSettings(raw = {}) {
   return {
     enabled: r.enabled !== undefined ? Boolean(r.enabled) : DEFAULT_MAESTRO_SETTINGS.enabled,
     syncHours,
+    specialistRouting:r.specialistRouting===true,
     useAiSynthesis: r.useAiSynthesis !== undefined ? Boolean(r.useAiSynthesis) : DEFAULT_MAESTRO_SETTINGS.useAiSynthesis,
     voiceProvider,
     localVoice: localVoices.includes(r.localVoice) ? r.localVoice : localVoices[0],

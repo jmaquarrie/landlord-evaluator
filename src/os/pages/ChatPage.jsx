@@ -309,7 +309,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
   const [includePlan,setIncludePlan] = useState(reviewPlan);
   const section = window.location.hash.split('?')[0].split('/')[1];
   const offerPlan = withContext && section === 'growth' && !!document.querySelector('[data-purchase-plan]');
-  const questions = prompts[context?.recordType || (withContext && section)] || ['Add a new contact.','Draft an email to one of my contacts.','Build a recipe that chases a quote.'];
+
   const [messages, setMessages] = useState([]);
   const [more, setMore] = useState(false);
   const [older, setOlder] = useState(false);
@@ -465,7 +465,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
   const updateCard = (card) => setMessages((list) => list.map((m) => (m.actions?.some((x) => x.id === card.id) ? { ...m, actions: m.actions.map((x) => (x.id === card.id ? card : x)) } : m)));
 
   const send = (typed = draft) => {
-    if (!chosen && !directory.loading && !directory.error) { setError(new Error('Choose the agent to answer.')); return; }
+    if (!chosen && !directory.loading && !directory.error) { setError(new Error('Set up Maestro in Settings to start chatting.')); return; }
     const files = attach.files;
     const text = typed.trim() || (files.length ? `What ${files.length === 1 ? 'is this' : 'are these'}, and what should I do with ${files.length === 1 ? 'it' : 'them'}?` : '');
     if (!text || busy || attach.uploading) return;
@@ -507,10 +507,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
         {!displayedMessages.length && (
           <div className="rounded-lg bg-surface p-4 text-sm text-muted ring-1 ring-line">
             {placeholder || 'Ask a question, or say what you want done: add a contact, change a project, draft an email, build a recipe. Add a file with the clip to have it read or saved. Changes can be undone, and nothing is sent until you press Send.'}
-            <div className="mt-3 flex flex-wrap gap-2">
-              {questions.map(q=>
-                <button type="button" className="rounded-lg bg-brand-soft px-3 py-2 text-left text-xs text-brand" key={q} onClick={()=>setDraft(q)}>{q}</button>)}
-            </div>
+
           </div>
         )}
         {displayedMessages.map((m) => (
@@ -536,20 +533,18 @@ export function Conversation({ conversationId, onConversation, compact = false, 
           <input type="checkbox" checked={includePlan} onChange={e=>setIncludePlan(e.target.checked)}/>
           Share buyer, selected deals, timing, stress settings and forecast
         </label>}
-        {!!displayedMessages.length && <details><summary>Suggested questions</summary>
-          {questions.map(q=><button type="button" key={q} onClick={()=>setDraft(q)} className="block py-1 text-left text-brand">{q}</button>)}
-        </details>}
+
       </div>}
-      <div className="mt-3 flex items-center gap-2">
+{!compact && <div className="mt-3 flex items-center gap-2">
         <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-white" aria-hidden="true" style={{backgroundColor:currentAgent?.colour||'#11665e'}}>{currentAgent?.icon||'✦'}</span>
         <Picker aria-label="Replying agent" disabled={busy} value={chosen} onChange={e=>choose(e.target.value)} className="min-w-0 flex-1">
           {!chosen&&<option value="">{directory.loading?'Looking up agents…':'Choose an agent'}</option>}
           {chosen&&!currentAgent&&<option value={chosen}>{chosen.startsWith('workshop::')?'Saved agent':chosen.split('::').slice(1).join('::')}</option>}
           {agents.map(a=><option key={a.id} value={a.id}>{a.name||a.model} · {a.connectionLabel}</option>)}
         </Picker>
-        <a className="text-xs text-ink underline decoration-edge underline-offset-2" href="#/settings/agents">Agents</a>
+        <a className="text-xs text-ink underline decoration-edge underline-offset-2" href="#/workshop">Agents</a>
         <IconButton icon="refresh" label="Refresh chat agents" disabled={directory.loading} onClick={directory.reload} />
-      </div>
+</div>}
       {directory.error && <ErrorNotice error={directory.error} onRetry={directory.reload}/>}
       {chosen&&choice&&choice!==directory.data?.defaultId&&!!displayedMessages.length&&<p className="mt-1 text-xs text-muted">This agent receives recent messages in this thread.</p>}
       <WaitingFiles files={attach.files} onRemove={attach.remove} />
@@ -672,7 +667,7 @@ function ChatPageInner({ id }) {
             {mobileListOpen ? 'Back to chat' : `Recent (${chatCount})`}
           </Button>
         }
-        main={{ label: 'New chat', onClick: startNewChat }} />
+        main={{ label: 'New', onClick: startNewChat }} />
       {cfg.loading ? <Loading /> : cfg.error ? <ErrorNotice error={cfg.error} onRetry={cfg.reload} /> : !cfg.data?.agent && !cfg.data?.connections?.length ? <NotSetUp /> : (
         <div className="lg:-mx-5 lg:-my-4 lg:grid lg:min-h-[calc(100dvh-49px)] lg:grid-cols-[280px_minmax(0,1fr)]">
           <nav aria-label="Chats" className={cx('w-full space-y-1 lg:border-r lg:border-line lg:bg-menu/40 lg:px-2 lg:py-3', !mobileListOpen && 'hidden lg:block')}>
@@ -720,7 +715,7 @@ function ChatPageInner({ id }) {
                   {headerAgent.icon}
                 </span>
                 <div className="min-w-0">
-                  <Heading as="h2" className="truncate">{activeConvo?.title || 'New chat'}</Heading>
+                  <Heading as="h2" className="truncate">{activeConvo?.title || 'New'}</Heading>
                   <div className="flex flex-wrap items-center gap-1.5 text-xs leading-snug text-muted">
                     <span className="inline-flex items-center gap-1 rounded-md bg-paper px-1.5 py-0.5 font-medium text-ink">
                       {headerAgent.name}
@@ -842,7 +837,7 @@ function ContextChat({ hideOnPhone, canOpenAsk, sidebarCollapsed = false }) {
             role="dialog"
             data-assistant=""
             onClick={(e) => { e.stopPropagation(); followed(e); }}
-            aria-label="Assistant"
+            aria-label="Maestro"
             className={cx(
               'flex h-[90dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-line bg-elevated shadow-float outline-none lg:pointer-events-auto lg:fixed lg:inset-y-0 lg:h-dvh lg:w-[390px] lg:rounded-none lg:border-y-0 lg:border-l-0 lg:border-r',
               sidebarCollapsed ? 'lg:left-[64px]' : 'lg:left-[232px]',
@@ -850,12 +845,12 @@ function ContextChat({ hideOnPhone, canOpenAsk, sidebarCollapsed = false }) {
           >
             <header className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-4 py-2.5">
               <div className="min-w-0">
-                <p className="flex items-center gap-1.5 font-display text-base font-semibold leading-snug text-ink"><MaestroPortrait />Assistant</p>
-                {cfg?.agent && <p className="truncate text-xs leading-snug text-muted">{cfg.sendPageContext === false ? 'page sharing off' : 'page sharing available'}</p>}
+                <p className="flex items-center gap-1.5 font-display text-base font-semibold leading-snug text-ink"><MaestroPortrait />Maestro</p>
+
               </div>
               <div className="flex shrink-0 items-center gap-1">
                 <IconButton icon="mic" label="Talk to Property Maestro" onClick={() => window.dispatchEvent(new Event('nectar:voice-maestro'))} />
-                {convo && <Button onClick={() => setConvo(null)}>New chat</Button>}
+                {convo && <Button onClick={() => setConvo(null)}>New</Button>}
                 {canOpenAsk && <IconButton icon="clip" label="Documents" onClick={() => { setOpen(false); window.location.hash = '#/ask'; }} />}
                 <IconButton icon="external" label="Full page" onClick={() => { setOpen(false); window.location.hash = convo ? `#/chat/${convo}` : '#/chat'; }} />
                 <IconButton icon="close" label="Close chat" onClick={() => setOpen(false)} />

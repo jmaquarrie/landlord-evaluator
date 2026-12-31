@@ -159,6 +159,13 @@ export default function MaestroSettingsCard() {
             info="Runs in the background via Autopilot"
           />
           <Toggle
+            checked={!!settings.specialistRouting}
+            disabled={saving}
+            onChange={v=>save({specialistRouting:v})}
+            label="Let Maestro use assigned specialists"
+            info="Clear requests for recipes, email drafts, deal research or investment analysis can go to the assigned agent, including recent conversation, files and portfolio context. One agent answers each turn."
+          />
+          <Toggle
             checked={settings.useAiSynthesis !== false}
             disabled={saving}
             onChange={(v) => save({ useAiSynthesis: v })}

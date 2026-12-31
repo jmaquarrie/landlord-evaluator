@@ -497,7 +497,9 @@ export async function listCalls(
   if (propertyId) where.push(`c.property_id = ${add(propertyId)}`);
   if (contactId) where.push(`c.contact_id = ${add(contactId)}`);
   if (entityId) where.push(`p.entity_id = ${add(entityId)}`);
-  if (inbox) {
+  if (inbox==='later') where.push('c.remind_at > now()');
+  else if (inbox) {
+    where.push('(c.remind_at IS NULL OR c.remind_at <= now())');
     const list = String(inbox).split(',').map((s) => s.trim()).filter(Boolean);
     if (list.length === 1) where.push(`c.inbox_state = ${add(list[0])}`);
     else if (list.length > 1) where.push(`c.inbox_state = ANY(${add(list)})`);
@@ -630,7 +632,7 @@ export async function forwardCall(db, id, { to = null, providers = null, actor =
 
 export async function archiveCall(db, id, actor = 'owner') {
   const { rows } = await db.query(
-    `UPDATE call_records SET inbox_state = 'archived', updated_at = now() WHERE id = $1 RETURNING *`,
+    `UPDATE call_records SET inbox_state = 'archived', remind_at=NULL, updated_at = now() WHERE id = $1 RETURNING *`,
     [id],
   );
   if (!rows[0]) throw notFound(`Call ${id} not found`);
@@ -1045,7 +1047,7 @@ export async function getCallsSummary(db) {
   const { rows } = await db.query(`
     SELECT
       count(*)::int AS total,
-      count(*) FILTER (WHERE inbox_state = 'new')::int AS unread,
+      count(*) FILTER (WHERE inbox_state = 'new' AND (remind_at IS NULL OR remind_at<=now()))::int AS unread,
       count(*) FILTER (WHERE triage->>'urgency' = 'urgent' AND inbox_state <> 'archived')::int AS urgent,
       count(*) FILTER (WHERE provider = 'vapi')::int AS vapi,
       count(*) FILTER (WHERE provider = 'device')::int AS device,
@@ -1092,6 +1094,11 @@ export async function updateCall(db, id, body = {}, actor = 'owner') {
   if (body.company_id !== undefined) push('company_id', body.company_id || null);
   if (body.initiated_by !== undefined) push('initiated_by', body.initiated_by ? String(body.initiated_by).trim().slice(0, 120) : null);
 
+  if (body.remind_at !== undefined || body.inbox_state==='archived') {
+    const at=body.inbox_state==='archived' ? null : body.remind_at;
+    if(at!==null && (typeof at!=='string' || !Number.isFinite(Date.parse(at)))) throw badRequest('Invalid reminder');
+    push('remind_at',at);
+  }
   if (body.inbox_state !== undefined) {
     if (!VALID_INBOX_STATES.has(body.inbox_state)) throw badRequest('Invalid inbox_state');
     push('inbox_state', body.inbox_state);

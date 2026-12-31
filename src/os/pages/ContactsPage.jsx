@@ -1,3 +1,4 @@
+import { startCall } from '../components/DirectCall.jsx';
 // CRM table, HubSpot style: choose columns (custom fields included), sort, filter by trade,
 // star the core team, save views, act on many rows at once.
 import EnrolRecords from '../components/EnrolRecords.jsx';
@@ -168,7 +169,7 @@ function Contacts({ initialTab = 'contacts' }) {
   const [companyLimit, setCompanyLimit] = useState(PAGE_SIZE);
   const contactById = useMemo(() => new Map((contacts.data || []).map(c => [c.id,c])), [contacts.data]);
   const contactFilterFields = useMemo(() => {
-    const kinds = [...new Set((contacts.data || []).map((x) => x.kind).filter(Boolean))].sort();
+    const kinds = [...new Set(['Tenant',...(contacts.data || []).map(x=>x.kind).filter(Boolean)])].sort();
     return [
       { key: 'name', label: 'Name', type: 'text' },
       { key: 'kind', label: 'Type', type: 'select', options: kinds.map((k) => ({ value: k, label: k })) },
@@ -450,7 +451,7 @@ function Contacts({ initialTab = 'contacts' }) {
     ), render: tick },
     { key: 'name', label: 'Name', icon: 'people', sortable: true, className: 'no-line', render: (c) => (
       <div className="flex items-center gap-1.5">
-        <StarButton on={!!c.core_team} disabled={!canWrite} onClick={() => toggleStar(c)} label={c.core_team ? `Remove ${c.name} from core team` : `Add ${c.name} to core team`} />
+        {c.kind==='Tenant' && <Glyph name="home" className="text-brand" />}<StarButton on={!!c.core_team} disabled={!canWrite} onClick={() => toggleStar(c)} label={c.core_team ? `Remove ${c.name} from core team` : `Add ${c.name} to core team`} />
         <button type="button" onClick={() => navigate(`/contact/${c.id}`)} className="flex items-center gap-2 text-left font-medium text-ink hover:underline">
           <Avatar name={c.name} />
           <span className="min-w-0 truncate">{c.name}
@@ -693,7 +694,7 @@ function Contacts({ initialTab = 'contacts' }) {
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex min-w-0 items-center gap-1.5">
                             {tick(c)}
-                            <StarButton on={!!c.core_team} disabled={!canWrite} onClick={() => toggleStar(c)} label={c.core_team ? `Remove ${c.name} from core team` : `Add ${c.name} to core team`} />
+                            {c.kind==='Tenant' && <Glyph name="home" className="text-brand" />}<StarButton on={!!c.core_team} disabled={!canWrite} onClick={() => toggleStar(c)} label={c.core_team ? `Remove ${c.name} from core team` : `Add ${c.name} to core team`} />
                             <button
                               type="button"
                               onClick={() => navigate(`/contact/${c.id}`)}
@@ -750,6 +751,7 @@ function Contacts({ initialTab = 'contacts' }) {
                 </div>
             ) : (
               <ListTable name="contacts" label="Contacts" columns={contactColumns}
+                availableFields={allColumns.filter(c=>!visibleCols.includes(c.key)).map(c=>({...c,show:()=>toggleColumn(c.key)}))}
                 {...(groupByKey ? {
                   groups: groupListRows(visible, (c) => {
                     if (groupByKey === 'company') return companyFor(c)?.name || c.company || '';
@@ -763,8 +765,8 @@ function Contacts({ initialTab = 'contacts' }) {
                 } : { rows: visible })}
                 allRows={rows} sort={{ key: view.sort, dir: view.dir }} onSort={sortBy}
                 rowProps={(c) => ({ onContextMenu: (e) => rowMenu(e, c), className: selected.has(c.id) ? 'bg-brand-soft/40' : undefined })}
-                phone={(c) => ({ tick: picking && tick(c), lead: <Avatar name={c.name} />, title: <>{c.name}{c.core_team && <Glyph name="star" filled className="ml-1 inline !h-3 !w-3 align-baseline" />}</>, sub: [c.kind, companyFor(c)?.name || c.company, c.do_not_call && 'Do not call'].filter(Boolean).join(' · '),
-                  actions: <>{c.phone && !c.do_not_call && <IconButton icon="phone" label={`Call ${c.name}`} href={`tel:${c.phone}`} />}<IconButton icon="more" label={`Actions for ${c.name}`} onClick={(e) => rowMenu(e, c)} /></> })}
+                phone={(c) => ({ tick: picking && tick(c), lead: <Avatar name={c.name} />, title: <>{c.kind==='Tenant' && <Glyph name="home" className="inline text-brand" />}{c.name}{c.core_team && <Glyph name="star" filled className="ml-1 inline !h-3 !w-3 align-baseline" />}</>, sub: [c.kind, companyFor(c)?.name || c.company, c.do_not_call && 'Do not call'].filter(Boolean).join(' · '),
+                  actions: <>{c.phone && !c.do_not_call && <IconButton icon="phone" label={`Call ${c.name}`} href={session.isOwner&&session.can('calls')?undefined:'tel:'+c.phone} onClick={session.isOwner&&session.can('calls')?()=>startCall({contactId:c.id,name:c.name,phone:c.phone,onEnded:contacts.reload}):undefined} />}<IconButton icon="more" label={`Actions for ${c.name}`} onClick={(e) => rowMenu(e, c)} /></> })}
                 onOpen={(c) => { rememberSequence('contact', rows.map((r) => r.id)); navigate(`/contact/${c.id}`); }}
                 onPeek={(c) => setPeek({ type: 'contact', id: c.id })}
                 quickAdd={canWrite ? { label: 'New contact', onClick: () => setEditing({}) } : undefined} />
@@ -885,6 +887,9 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
   const companyList = companiesProp ?? loadedCompanies.data ?? [];
   const {isOwner}=useSession();
   const isEdit = Boolean(contact?.id);
+  const [home,setHome]=useState('');
+  const created=useRef(null);
+  const homes=useLoad(()=>isOwner ? api.get('/api/properties',{limit:5000}) : Promise.resolve([]),'contact-homes');
   const [scanning,setScanning]=useState(false);
   const photo=useRef(null);
   async function scan(file){
@@ -953,7 +958,14 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
         follow_up_days: form.follow_up_days === '' || form.follow_up_days === null ? null : Math.max(0, Math.round(Number(form.follow_up_days)) || 0),
         next_follow_up_on: form.next_follow_up_on || null,
       };
-      const saved = isEdit ? await api.patch(`/api/contacts/${contact.id}`, body) : await api.post('/api/contacts', body);
+      const id=contact?.id || created.current;
+      const saved = id ? await api.patch('/api/contacts/'+id, body) : await api.post('/api/contacts', body);
+      created.current=saved.id;
+      if(home) {
+        const links=await api.get('/api/record-links',{contact_id:saved.id});
+        if (!links.some(l=>l.record_type==='property' && l.record_id===home))
+          await api.post('/api/record-links',{contact_id:saved.id,record_type:'property',record_id:home,role:saved.kind});
+      }
       toastSaved();
       onSaved(saved, { createdCompany });
     } catch (e) {
@@ -968,7 +980,8 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
       needs={[!form.name.trim() && 'a name', ...(isEdit ? [] : needsOwnFields(defs, form.custom))]}>
       <TextInput label="Name" value={form.name} onChange={(v) => set({ name: v })} />
       <Fields>
-        <Select label="Type" value={form.kind} onChange={(v) => set({ kind: v })} options={(lists?.contact_kinds || ['Other']).map((k) => ({ value: k, label: k }))} />
+        {isOwner && <Select label="Link property" value={home} onChange={setHome} options={[{value:'',label:'No new link'},...(homes.data||[]).map(p=>({value:p.id,label:p.name}))]}/>}
+        <Select label="Type" value={form.kind} onChange={(v) => set({ kind: v })} options={[...new Set([...(lists?.contact_kinds || ['Other']),'Tenant'])].map((k) => ({ value: k, label: k }))} />
         <div>
           <TextInput label="Company" list="contact-company-options" info="Pick one you have, or type a new name to add it" value={form.company} onChange={typedCompany} />
           <datalist id="contact-company-options">{companyList.map((co) => <option key={co.id} value={co.name} />)}</datalist>

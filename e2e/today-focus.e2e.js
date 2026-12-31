@@ -49,24 +49,23 @@ test.describe('Account layout', () => {
   });
 });
 
-test('Focus drills into gross rent by entity and property separately from Finance', async ({ page, open }) => {
+test('Focus shows booked rent and signed profit by entity', async ({ page, open }) => {
   await page.route('**/api/today/briefing*', async route => {
     const response = await route.fetch();
     const data = await response.json();
     const homes = [{ id: 'home', name: 'House A', received: 250, expected: 1000 }];
-    data.rent = { received: 250, expected: 1500, collectedPct: 17, byEntity: [
+    data.rent = { contributions:[{id:'one',name:'First owner',rent:900,profit:-120}], received: 250, expected: 1500, collectedPct: 17, byEntity: [
       { id: 'one', name: 'First owner', received: 250, expected: 1000, homes },
       { id: 'two', name: 'Second owner', received: 0, expected: 500, homes: [{ id: 'other', name: 'House B', received: 0, expected: 500 }] },
     ], finance: { received: 900, byEntity: [{ id: 'one', name: 'First owner', received: 900, homes: [] }] } };
     await route.fulfill({ response, json: data });
   });
   const errors = await open('/');
-  await page.getByText('Rent received by entity').click();
-  await page.getByText('First owner', { exact: true }).filter({visible:true}).click();
-  const row = page.getByRole('link', {name:/House A/});
-  await expect(row).toContainText('£250');
-  await expect(row).toHaveAttribute('href', '#/property/home/money');
-  await expect(page.getByRole('link', {name:/House B/})).toBeHidden();
-  await expect(page.getByText('Rent booked in Finance · £900')).toBeVisible();
+  await page.getByRole('button',{name:/First owner · £900/}).click();
+  await expect(page.getByText('First owner · £900',{exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:/First owner.*120 loss/})).toBeVisible();
+  await expect(page.getByText('Rent received by entity')).toHaveCount(0);
+  await page.getByRole('button',{name:'Expand message'}).click();
+  await expect(page.getByRole('textbox',{name:'Ask Maestro'})).toHaveAttribute('rows','5');
   expect(errors).toEqual([]);
 });

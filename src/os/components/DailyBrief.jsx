@@ -24,7 +24,9 @@ const TILES = { danger: 'bg-rose-50 text-rose-700', warning: 'bg-amber-50 text-a
 function BriefRow({ item, busy, onAnswer, on }) {
   const tone = item.urgent ? 'danger' : item.legal ? 'warning' : 'neutral';
   return (
-    <li className="flex items-start gap-2.5 py-2.5">
+    <li className="relative flex items-start gap-2.5 py-2.5">
+      {!on && <a href={item.action.href} aria-label={`Open ${item.title}`}
+        className="absolute inset-0 rounded-lg active:bg-paper/40 focus-visible:ring-2 focus-visible:ring-brand lg:hidden" />}
       <span aria-hidden="true" className={cx('mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg', TILES[tone])}><Glyph name={KIND_ICONS[item.kind] || 'flag'} /></span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -33,7 +35,7 @@ function BriefRow({ item, busy, onAnswer, on }) {
         </div>
         {item.why && <p className="mt-0.5 text-xs leading-snug text-muted">{item.why}</p>}
       </div>
-      <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+      <div className="relative flex shrink-0 items-center gap-1 sm:gap-1.5">
         <ActionsMenu icon="more" label={`More for ${item.title}`} disabled={busy} items={[
           { label: 'Remind me next week', onClick: () => onAnswer(item, 'week') },
           { label: 'Remind me next month', onClick: () => onAnswer(item, 'month') },
@@ -42,7 +44,7 @@ function BriefRow({ item, busy, onAnswer, on }) {
           !item.legal && 'divider',
           !item.legal && { label: 'Not useful', hint: 'Show fewer', onClick: () => onAnswer(item, 'not_useful') },
         ]} />
-        <Button href={item.action.href} aria-label={`Open ${item.title}`} title={item.action.label}>Open</Button>
+        <span className={on ? undefined : 'hidden lg:inline-flex'}><Button href={item.action.href} aria-label={`Open ${item.title}`} title={item.action.label}>Open</Button></span>
       </div>
     </li>
   );

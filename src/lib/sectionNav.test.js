@@ -20,9 +20,9 @@ describe('section bar (F-259)', () => {
   it('keeps pages with nothing in them under More, except the one you are on (decision 221)', () => {
     const unused = new Set(['whatsapp', 'scan', 'outreach']);
     const inbox = sectionBarFor('email', undefined, { unused });
-    expect(inbox.tabs.map((t) => t.label)).toEqual(['Email', 'Calls', 'Calendar']);
+    expect(inbox.tabs.map((t) => t.label)).toEqual(['Email', 'Calls & SMS', 'Calendar']);
     expect(inbox.more).toEqual([{ label: 'WhatsApp', href: '#/whatsapp' }, { label: 'Scans', href: '#/scan' }]);
-    expect(sectionBarFor('scan', undefined, { unused }).tabs.map((t) => t.label)).toEqual(['Email', 'Calls', 'Calendar', 'Scans']);
+    expect(sectionBarFor('scan', undefined, { unused }).tabs.map((t) => t.label)).toEqual(['Email', 'Calls & SMS', 'Calendar', 'Scans']);
     expect(sectionBarFor('deals', undefined, { unused }).tabs.map((t) => t.label)).toContain('Buy box'); // shares its access with Outreach
     expect(sectionBarFor('email', undefined, { unused, canNavigate: (id) => id !== 'whatsapp' }).more.map((p) => p.label)).toEqual(['Scans']);
     expect(sectionBarFor('email').more).toEqual([]);
@@ -33,14 +33,15 @@ describe('section bar (F-259)', () => {
     expect(sectionBarFor('recipes', 'runs').tabs.find((t) => t.active).label).toBe('Recipes');
     expect(sectionBarFor('recipes', 'one-shots').tabs.find((t) => t.active).label).toBe('One-shots'); // F-601
     expect([['recipes'], ['recipes', 'some-id'], ['recipes', 'runs'], ['call'], ['engagement']].map((r) => sectionBarFor(...r).page)).toEqual(['Recipes', 'Recipes', 'All runs', 'One-shots', 'Recipes']);
-    for (const s of ['workflows', 'workshop']) expect(sectionBarFor(s)).toBeNull(); // both are in Settings
+    expect(sectionBarFor('workflows')).toBeNull();
+    expect(sectionBarFor('workshop', null, {isOwner:true}).title).toBe('Automations');
   });
 
   it('gives Tables and Data automation a bar of their own (F-595)', () => {
     const bar = sectionBarFor('recipes', 'tables');
     expect([bar.title, bar.tabs.map((t) => t.label)]).toEqual(['Data', ['Tables', 'Data automation']]);
     expect(sectionBarFor('recipes', 'data').page).toBe('Data automation');
-    expect(sectionBarFor('recipes').tabs.map((t) => t.label)).toEqual(['Recipes', 'One-shots', 'Recipe Marketplace']);
+    expect(sectionBarFor('recipes').tabs.map((t) => t.label)).toEqual(['Recipes', 'One-shots', 'Agents', 'Recipe Marketplace']);
   });
 
   it('keeps section bars within their tab limits', () => {
@@ -54,7 +55,7 @@ describe('section bar (F-259)', () => {
     expect(tab('finance', 'insurance')).toBe('Insurance');
     expect(tab('finance', 'balance-sheet')).toBe('Reports');
     expect(tab('dashboards')).toBe('Dashboards');
-    expect(sectionBarFor('reports')).toMatchObject({ page: 'Reports' });
+    expect(sectionBarFor('reports')).toMatchObject({ page: 'Sample reports' });
     expect(sectionBarFor('growth')).toMatchObject({ page: 'Capital and growth' });
   });
 

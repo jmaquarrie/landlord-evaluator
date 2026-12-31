@@ -381,3 +381,21 @@ it('rejects stale settings writes including two attempts to create the same key'
   expect((await call('PUT',path,{previous:first,value:first})).status).toBe(409);
   expect((await call('GET','/api/config/settings')).body.test_settings_revision).toEqual(next);
 });
+
+it('assigns unfiled tasks to one budget-free General project per entity and inherits a parent project', async()=>{
+  const entity=(await call('POST','/api/entities',{name:'General test Ltd',kind:'ltd_company'})).body;
+  const add=async body=>{
+    const made=await call('POST','/api/tasks',{name:'Arrange inspection',...body});
+    expect(made.status,JSON.stringify(made.body)).toBe(201);
+    return made.body;
+  };
+  const first=await add({entity_id:entity.id});
+  const second=await add({entity_id:entity.id});
+  expect(first.project_id).toBe(second.project_id);
+  expect((await call('GET','/api/projects/'+first.project_id)).body).toMatchObject({name:'General',entity_id:entity.id});
+  expect((await call('POST','/api/project-budget',{project_id:first.project_id,amount:100,category:'Test'})).status).toBe(400);
+  const project=(await call('POST','/api/projects',{name:'Separate project',entity_id:entity.id})).body;
+  const parent=await add({project_id:project.id});
+  expect(parent.project_id).toBe(project.id);
+  expect((await add({parent_id:parent.id})).project_id).toBe(project.id);
+});

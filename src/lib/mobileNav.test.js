@@ -48,6 +48,6 @@ describe('mobileNav helpers', () => {
     expect(
       resolveMobileNavIds(['today', 'recipes', 'workflows', 'portfolio'], pages),
     ).toEqual(['today', 'portfolio']);
-    expect(resolveMobileNavIds(['today', 'workflows', 'workshop', 'finance'])).toEqual(['today', 'finance']); // now in Settings
+    expect(resolveMobileNavIds(['today', 'workflows', 'workshop', 'finance'])).toEqual(['today', 'workshop', 'finance']);
   });
 });

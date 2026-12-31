@@ -28,7 +28,7 @@ test('on a phone the background starts beneath the top bar, Ask is only its sign
   test.skip(!isMobile, 'the phone’s layout');
   await open('/');
   await page.evaluate(() => {
-    localStorage.setItem('nectaros:appearance', JSON.stringify({ mode: 'device', background: true, look: 'clean' }));
+    localStorage.setItem('nectaros:appearance', JSON.stringify({ mode: 'device', background: true, pattern: 'streets', look: 'clean' }));
     window.dispatchEvent(new Event('nectar:appearance'));
   });
   await expect(page.locator('[data-background]')).toBeVisible();
@@ -37,8 +37,14 @@ test('on a phone the background starts beneath the top bar, Ask is only its sign
   expect((await box(page.locator('[data-background]'))).y).toBeGreaterThanOrEqual(bar.y + bar.height);
   await expect(page.getByRole('button', { name: 'Ask the assistant' }).getByText('Ask')).toBeHidden();
   const row = page.locator('li', { has: page.getByRole('button', { name: /^More for/ }) }).first();
-  const [text, more, action] = [await box(row.locator('div').first()), await box(row.getByRole('button', { name: /^More for/ })), await box(row.getByRole('link'))];
-  expect(more.x).toBeGreaterThanOrEqual(text.x + text.width);
-  expect(action.x).toBeGreaterThanOrEqual(more.x + more.width);
-  expect(Math.abs(action.y - text.y)).toBeLessThan(12);
+  await expect(row.getByText('Open',{exact:true})).toBeHidden();
+  const link=row.getByRole('link');
+  const href=await link.getAttribute('href');
+  const area=await box(row);
+  expect((await box(link)).width).toBeGreaterThanOrEqual(area.width-2);
+  await row.getByRole('button',{name:/^More for/}).click();
+  await expect(page.getByRole('menuitem',{name:/Remind me next month/})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await row.click({position:{x:50,y:18}});
+  await expect.poll(()=>new URL(page.url()).hash).toBe(href);
 });
