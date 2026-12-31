@@ -5,7 +5,7 @@ import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { Avatar, Button, Card, EmptyState, IconButton, TextButton, cx, BackLink, Heading, Caret, Glyph, Tag } from '../../components/ui.jsx';
 import { navigate, useNewLink } from '../../router.js';
 import { rememberSequence } from '../../lib/recordSequence.js';
-import { noticeDialog } from '../ConfirmDialog.jsx';
+import { generalId, isGeneral } from '../../lib/generalProject.js';
 import { chooseOneShot } from '../components/OneShotChooser.jsx';
 import { useStore } from '../../state/store.jsx';
 import { api, loadAll, useLoad } from '../api.js';
@@ -181,16 +181,21 @@ function Workspace({projectId,taskId,only}) {
 
   const edit = taskId ? byId.get(taskId) : editor;
   const close = () => {setEditor(null); if (taskId) navigate(path(projectId));};
-  function add(project=writable[0], parent=null, state='todo', dates={}) {
-    setEditor({project_id:project.id,parent_id:parent?.id || null, stage:parent?.stage || project.stage || 'Tasks', work_state:state, ...dates});
+  // Offer General immediately, but only materialise it when a task is saved.
+  const owners=entities.filter(e=>!session.entity || e.id===session.entity.id);
+  const general = !projectId && !only ? owners.map(e=>({
+    id:generalId(e.id),entity_id:e.id,name:owners.length>1?'General · '+e.name:'General',stage:'Tasks'
+  })) : [];
+  const choices=[...general,...writable.filter(p=>!general.some(g=>g.id===p.id))];
+  const defaultProject=current || choices.find(p=>p.id===project) || choices[0];
+  function add(target=defaultProject, parent=null, state='todo', dates={}) {
+    if(!target)return;
+    setEditor({project_id:target.id,parent_id:parent?.id || null,stage:parent?.stage || target.stage || 'Tasks',work_state:state,...dates});
   }
   useEffect(()=>{
     if (!asked || !projects.data || !tasks.data) return;
     setAsked(false);
-    // A task belongs to a project, so with none the first step is the project.
-    if (writable.length) add();
-    else if (entities.length) noticeDialog({title:'Start a project first',message:'A task belongs to a project. Create one, then add its tasks.'})
-      .then(()=>setCreating({ property_id: session.property?.id || '', entity_id: session.entity?.id || '' }));
+    if (defaultProject) add();
   });
   function replace(t) {
     if (projectId && t.project_id !== projectId) return tasks.setData(list=>list.filter(x=>x.id!==t.id));
@@ -198,6 +203,10 @@ function Workspace({projectId,taskId,only}) {
   }
   async function save(task,patch) {
     const saved = task.id ? await api.patch('/api/tasks/'+task.id,patch) : await api.post('/api/tasks',patch);
+    if(!task.id && isGeneral(saved.project_id) && !byProject.has(saved.project_id)){
+      if(session.property)session.setPropertyId(null);
+      await projects.reload();
+    }
     replace(saved);
     // Not awaited: the task's own popup closes first, then the question shows.
     if (task.id) offerMove(task,saved,rows,replace).catch(setError);
@@ -340,7 +349,7 @@ function Workspace({projectId,taskId,only}) {
   return <>
     {undoBar}
     <PageHeader title={only ? PROJECT_KINDS[only].title : 'Projects & tasks'}
-      menu={[writable.length > 0 && { label: 'New task', icon: 'add', onClick: () => add(current || writable[0]) }]}
+      menu={[choices.length > 0 && { label: 'New task', icon: 'add', onClick: () => add() }]}
       main={!!entities.length && { label: 'New project', onClick: newProject }}/>
     {current && <div className="mb-2 flex items-center justify-between gap-3 text-xs font-medium text-ink">
       <BackLink href="#/tasks">Projects & tasks</BackLink>
@@ -409,7 +418,7 @@ function Workspace({projectId,taskId,only}) {
       busy={busy}
       onTaskClick={setEditor}
       onStatusChange={change}
-      onAddTask={writable.length ? (stateKey) => add(writable[0], null, stateKey) : null}
+      onAddTask={choices.length ? (stateKey) => add(defaultProject, null, stateKey) : null}
       renderTaskMenu={(t, proj) => (
         <TaskAddMenu
           taskName={t.name}
@@ -477,7 +486,7 @@ function Workspace({projectId,taskId,only}) {
                 const canWrite = session.canWrite(p.entity_id);
                 const isProjectCollapsed = collapsedProjects.has(p.id);
                 const heldLate = held.filter(due).length;
-                const cost = costByProject.get(p.id);
+                const cost = !isGeneral(p.id) && costByProject.get(p.id);
                 return (
                   <section key={p.id}>
                     {/* One height for every project: a line on a computer, two on a phone. What doesn't fit is cut short. */}
@@ -589,8 +598,8 @@ function Workspace({projectId,taskId,only}) {
     {creating && <Suspense fallback={null}><NewProjectModal entities={entities} defaultEntity={creating.entity_id || entities.find(e=>e.id===session.entity?.id)?.id}
       defaults={{...(creating.property_id && { property_id: creating.property_id }), ...(only && { template_id: templatesOfKind(only,templates.data || [])[0]?.id || '' })}} onClose={()=>setCreating(null)}
       onSaved={()=>{setCreating(null); projects.reload();}}/></Suspense>}
-    {edit && <Suspense fallback={null}><TaskEditorModal key={edit.id||'new'} task={edit} projects={edit.id?scope:writable} rows={rows} people={people}
-      canWrite={session.canWrite(byProject.get(edit.project_id).entity_id)} isOwner={session.isOwner}
+    {edit && <Suspense fallback={null}><TaskEditorModal key={edit.id||'new'} task={edit} projects={edit.id?scope:choices} rows={rows} people={people}
+      canWrite={session.canWrite((byProject.get(edit.project_id)||choices.find(p=>p.id===edit.project_id))?.entity_id)} isOwner={session.isOwner}
       onOneShot={edit.id && session.can('recipes') ? () => setOneShotTask(edit) : null}
       onClose={close}
       onSave={async patch=>{if (Object.keys(patch).length) await save(edit,patch);close();}}

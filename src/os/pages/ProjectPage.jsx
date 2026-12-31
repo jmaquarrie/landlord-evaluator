@@ -1,3 +1,4 @@
+import { isGeneral } from '../../lib/generalProject.js';
 import ComposeEmail from '../components/ComposeEmail.jsx';
 import RecordEmails from '../components/RecordEmails.jsx';
 import RecordCalls from '../components/RecordCalls.jsx';
@@ -71,7 +72,7 @@ function Project({ id, address }) {
   const [compose, setCompose] = useState(false);
   const project = useLoad(() => api.get(`/api/projects/${id}`), id);
   const hidden = hiddenReports(project.data?.data);
-  const budgetId = project.data && !project.data.deleted_at && !(hidden.includes('budget') && hidden.includes('lines')) ? id : null;
+  const budgetId = !isGeneral(id) && project.data && !project.data.deleted_at && !(hidden.includes('budget') && hidden.includes('lines')) ? id : null;
   const budget = useLoad(() => budgetId ? api.get(`/api/projects/${budgetId}/budget`) : null, budgetId);
   const tasks = useLoad(() => api.get('/api/tasks', { project_id: id, sort: 'created_at', dir:'asc' }), id);
   const template = useLoad(() => (project.data?.template_id ? api.get(`/api/config/templates/${project.data.template_id}`) : Promise.resolve(null)), project.data?.template_id);
@@ -248,7 +249,7 @@ function Project({ id, address }) {
   const row = (label, value) => value && <Row key={label} label={label} value={value} />;
   const property = session.properties?.find((x) => x.id === p.property_id)?.name;
   const base = p.data?.baseline;
-  const tabs = PROJECT_TABS.filter((t) => t.id !== 'messages' || (session.isOwner && (session.canOpen('email') || session.canOpen('calls')))).map((t) => (t.id === 'tasks' ? { ...t, count: list.filter((x) => !x.done_at).length || undefined } : t));
+  const tabs = PROJECT_TABS.filter(t=>!isGeneral(p.id)||t.id!=='budget').filter((t) => t.id !== 'messages' || (session.isOwner && (session.canOpen('email') || session.canOpen('calls')))).map((t) => (t.id === 'tasks' ? { ...t, count: list.filter((x) => !x.done_at).length || undefined } : t));
   const tab = findSection(tabs, address).tab.id;
   const hiddenHere = (ids) => canWrite && <HiddenReports reports={PROJECT_REPORTS.filter((x) => ids.includes(x.id) && hidden.includes(x.id))} onShow={(key) => showReport(key, true)} />;
   return (
@@ -258,8 +259,8 @@ function Project({ id, address }) {
       actions={<>
         {canWrite && <Button onClick={() => setEditingTask({ project_id: p.id, stage: prog.next?.stage || stageNames[0] || 'Tasks', work_state: 'todo' })}>Add task</Button>}
         <QuickNote type="project" record={p} canWrite={canWrite} onSaved={() => { project.reload(); tasks.reload(); }} />
-        <RecordRecipe type="project" record={p} last={canWrite && <Button variant="danger" disabled={busy} onClick={() => archive(false)}>Archive project</Button>}>
-          {canWrite && <Button onClick={() => setEditingProject(true)}>Edit project</Button>}
+        <RecordRecipe type="project" record={p} last={canWrite && !isGeneral(p.id) && <Button variant="danger" disabled={busy} onClick={() => archive(false)}>Archive project</Button>}>
+          {canWrite && !isGeneral(p.id) && <Button onClick={() => setEditingProject(true)}>Edit project</Button>}
           {canWrite && <EventLink />}
           {session.isOwner && repairActions(repair)}
         </RecordRecipe>
@@ -322,7 +323,7 @@ function Project({ id, address }) {
               marks={[timePct != null && { at: timePct, label: 'Time gone', value: `${timePct}%` }, { at: overallPct, label: 'Tasks done', value: `${overallPct}%`, below: true }].filter(Boolean)} />}
             figures={<>
               <Stat label="Tasks done" value={`${prog.done} of ${prog.total}`} hint={prog.late ? `${prog.late} late` : null} />
-              {!hidden.includes('budget') && <Stat label="Spent" href={`#/project/${p.id}/budget`} value={money(budget.data?.totals?.actual || 0)} hint={budget.data?.totals?.budget ? `of ${money(budget.data.totals.budget)}` : 'No budget set'}
+              {!isGeneral(p.id) && !hidden.includes('budget') && <Stat label="Spent" href={`#/project/${p.id}/budget`} value={money(budget.data?.totals?.actual || 0)} hint={budget.data?.totals?.budget ? `of ${money(budget.data.totals.budget)}` : 'No budget set'}
                 tone={budget.data?.totals?.budget && budget.data.totals.actual > budget.data.totals.budget ? 'danger' : 'neutral'} />}
               <Stat label="Started" value={dayMonth(startOn)} />
               <Stat label="Planned finish" value={dayMonth(finishOn)} hint={!finished && finishOn && daysUntil(finishOn) <= 60 ? dueLabel(finishOn) : null} />

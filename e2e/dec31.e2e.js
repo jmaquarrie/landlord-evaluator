@@ -23,3 +23,10 @@ test('Contacts support tenant type and optional property link',async({page,open}
   await expect(dialog.getByLabel('Link property')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('New task starts in General and never selects the first unrelated project',async({page,open})=>{
+  const errors=await open('/tasks?new=task');
+  const dialog=page.getByRole('dialog',{name:'New task'});
+  await expect(dialog.getByLabel('Project',{exact:true}).locator('option:checked')).toHaveText(/^General/);
+  expect(errors).toEqual([]);
+});

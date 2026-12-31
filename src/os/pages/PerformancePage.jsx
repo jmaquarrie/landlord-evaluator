@@ -130,7 +130,7 @@ function PropertyReturns({ r }) {
                         <span className="mt-1 flex items-center gap-1.5 sm:hidden"><Tag tone={p.verdict.tone}>{p.verdict.label}</Tag><span className="text-xs">{pc(p.now.totalReturn)} total return</span></span></span>
                     </button>
                   ) : <a className="font-medium hover:underline" href={`#/property/${p.property_id}/value`}>{p.name}<PropertyLine p={p} />
-                      <span className="block text-xs text-muted">{gbp(p.now.income/12)}/month · {p.now.months} months</span></a>}
+                      </a>}
                 </td>
                 <td className="whitespace-nowrap text-right tabular-nums">{gbp(p.equity)}</td>
                 {p.now ? <>
