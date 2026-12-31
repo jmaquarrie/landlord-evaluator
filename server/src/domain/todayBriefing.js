@@ -257,10 +257,9 @@ export async function todayBriefing(
     });
   }
   const byEntity = breakdown(nonWaivedRent, rentTotals);
-  // Use the same signed rent postings as the portfolio. Posting dates are
-  // distinct from periods, and never added to rent ledger receipts.
+  // Today only counts synced FreeAgent rent. General books may also contain manual income.
   const postings = lines.filter(l => l.date >= curStart && (!propertyId || l.property_id === propertyId)
-    && isRentPosting(l));
+    && l.source === 'freeagent' && isRentPosting(l));
   const booked = rows => ({ received: round2(rows.reduce((s, l) => s + Number(l.amount), 0)) });
   const finance = postings.length ? { ...booked(postings), byEntity: breakdown(postings, booked) } : null;
   const grace = Number(settings.rent_ledger?.graceDays ?? 5);

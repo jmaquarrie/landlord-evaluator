@@ -112,11 +112,9 @@ describe('GET /api/today/briefing', () => {
     expect(b.totals.value).toBe(420000);
     expect(b.totals.debt).toBe(120000);
 
-    expect(b.rent.contributions.reduce((sum,e)=>sum+e.rent,0)).toBe(1000);
+    expect(b.rent.contributions.reduce((sum,e)=>sum+e.rent,0)).toBe(0);
     expect(b.rent.contributions.reduce((sum,e)=>sum+e.profit,0)).toBe(-2200);
-    expect(b.rent.finance).toMatchObject({ received: 1000, byEntity: [
-      { id: ids.ltd, received: 1000, homes: [{ id: ids.propA, received: 1000 }] },
-    ] });
+    expect(b.rent.finance).toBeNull();
     expect(b.rent.byEntity).toEqual([{
       id: ids.ltd, name: 'Sample Properties Ltd', expected: 1000, received: 250,
       homes: [{ id: ids.propA, name: '12 Sample Street', expected: 1000, received: 250 }],
@@ -212,6 +210,9 @@ it('agrees with Portfolio on signed FreeAgent rent without counting manual recei
   }
   const briefing = await call('GET', '/api/today/briefing?entity_id=' + ids.ltd);
   const books = await call('GET', '/api/reports/books?entity_id=' + ids.ltd + '&from=' + day + '&to=' + day);
+  expect(briefing.body.rent.finance).toMatchObject({ received: 750, byEntity: [
+    { id: ids.ltd, received: 750, homes: [{ id: ids.propA, received: 750 }] },
+  ] });
   expect(briefing.body.rent.contributions[0]).toMatchObject({rent:750, equity:120000});
   expect(books.body.properties.find(p => p.property_id === ids.propA)).toMatchObject({rent:750, income:780});
 });
