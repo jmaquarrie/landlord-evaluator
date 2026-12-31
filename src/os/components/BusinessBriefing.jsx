@@ -1,4 +1,4 @@
-import RentBreakdown from './RentBreakdown.jsx';
+
 // Unified Business briefing for Today: 4-figure FigureRow, entity runway,
 // commercial watchlist, sortable Properties table, and 3-month Cashflow view behind one API call.
 import { lazy, Suspense, useState } from 'react';
@@ -125,11 +125,12 @@ export default function BusinessBriefing({ Card, day, briefing, focus }) {
 
   const { scope, totals, rent, entities, properties, watchlist, cashflow } = data;
 
+  const bookedPct=rent.expected>0 ? Math.round(100*(rent.finance?.received||0)/rent.expected) : 0;
   const rentHint = !rent.entryCount
     ? rent.arrearsCount ? `${rent.arrearsCount} earlier payments overdue` : 'No rent ledger entries this month'
     : rent.arrearsCount > 0
-      ? `${rent.collectedPct ?? 0}% · ${rent.arrearsCount} in arrears`
-      : `${rent.collectedPct ?? 0}% collected · on track`;
+      ? `${bookedPct}% · ${rent.arrearsCount} in arrears`
+      : `${bookedPct}% collected · on track`;
 
   const availHint = totals.available == null
     ? 'Connect FreeAgent or set bank balance'
@@ -183,8 +184,8 @@ export default function BusinessBriefing({ Card, day, briefing, focus }) {
             />
             <Stat
               label="Rent collected"
-              value={rent.entryCount ? `${money(rent.received)} / ${money(rent.expected)}` : '—'}
-              tone={rent.arrearsCount > 0 ? 'warning' : rent.collectedPct === 100 && rent.entryCount > 0 ? 'success' : 'neutral'}
+              value={money(rent.finance?.received || 0)}
+              tone={rent.arrearsCount > 0 ? 'warning' : rent.finance?.received >= rent.expected && rent.expected>0 ? 'success' : 'neutral'}
               hintTone={rent.arrearsCount > 0 ? 'warning' : undefined}
               hint={rentHint}
               href="#/finance/rent-ledger"
@@ -197,7 +198,7 @@ export default function BusinessBriefing({ Card, day, briefing, focus }) {
             />
           </FigureRow>
 
-          {!focus && <RentBreakdown rent={rent} month={data.month} />}
+
           {totals.hasIncompleteCosts && (
             <Notice tone="warning">
               Some project costs are incomplete — <a href="#/tasks" className="font-semibold underline">review projects</a> for exact available cash.

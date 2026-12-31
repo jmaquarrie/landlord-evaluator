@@ -59,7 +59,7 @@ const StorageSettings = named(() => import('./StorageSettings.jsx'), 'StorageSet
 const UploadLinksCard = lazy(() => import('../components/UploadLinksCard.jsx'));
 const N8nKeySettings = lazy(() => import('../components/N8nKeySettings.jsx'));
 const ConnectionsSettings = lazy(() => import('./ConnectionsSettings.jsx'));
-const AgentsSettings = lazy(() => import('./AgentsSettings.jsx'));
+const WhatsappSetup = lazy(() => import('./WhatsappPage.jsx').then(m=>({default:m.WhatsappSetup})));
 const WorkflowSettings = named(() => import('./WorkflowSettings.jsx'), 'WorkflowSettings');
 const RecipeSafety = named(() => import('./RecipesSettings.jsx'), 'RecipeSafety');
 const RecipesSettings = lazy(() => import('./RecipesSettings.jsx'));
@@ -150,9 +150,9 @@ export default function SettingsPage({ section }) {
               {active === 'work' && <FoldingCards search={false}><WorkRules /></FoldingCards>}
               {active === 'finance' && <FoldingCards placeholder="Find a finance or FreeAgent setting"><FreeAgentSettings /><InvoiceSettings /><FinanceRules /></FoldingCards>}
               {active === 'workflows' && session.isAdmin && <><WorkflowSettings /><N8nKeySettings /><N8nHermesFrameworkCard /></>}
-              {active === 'agents' && session.isAdmin && <AgentsSettings />}
+
               {active === 'recipes' && (
-                <RecipesSettings />
+                <><RecipesSettings />{session.isAdmin && <WhatsappSetup />}</>
               )}
               {active === 'sending' && <><RecipeSafety /><SendingSettings /><FoldingCards search={false}><ApprovalRules /></FoldingCards></>}
               {active === 'autopilot' && session.isAdmin && <FoldingCards placeholder="Find an autopilot setting"><AutopilotSettings /><AutomationsSection /></FoldingCards>}

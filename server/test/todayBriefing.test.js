@@ -112,6 +112,8 @@ describe('GET /api/today/briefing', () => {
     expect(b.totals.value).toBe(420000);
     expect(b.totals.debt).toBe(120000);
 
+    expect(b.rent.contributions.reduce((sum,e)=>sum+e.rent,0)).toBe(1000);
+    expect(b.rent.contributions.reduce((sum,e)=>sum+e.profit,0)).toBe(-2200);
     expect(b.rent.finance).toMatchObject({ received: 1000, byEntity: [
       { id: ids.ltd, received: 1000, homes: [{ id: ids.propA, received: 1000 }] },
     ] });

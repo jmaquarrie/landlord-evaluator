@@ -112,7 +112,7 @@ export default function PropertyOperations({ p }) {
   if (!data) return error ? <ErrorNotice error={error} onRetry={reload} /> : null;
   const open = data.promises.filter((t) => !t.done_at);
   return (
-    <Card title={<span className="flex items-center gap-2"><MaestroPortrait />Property manager</span>} actions={<Button onClick={() => setEdit(true)}>Operating profile</Button>}>
+    <Card title={<span className="flex items-center gap-2"><MaestroPortrait />Maestro Property manager</span>} actions={<Button onClick={() => setEdit(true)}>Operating profile</Button>}>
       <div className="divide-y divide-line">
         {data.items.map(([label, detail, tab, warn]) => (
           <a

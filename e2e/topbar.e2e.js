@@ -7,7 +7,9 @@ test('one row on a computer: the tabs, the page’s buttons, then the bell at th
   if (isMobile) {
     await open('/finance');
     const bell = await box(page.getByRole('banner').first().getByRole('button', { name: /^Notifications/ }));
-    expect(width - bell.x - bell.width).toBeLessThan(16);
+    const maestro = await box(page.locator('[data-tour="voice-maestro-mobile"]'));
+    expect(maestro.x).toBeGreaterThanOrEqual(bell.x+bell.width);
+    expect(width - maestro.x - maestro.width).toBeLessThan(16);
     return;
   }
   const bar = page.locator('[data-tour="section-bar"]');

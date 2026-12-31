@@ -44,7 +44,7 @@ function Total({ column, rows, kind, onPick }) {
  * `onOpen` opens a row there when the table itself has its own links in place of `onRowClick`.
  * The columns are Table's, with `value(row)`, `format` ('money' or 'percent') and `total` (the calculation shown to start with).
  */
-export default function ListTable({ name, columns, rows, groups, allRows, phone, onRowClick, onOpen = onRowClick, onPeek, quickAdd, rowKey = (r) => r.id, rowProps, empty, ...props }) {
+export default function ListTable({ name, columns, additional=[], availableFields=[], rows, groups, allRows, phone, onRowClick, onOpen = onRowClick, onPeek, quickAdd, rowKey = (r) => r.id, rowProps, empty, ...props }) {
   const [picked, setPicked] = useKept(`totals:${name}`, {});
   const [wide, setWide] = useKept(`wide:${name}`, false);
   const [widths, setWidths] = useKept(`widths:${name}`, {});
@@ -56,7 +56,8 @@ export default function ListTable({ name, columns, rows, groups, allRows, phone,
   const every = allRows || rows || (groups || []).flatMap((g) => g.rows);
   const parts = groups?.filter((g) => g.rows.length) || (rows?.length ? [{ id: 'all', rows }] : []);
   const flatRows = useMemo(() => parts.flatMap((p) => p.rows), [parts]);
-  const orderedColumns = useMemo(() => applyColumnOrder(columns, order), [columns, order]);
+  const [extras,showExtras]=useKept('extra-fields:'+name,[]);
+  const orderedColumns = useMemo(() => applyColumnOrder([...columns,...additional.filter(c=>extras.includes(c.key))], order), [columns, order,additional,extras]);
 
   useEffect(() => {
     if (focusedIndex != null && focusedIndex >= flatRows.length) {
@@ -189,6 +190,7 @@ export default function ListTable({ name, columns, rows, groups, allRows, phone,
     <div ref={wrapRef}>
       <Table
         grid
+        availableFields={[...availableFields,...additional.filter(c=>!extras.includes(c.key)).map(c=>({...c,show:()=>showExtras([...extras,c.key])}))]}
         columns={orderedColumns}
         rows={rows}
         groups={groups}

@@ -6,7 +6,6 @@ import { money } from '../fields.js';
 
 const ai = [
   ['ai', 'Maestro and assignments'],
-  ['agents', 'Agent workshop'],
   ['usage', 'Usage and spending'],
 ];
 const automation = [
@@ -40,7 +39,7 @@ export default function SettingsHome() {
   const b = budget.data;
   return (
     <>
-      <Card title="Workspace overview" actions={<Button href="#/settings/health">System health</Button>}>
+      <Card title="Workspace overview" actions={<><Button onClick={()=>window.dispatchEvent(new Event('nectar:toggle-chat'))}>Ask Maestro</Button><Button href="#/settings/health">System health</Button></>}>
         <ErrorNotice error={services.error || budget.error || safety.error} />
         {services.loading && <Loading />}
         <FigureRow>

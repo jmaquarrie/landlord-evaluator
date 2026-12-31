@@ -1,3 +1,4 @@
+import { isGeneral } from '../../../src/lib/generalProject.js';
 import { booksWhere } from './ledgerPolicy.js';
 // Shared by Finance, buyer comparison, Today and the purchase planner.
 // All estimates stay with one entity. A potential refinance is never cash today.
@@ -105,7 +106,7 @@ export async function projectFunding(db, ids, at) {
       [ids, at],
     )
   ).rows;
-  return rows.map((p) => commitments(p, at));
+  return rows.filter(p=>!isGeneral(p.id)).map((p) => commitments(p, at));
 }
 
 export function headroom(position, reserve, projects) {

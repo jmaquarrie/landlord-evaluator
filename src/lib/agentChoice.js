@@ -36,3 +36,15 @@ export function agentChoice(settings, role) {
     null
   );
 }
+
+// Match explicit owner instructions only, never attached or retrieved evidence.
+export function maestroRole(text) {
+  const rules = [
+    ['recipes_builder', /\b(build|create|design|edit|update|set up)\b.{0,45}\b(recipe|automation|sequence)s?\b/i],
+    ['email_drafts', /\b(draft|compose|write)\b.{0,35}\b(email|reply|letter)s?\b/i],
+    ['finance', /\b(profit and loss|p&l|net yield|cash flow|return on equity|investment performance)\b/i],
+    ['research', /\b(research|find|search for)\b.{0,45}\b(listings?|properties|deals?|opportunities)\b/i],
+  ];
+  const matches = rules.filter(([, pattern]) => pattern.test(text));
+  return matches.length === 1 ? matches[0][0] : null;
+}

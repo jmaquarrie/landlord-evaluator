@@ -1,3 +1,4 @@
+import { generalId, isGeneral } from '../../../src/lib/generalProject.js';
 import { enterFirstStage, recordDealEdit } from './dealStage.js';
 import { rememberRemoved } from './removedImports.js';
 import { calendarDay } from '../../../src/lib/calendar.js';
@@ -192,10 +193,35 @@ async function checkProjectLine(db, row, access) {
     throw badRequest('The project and transaction must belong to the same buyer and property.');
 }
 
+async function defaultTaskProject(db, body, access) {
+  if (body.parent_id) {
+    const parent = await getRecord(db, 'tasks', body.parent_id, { access });
+    return parent.project_id;
+  }
+  const requested=body.entity_id || (isGeneral(body.project_id) ? body.project_id.slice('nectaros-general-'.length) : null);
+  const entity = requested || (access.isOwner
+    ? (await db.query('SELECT id FROM entities WHERE archived_at IS NULL ORDER BY created_at,id LIMIT 1')).rows[0]?.id
+    : [...access.write][0]);
+  const entityId = entity==='household' ? null : entity || null;
+  const id = generalId(entityId);
+  await assertCan(db,resource('projects'),access,{entity_id:entityId},'write');
+  if(entityId && !(await db.query('SELECT id FROM entities WHERE id=$1 AND archived_at IS NULL',[entityId])).rows.length)
+    throw badRequest('Choose an active owner for this task.');
+  const created=(await db.query(
+    "INSERT INTO projects (id,entity_id,name,stage) VALUES ($1,$2,'General','Tasks') ON CONFLICT (id) DO NOTHING RETURNING *",
+    [id,entityId])).rows[0];
+  if(created)await audit(db,{actor:access.actor,action:'create',recordType:'projects',recordId:id,after:created});
+  return id;
+}
+
 export async function createRecord(db, path, body, { access = FULL_ACCESS, purchase = false, planLocation = null } = {}) {
   const { actor } = access;
   const r = resource(path);
-  let row = pick(r, body);
+  let row = pick(r, path==='tasks' && body?.entity_id !== undefined ? Object.fromEntries(Object.entries(body).filter(([k])=>k!=='entity_id')) : body);
+  if(path==='projects' && isGeneral(body.id)) throw badRequest('Reserved project ID.');
+  if(path==='tasks' && row.name && (!row.project_id || isGeneral(row.project_id)))
+    row.project_id=await defaultTaskProject(db,body,access);
+  if(path==='project-budget' && isGeneral(row.project_id)) throw badRequest('General has no budget.');
   if (path === 'projects') {
     if (row.deal_id) requireOwner(access);
     if (row.data?.baseline && !purchase) throw badRequest('Use the purchase form to save an appraisal.');
@@ -258,6 +284,9 @@ export async function updateRecord(db, path, id, body, { access = FULL_ACCESS, a
   const before = await getRecord(db, path, id, { access, internal: true });
   await assertCan(db, r, access, before, 'write');
   let patch = await checkOwnerChange(db, access, before, pick(r, body));
+  if(path==='project-budget' && isGeneral(patch.project_id||before.project_id)) throw badRequest('General has no budget.');
+  if(path==='projects' && isGeneral(id) && (patch.entity_id!==undefined || patch.property_id || patch.name && patch.name!=='General'))
+    throw badRequest('General stays with its owner.');
   await checkLinks(db, path, patch, access);
   if (path === 'contacts' && access.automation && before.do_not_call && patch.do_not_call === false) throw forbidden('Only a person can allow calls to someone marked do not call.');
   if (path === 'projects') {
@@ -351,6 +380,7 @@ export async function deleteRecord(db, path, id, { access = FULL_ACCESS, permane
   const { actor } = access;
   const r = resource(path);
   const before = await getRecord(db, path, id, { access });
+  if(path==='projects' && isGeneral(id))throw badRequest('General is reserved for tasks without a project.');
   await assertCan(db, r, access, before, 'write');
   if (path === 'property-ownership') requireOwner(access);
   if (path === 'ledger' && before.source === 'freeagent') throw badRequest('Edit the source in FreeAgent.');
@@ -392,6 +422,7 @@ export async function restoreRecord(db, path, id, { access = FULL_ACCESS } = {})
   const r = resource(path);
   if (!r.softDelete) throw badRequest(`${path} can't be archived`);
   const before = await getRecord(db, path, id, { access });
+  if(path==='projects' && isGeneral(id))throw badRequest('General is reserved for tasks without a project.');
   await assertCan(db, r, access, before, 'write');
   const { rows } = await db.query(`UPDATE ${r.table} SET deleted_at = NULL WHERE id = $1 RETURNING *`, [id]);
   await audit(db, { actor: access.actor, action: 'restore', recordType: path, recordId: id, before, after: rows[0] });

@@ -272,7 +272,7 @@ function FinanceOverview({ filter, period, picker, onDefaultDates }) {
   const phone = usePhone();
   const today = useShowOnToday('finance:figures');
   const noFigures = !books.data || hidden.includes('kpis') || (!books.data.connected.length && !books.data.totals.income && !books.data.totals.costs);
-  const header = <PageHeader title="Finance" info="Mirrored from FreeAgent" actions={!noFigures && <><ReportEdit id="finance:figures" title="Finance figures" />{!phone && <ShowOnToday id="finance:figures" />}</>}
+  const header = <PageHeader title="Finance" info="Mirrored from FreeAgent" actions={!phone && !noFigures && <><ReportEdit id="finance:figures" title="Finance figures" />{!phone && <ShowOnToday id="finance:figures" />}</>}
     menu={[...report.items, !noFigures && phone && { ...today, icon: 'home' }, session.isOwner && { label: 'Customise', onClick: () => setCustomising(true) }]} />;
 
   if (books.loading || (settings.loading && !settings.data)) return <>{header}<div className="space-y-4"><SkeletonStats count={4} /><SkeletonTable rows={5} cols={4} /></div></>;

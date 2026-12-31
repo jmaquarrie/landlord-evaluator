@@ -9,7 +9,7 @@ export const DESTINATIONS = [
   { label: 'Work', ids: ['projects', 'tenant-projects', 'maintenance'] },
   { label: 'Finance', ids: ['finance', 'finance-transactions', 'finance-reports', 'finance-borrowing', 'finance-insurance', 'finance-invoices', 'finance-suppliers'] },
   { label: 'Contacts', ids: ['contacts', 'lists', 'companies'], secondary: true },
-  { label: 'Automations', ids: ['recipes', 'one-shots'], secondary: true },
+  { label: 'Automations', ids: ['recipes', 'one-shots','workshop'], secondary: true },
   { label: 'Data', ids: ['tables', 'data-automation'], secondary: true },
   { label: null, ids: ['queue'], secondary: true },
 ];

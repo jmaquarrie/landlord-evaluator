@@ -28,12 +28,13 @@ test('a WhatsApp message goes when you press Send, or waits when you asked it to
   expect(errors).toEqual([]);
 });
 
-test('a WhatsApp message can be typed in the log and on a contact', async ({ page, open, ids }) => {
+test('WhatsApp setup lives in Settings and messages can be typed on a contact', async ({ page, open, ids }) => {
   await open('/whatsapp');
-  await page.getByRole('button', { name: 'Log message' }).click();
-  const log = page.getByRole('dialog', { name: 'Log WhatsApp message' });
-  await log.getByRole('textbox', { name: 'Message' }).pressSequentially('Keys left');
-  await expect(log.getByRole('textbox', { name: 'Message' })).toHaveValue('Keys left');
+  await expect(page.getByRole('button', { name: 'Log message' })).toHaveCount(0);
+  await open('/settings/recipes');
+  await page.getByRole('button',{name:'WhatsApp setup'}).click();
+  await expect(page.getByRole('dialog',{name:'WhatsApp setup'})).toBeVisible();
+  await page.keyboard.press('Escape');
   await open(`/contact/${ids.contact}/messages`);
   const quick = page.getByRole('textbox', { name: 'WhatsApp message' });
   await quick.pressSequentially('Thanks');

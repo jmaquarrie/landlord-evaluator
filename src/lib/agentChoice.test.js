@@ -15,3 +15,11 @@ it('uses specific assignments before inherited and general defaults', () => {
   expect(agentChoice({ hermes_chat: { agent: 'default' } }, 'finance')).toBe('default');
   expect(agentChoice({}, 'finance')).toBeNull();
 });
+
+import { maestroRole } from './agentChoice.js';
+it('routes clear requests but keeps multi-purpose questions with Maestro', () => {
+  expect(maestroRole('Create a recipe for my tenant')).toBe('recipes_builder');
+  expect(maestroRole('What is my net yield?')).toBe('finance');
+  expect(maestroRole('Draft an email about net yield')).toBeNull();
+  expect(maestroRole('What is happening today?')).toBeNull();
+});

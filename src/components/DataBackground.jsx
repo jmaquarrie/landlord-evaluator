@@ -21,14 +21,14 @@ function useLook() {
 
 export default function DataBackground() {
   const { background, pattern, still } = useLook();
-  return background ? (
+  return background && ['streets','contours'].includes(pattern) ? (
     <>
       <Suspense fallback={null}>
         <Backdrop pattern={pattern} still={still} className="no-print fixed inset-x-0 top-[calc(52px+env(safe-area-inset-top))] -z-10 lg:top-0" />
       </Suspense>
       {/* The plain page colour fades out over the top of the picture, so the page's titles stay easy to read (F-491).
           On a phone both start beneath the top bar, never behind it. */}
-      <div aria-hidden="true" className="no-print pointer-events-none fixed inset-x-0 top-[calc(52px+env(safe-area-inset-top))] -z-10 h-72 lg:top-0 bg-gradient-to-b from-paper from-25% to-transparent" />
+      <div aria-hidden="true" className="no-print pointer-events-none fixed inset-x-0 top-[calc(52px+env(safe-area-inset-top))] -z-10 h-72 lg:top-0 bg-gradient-to-b from-white dark:from-paper from-25% to-transparent" />
     </>
   ) : null;
 }

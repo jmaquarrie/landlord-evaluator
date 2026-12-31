@@ -49,6 +49,11 @@ describe('Calls Inbox & Vapi Sync', () => {
   ];
 
   const fetchImpl = async (url) => {
+    if(String(url).includes('/session?'))return {ok:true,json:async()=>({results:[
+      {id:'web',messages:[{role:'user',content:'Web chat'}]},
+      {id:'sms1',phoneNumberId:'ph-1',customer:{number:'+447700900222'},createdAt:'2026-12-22T07:00:00Z',
+        messages:[{role:'system',content:'Private'},{role:'user',message:'Tap fixed',time:1797922800000},{role:'assistant',content:'Thanks',createdAt:'2026-12-22T08:00:00Z'}]}
+    ]})};
     const s = String(url);
     if (s.includes('api.vapi.ai/call')) {
       return { ok: true, status: 200, json: async () => mockVapiCalls };
@@ -226,6 +231,25 @@ describe('Calls Inbox & Vapi Sync', () => {
     expect((await receive('vapi-call-1','caller')).duplicate).toBe(true);
     expect(triggers).toBe(1);
     expect(await dnc()).toBe(true);
+  });
+
+  it('mixes phone texts and calls, filters, snoozes and keeps state on refresh', async()=>{
+    const sync=async()=>JSON.parse((await inject('POST','/api/calls/sync-vapi',{includeSms:true})).body);
+    expect((await sync()).sms).toEqual({added:2});
+    const get=async q=>JSON.parse((await inject('GET','/api/calls?media='+q)).body);
+    const texts=await get('sms');
+    expect(texts.map(t=>t.summary)).toEqual(['Thanks','Tap fixed']);
+    const mixed=await get('all&sort=recent');
+    expect(mixed.some(t=>t.provider_call_id==='vapi-call-1')).toBe(true);
+    expect(mixed.map(t=>Date.parse(t.started_at))).toEqual(mixed.map(t=>Date.parse(t.started_at)).sort((a,b)=>b-a));
+    for(const row of [texts[1],mixed.find(t=>t.provider_call_id==='vapi-call-1')]){
+      const path='/api/calls/'+row.id;
+      expect((await inject('PATCH',path,{remind_at:'2099-01-01T00:00:00Z'})).statusCode).toBe(200);
+      expect((await get('all&inbox=later')).some(t=>t.id===row.id)).toBe(true);
+      expect((await inject('PATCH',path,{inbox_state:'archived'})).statusCode).toBe(200);
+    }
+    expect((await sync()).sms.added).toBe(0);
+    expect((await get('sms&inbox=archived'))[0].summary).toBe('Tap fixed');
   });
 
   it('forbids non-owner members from accessing calls inbox endpoints', async () => {

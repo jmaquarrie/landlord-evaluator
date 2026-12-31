@@ -13,7 +13,7 @@ const TodayReport = lazy(() => import('./TodayReport.jsx'));
 /** The small box of controls on a card's top edge. For Today's figures, which have no top bar. It can't be pressed until it shows. */
 export function EdgeControls({ className, children }) {
   return (
-    <div className={cx('panel-pop absolute -top-6 right-3 z-20 flex items-center gap-1 p-1 transition no-print focus-within:pointer-events-auto focus-within:opacity-100',
+    <div className={cx('absolute bottom-full right-3 z-20 flex items-center gap-1 p-1 transition no-print focus-within:pointer-events-auto focus-within:opacity-100',
       'pointer-events-none opacity-0 [@media(hover:hover)]:hover:opacity-100 [@media(hover:hover)]:group-hover/card:pointer-events-auto [@media(hover:hover)]:group-hover/card:opacity-100', className)}>
       {children}
     </div>
@@ -53,7 +53,7 @@ export default function OnToday({ id, title, className, editable, wide = false, 
   const link = (
     <TextButton onClick={() => (on ? cards.dropReport(id) : cards.addReport(id))}
       className={cx('whitespace-nowrap px-1.5 py-1 transition no-print focus-visible:pointer-events-auto focus-visible:opacity-100',
-        tapped ? 'opacity-100' : 'pointer-events-none opacity-0 [@media(hover:hover)]:group-hover/card:pointer-events-auto [@media(hover:hover)]:group-hover/card:opacity-100')}>
+        tapped ? 'opacity-100 pointer-events-auto' : 'pointer-events-none opacity-0 [@media(hover:hover)]:group-hover/card:pointer-events-auto [@media(hover:hover)]:group-hover/card:opacity-100')}>
       {on ? 'Remove from Today' : 'Show on Today'}
     </TextButton>
   );

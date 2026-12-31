@@ -25,7 +25,7 @@ export const SECTION_BARS = [
     title: 'Dashboards',
     tabs: [
       page('dashboards', 'Dashboards', '#/dashboards', ['dashboards']),
-      page('reports', 'Reports', '#/reports', ['reports'], { hideWithId: true }),
+      page('reports', 'Sample reports', '#/reports', ['reports'], { hideWithId: true }),
     ],
     extras: [],
   },
@@ -35,7 +35,7 @@ export const SECTION_BARS = [
     tabs: [
       page('email', 'Email', '#/email', ['email']),
       page('whatsapp', 'WhatsApp', '#/whatsapp', ['whatsapp'], { empty: 'whatsapp' }),
-      page('calls', 'Calls', '#/calls', ['calls'], { empty: 'calls' }),
+      page('calls', 'Calls & SMS', '#/calls', ['calls'], { empty: 'calls' }),
       page('viewings', 'Calendar', '#/viewings', ['viewings', 'calendar']),
       page('scan', 'Scans', '#/scan', ['scan'], { hideWithId: true, empty: 'scan' }),
     ],
@@ -116,6 +116,7 @@ export const SECTION_BARS = [
         { label: 'All runs', href: '#/recipes/runs', sections: ['recipes'], when: (id) => id === 'runs' },
       ] },
       page('one-shots', 'One-shots', '#/recipes/one-shots', ['recipes', 'call'], { when: (id) => id === 'one-shots' || !id }),
+      page('workshop', 'Agents', '#/workshop', ['workshop']),
       page('marketplace', 'Recipe Marketplace', '#/recipes/marketplace', ['recipes'], {when:id=>id==='marketplace'}),
     ],
     extras: [
@@ -165,7 +166,7 @@ export function sectionBarFor(section, id, { canNavigate = () => true, isOwner =
     if (!active) continue;
     const current = active.pages.find(on);
     if ((current.hideWithId && id) || !canNavigate(active.id)) return null;
-    const mine = bar.tabs.filter((t) => canNavigate(t.id));
+    const mine = bar.tabs.filter((t) => (isOwner || t.id !== 'workshop') && canNavigate(t.id));
     const waits = (t) => t !== active && unused.has(t.pages[0].empty);
     return {
       key: bar.key,
