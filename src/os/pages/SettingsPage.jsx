@@ -987,7 +987,7 @@ function AutomationsSection() {
   return <Card title="Recipes" info="Recipes run when their start conditions are met. Earlier event rules remain in configuration exports.">
     <div className="flex flex-wrap gap-2">
       <Button href="#/recipes">Manage recipes</Button>
-      <Button href="#/recipes/marketplace">Recipe Marketplace</Button>
+      <Button href="#/recipes/marketplace">Recipe marketplace</Button>
       <Button href="#/settings/health">Background jobs</Button>
     </div>
   </Card>;
