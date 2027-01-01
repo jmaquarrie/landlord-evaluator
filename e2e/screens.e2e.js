@@ -9,7 +9,7 @@ const SCREENS = [
   '/tasks', '/project/:project', '/project/:project/budget', '/project/:project/files', '/project/:project/review', '/tenant-projects', '/maintenance', '/dashboards', '/dashboards/sales', '/dashboards/:dashboard', '/reports', '/reports/new', '/reports/:report', '/reports/:pivot',
   '/finance', '/finance/transactions', '/finance/reports', '/finance/borrowing', '/finance/insurance', '/finance/suppliers', '/finance/invoices', '/invoice/new', '/invoice/:draftinvoice', '/invoice/:invoice', '/invoice/:editedinvoice', '/statement/:statement', '/lender-pack?entity=:entity', '/growth',
   '/contacts', '/contact/:contact', '/contact/:contact/messages', '/companies', '/company/:company', '/lists', '/recipes', '/recipes/:recipe', '/recipes/runs', '/recipes/runs/:run', '/recipes/:recipe?tab=history', '/recipes/:recipe?tab=errors', '/recipes/one-shots', '/recipes/marketplace', '/recipes/tables', '/recipes/data',
-  '/chat', '/ask', '/history', '/history/logs', ...SETTINGS.map((s) => `/settings/${s}`),
+  '/chat', '/ask', '/changelog', '/history', '/history/logs', ...SETTINGS.map((s) => `/settings/${s}`),
 ];
 
 // Pages about one thing say the answer first. No page has two.
@@ -24,6 +24,10 @@ for (const screen of SCREENS) {
     if (ANSWERS.includes(screen)) expect(answers, 'the answer comes first').toBe(1);
     else expect(answers, 'one answer to a page').toBeLessThanOrEqual(1);
     if (['/property/:property', '/deal/:deal'].includes(screen)) await expect(page.getByRole('group', { name: 'Key figures' }).locator('[data-figure]')).toHaveCount(6);
+    if (screen === '/changelog') {
+      await page.getByRole('searchbox', { name: 'Search changes' }).fill('#220');
+      await expect(page.getByRole('link', { name: 'View pull request 220', exact: true })).toBeVisible();
+    }
     expect(await barriers(page)).toEqual([]);
     expect(errors).toEqual([]);
   });

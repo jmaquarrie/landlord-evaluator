@@ -81,6 +81,7 @@ const FinancePage = lazy(() => import('./os/pages/FinancePage.jsx'));
 const DashboardsPage = lazy(() => import('./os/pages/DashboardsPage.jsx'));
 const ReportBuilderPage = lazy(() => import('./os/pages/ReportBuilderPage.jsx'));
 const CallsInboxPage = lazy(() => import('./os/pages/CallsInboxPage.jsx'));
+const ChangelogPage = lazy(() => import('./os/pages/ChangelogPage.jsx'));
 const HistoryPage = lazy(() => import('./os/pages/HistoryPage.jsx'));
 const LogsPage = lazy(() => import('./os/pages/LogsPage.jsx'));
 const InvoicePage = lazy(() => import('./os/pages/InvoicePage.jsx'));
@@ -185,6 +186,7 @@ const GROUP_HOME = {
 const BREADCRUMB_LABELS = {
   '': ['Home', 'Today'],
   today: ['Home', 'Today'],
+  changelog: ['Home', 'Changelog'],
   history: ['Home', 'History'],
   email: ['Inbox', 'Email'],
   whatsapp: ['Inbox', 'WhatsApp'],
@@ -346,7 +348,7 @@ function StatusCard() {
         <span className={cx('h-2 w-2 shrink-0 rounded-full', session.status === 'ready' ? 'bg-emerald-500' : 'bg-muted')} aria-hidden="true" />
         {server.status === 'error' && session.status === 'ready' ? `Deals not synced: ${server.error}` : session.status === 'ready' ? 'Connected' : 'Not connected'}
       </span>
-      {version && <a href="https://github.com/jmaquarrie/landlord-evaluator" target="_blank" rel="noreferrer" className="tabular-nums hover:text-ink hover:underline">v{version}</a>}
+      {version && <a href="#/changelog" title="Changelog" className="tabular-nums hover:text-ink hover:underline">v{version}</a>}
     </div>
   );
 }
@@ -398,9 +400,8 @@ function SidebarWorkspaceCard({ onNavigate, top }) {
     <div ref={boxRef} data-tour={top ? 'workspace-mobile' : 'workspace'} className={"relative"}>
       {!top && version && (
         <a
-          href="https://github.com/jmaquarrie/landlord-evaluator/actions"
-          target="_blank"
-          rel="noreferrer"
+          href="#/changelog"
+          title="Changelog"
           className="mb-1 block px-1 py-1 text-2xs leading-4 tabular-nums text-menu-ink/80 transition hover:text-menu-ink hover:underline"
         >
           v{version}
@@ -1083,6 +1084,7 @@ function MobileMenu({unused, active: here, close, onOpenHelp, onOpenSearch}) {
         <div className="mt-2 flex flex-wrap gap-1.5 px-1">
           <Button href="#/settings" onClick={close}>Settings</Button>
           {session.isAdmin && <Button href="#/history" onClick={close}>History</Button>}
+          <Button href="#/changelog" onClick={close}>Changelog</Button>
           <Button onClick={() => { close(); onOpenHelp(); }}>Help</Button>
           {session.status === 'ready' && session.isAdmin && <Button onClick={() => { close(); window.dispatchEvent(new Event('nectar:feedback')); }}>Feedback</Button>}
           <Button onClick={swapMode}>{dark ? 'Light mode' : 'Dark mode'}</Button>
@@ -1347,6 +1349,7 @@ function Shell() {
     case 'dashboards': page = id === 'finance' ? <Redirect to="/finance" /> : <DashboardsPage id={id} />; break; // Finance › Overview took that one in
     case 'reports': page = <ReportBuilderPage id={id} />; break;
     case 'calls': page = <CallsInboxPage id={id} />; break;
+    case 'changelog': page = <ChangelogPage />; break;
     case 'history': page = id === 'logs' ? <LogsPage /> : <HistoryPage />; break;
     case 'statement': page = <StatementPage id={id} />; break;
     case 'invoice': page = <InvoicePage key={id} id={id} />; break;
