@@ -36,7 +36,7 @@ export function useTodayCards() {
     toggleFold: (id) => change({ folded: now().folded.includes(id) ? without(now().folded, id) : [...now().folded, id] }),
     remove: (id) => change({ removed: withId(now().removed, id) }),
     show: (id) => change({ removed: without(now().removed, id) }),
-    setWidth: (id, wide) => change({ widths: { ...now().widths, [id]: wide ? 2 : 1 } }),
+    setWidth: (id, wide) => change({ widths: { ...now().widths, [id]: wide } }),
     setOrder: (order) => change({ order }),
     setFigures: (figures) => change({ figures }),
     addReport: (id) => change({ reports: withId(now().reports, id), order: without(now().order, id) }),

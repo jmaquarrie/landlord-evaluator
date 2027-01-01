@@ -6,7 +6,7 @@ import { Bar, ComposedChart, Line, CartesianGrid, Legend, ResponsiveContainer, T
 import { Card, DataTable } from '../../components/ui.jsx';
 import { ChartTooltip } from '../../components/ChartTooltip.jsx';
 import { CHART } from '../../lib/chartColours.js';
-import { isWide } from '../../lib/reportWidths.js';
+import { isWide, reportSize } from '../../lib/reportWidths.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
 import { COSTS, INCOME, gbp, useBooks } from '../pages/Books.jsx';
@@ -22,8 +22,9 @@ export function useReportWidths() {
   const widths = session.preferences?.reportWidths || {};
   return (id, start = false) => ({
     id,
+    size: reportSize(widths[id], start),
     wide: isWide(widths, id, start),
-    onWide: (wide) => session.updatePreferences({ reportWidths: { ...widths, [id]: wide ? 2 : 1 } }),
+    onWide: (wide) => session.updatePreferences({ reportWidths: { ...widths, [id]: wide } }),
   });
 }
 

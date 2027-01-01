@@ -742,3 +742,61 @@ table > thead th button {
     inset 0 -1.5px 1.5px rgba(0, 0, 0, 0.14);
 }
 
+
+/* Report layout uses the same 16px gutters as the drag guide. */
+.report-grid {
+  --stacked: 0;
+  display: grid;
+  align-items: start;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 16px;
+}
+.report-grid > .report-slot { grid-column-end: span var(--report-columns, 12); }
+.report-focus {
+  grid-auto-flow: dense;
+  grid-auto-rows: 1px;
+  row-gap: 0;
+}
+.report-content {
+  container: report / inline-size;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  height: var(--report-height, auto);
+}
+.report-slot[style*="--report-height"] > .report-content {
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: .75rem;
+  scrollbar-width: thin;
+}
+.report-slot[style*="--report-height"] > .report-content > :only-child { min-height: 100%; }
+.report-guide {
+  position: absolute;
+  inset-block: 0;
+  background-color: rgb(0 0 0 / .76);
+  background-image: linear-gradient(to right, rgb(255 255 255 / .35) 1px, transparent 1px),
+                    linear-gradient(to bottom, rgb(255 255 255 / .35) 1px, transparent 1px);
+}
+@container report (max-width: 680px) {
+  .report-content :is(.grid.sm\:grid-cols-3, .grid.md\:grid-cols-3, .grid.lg\:grid-cols-3, .grid.lg\:grid-cols-4, .grid.sm\:grid-cols-4) {
+    grid-template-columns: repeat(2, minmax(0,1fr));
+  }
+}
+@container report (max-width: 480px) {
+  .report-content .grid[class*=":grid-cols-"] { grid-template-columns: minmax(0,1fr); }
+  .report-content .grid > [class*=":col-span-"] { grid-column: auto; }
+  .report-content .flex.justify-between { flex-wrap: wrap; }
+  .report-content .recharts-wrapper { max-width: 100%; }
+  .report-content table { font-size: .75rem; }
+  .report-content .data-table :is(th,td) { white-space: normal; padding-inline: .375rem; }
+}
+@media (max-width: 1023px), print {
+  .report-grid { --stacked: 1; display: flex; flex-direction: column; align-items: stretch; gap: 16px; }
+  .report-grip { cursor: ns-resize; }
+}
+@media (max-width: 1279px) {
+  .report-grid.report-xl { --stacked: 1; display: flex; flex-direction: column; align-items: stretch; }
+}
+@media print {
+  .report-grid .report-slot .report-content { height: auto; overflow: visible; }
+}
