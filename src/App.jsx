@@ -1,3 +1,4 @@
+import { watchFallback } from './os/refreshFallback.js';
 import DataBackground from './components/DataBackground.jsx';
 import { applyAppearance, savedAppearance } from './lib/appearance.js';
 import Countdowns from './os/components/Countdowns.jsx';
@@ -652,8 +653,8 @@ function Sidebar({ unused, active: here, settings, onNavigate, onOpenSearch, onO
     const loadQueue = () => api.get('/api/queue').then((d) => { if (alive) setQueueCount(d?.total || 0); }).catch(() => {});
     loadQueue();
     window.addEventListener('nectar:queue', loadQueue);
-    const t = setInterval(loadQueue, 60000);
-    return () => { alive = false; clearInterval(t); window.removeEventListener('nectar:queue', loadQueue); };
+    const stop = watchFallback(loadQueue);
+    return () => { alive = false; stop(); window.removeEventListener('nectar:queue', loadQueue); };
   }, [session.isOwner, session.signedIn]);
   const waiting = { email: mail.data?.open || 0, calls: phone.data?.unread || 0, queue: queueCount };
   const badges = { 'deal-inbox': badge, deals: chip(openDeals, 'Open deals past Lead'), email: chip(waiting.email, 'Emails to do'), calls: chip(waiting.calls, 'Unread calls'), queue: chip(waiting.queue, 'Queued actions') };

@@ -265,3 +265,18 @@ it('shows texts only for a unique property contact and keeps notes private', asy
   expect((await call('POST','/api/agent/activity/note',note,owner)).status).toBe(201);
   expect((await call('POST','/api/agent/activity/note',note,member)).status).toBe(403);
 });
+
+it('snoozes a thread and undoes a batch without changing newer replies', async () => {
+  const phone = '+447700900998';
+  const url = '/api/whatsapp/threads/' + encodeURIComponent(phone);
+  const add = id => db.query("INSERT INTO whatsapp_messages(id,thread_phone,direction,body,received_at) VALUES($1,$2,'in','Update',now())",[id,phone]);
+  await add('before-batch');
+  const result = await call('PATCH',url,{captureUndo:true,remind_at:'2099-01-01T12:00:00Z'},owner);
+  expect(result.body.undo).toHaveLength(1);
+  const list = async () => (await call('GET','/api/whatsapp/threads',undefined,owner)).body.find(t=>t.thread_phone===phone);
+  expect((await list()).unread_count).toBe(0);
+  await add('after-batch');
+  expect((await list()).unread_count).toBe(1);
+  expect((await call('PATCH',url,result.body,owner)).body.restored).toBe(1);
+  expect((await list()).unread_count).toBe(2);
+});

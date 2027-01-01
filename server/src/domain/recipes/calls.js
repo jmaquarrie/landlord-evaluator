@@ -1048,6 +1048,7 @@ export async function getCallsSummary(db) {
     SELECT
       count(*)::int AS total,
       count(*) FILTER (WHERE inbox_state = 'new' AND (remind_at IS NULL OR remind_at<=now()))::int AS unread,
+      min(remind_at) FILTER (WHERE remind_at>now()) AS next,
       count(*) FILTER (WHERE triage->>'urgency' = 'urgent' AND inbox_state <> 'archived')::int AS urgent,
       count(*) FILTER (WHERE provider = 'vapi')::int AS vapi,
       count(*) FILTER (WHERE provider = 'device')::int AS device,
@@ -1059,9 +1060,13 @@ export async function getCallsSummary(db) {
     FROM call_records
   `);
   const r = rows[0] || {};
+  const sms = (await db.query(`SELECT count(*)::int AS total,
+    count(*) FILTER (WHERE inbox_state='new' AND (remind_at IS NULL OR remind_at<=now()))::int AS unread,
+    min(remind_at) FILTER (WHERE remind_at>now()) AS next FROM vapi_sms`)).rows[0];
   return {
-    total: r.total || 0,
-    unread: r.unread || 0,
+    total: (r.total || 0) + sms.total,
+    unread: (r.unread || 0) + sms.unread,
+    nextReminder: [r.next, sms.next].filter(Boolean).sort((a,b) => new Date(a)-new Date(b))[0] || null,
     urgent: r.urgent || 0,
     vapi: r.vapi || 0,
     device: r.device || 0,

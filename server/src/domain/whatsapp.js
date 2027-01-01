@@ -240,13 +240,13 @@ export async function listThreads(db, { messages, offset, status, q, contact_id,
     `WITH ranked AS (
        SELECT m.id, row_number() OVER w AS pos,
          count(*) OVER phone AS message_count,
-         count(*) FILTER (WHERE direction='in' AND status='new') OVER phone AS unread_count
+         count(*) FILTER (WHERE direction='in' AND status='new' AND (remind_at IS NULL OR remind_at<=now())) OVER phone AS unread_count
        FROM whatsapp_messages m WHERE ${where.join(' AND ')}
        WINDOW phone AS (PARTITION BY m.thread_phone), w AS (phone ORDER BY m.received_at DESC, m.id DESC)
      )
      SELECT m.thread_phone, m.contact_id, c.name AS contact_name, m.sender_name, coalesce(labels.tags, '{}'::text[]) AS tags,
        m.property_id, p.name AS property_name, m.entity_id, m.body AS last_message,
-       m.direction AS last_direction, m.received_at AS last_at, m.status,
+       m.direction AS last_direction, m.received_at AS last_at, m.status, m.remind_at,
        r.unread_count::int, r.message_count::int
      FROM ranked r JOIN whatsapp_messages m ON m.id=r.id LEFT JOIN whatsapp_thread_labels labels ON labels.thread_phone=m.thread_phone
      LEFT JOIN contacts c ON c.id=m.contact_id LEFT JOIN properties p ON p.id=m.property_id
@@ -316,11 +316,29 @@ export async function getThread(db, rawPhone, before = null) {
 export async function updateThread(db, rawPhone, patch = {}, { actor = 'owner' } = {}) {
   const phone = normalisePhone(rawPhone);
   if (!phone) throw badRequest('Invalid phone number');
+  // Restore only the exact messages changed by the batch. Later replies keep their own state.
+  if (patch.undo) {
+    if (!Array.isArray(patch.undo) || !patch.undo.length || patch.undo.some(r => !THREAD_STATUSES.has(r?.status))) {
+      throw badRequest('Invalid undo data');
+    }
+    const restored = await db.query(`UPDATE whatsapp_messages m
+      SET status=u.status, remind_at=u.remind_at, updated_at=now()
+      FROM jsonb_to_recordset($2::jsonb) AS u(id text, status text, remind_at timestamptz, stamp timestamptz)
+      WHERE m.thread_phone=$1 AND m.id=u.id AND m.updated_at=u.stamp RETURNING m.id`, [phone, JSON.stringify(patch.undo)]);
+    if (!restored.rows.length) throw badRequest('The conversation has changed.');
+    await audit(db, { actor, action:'update', recordType:'whatsapp_thread', recordId:phone, after:{ restored:restored.rows.length } });
+    return { restored:restored.rows.length };
+  }
   const sets = ['updated_at = now()'];
   const params = [];
 
   if (patch.tags !== undefined && (!Array.isArray(patch.tags) || patch.tags.length > 50 || patch.tags.some((t) => typeof t !== 'string' || t.length > 60)))
     throw badRequest('Use up to 50 tags of 60 characters each.');
+  if (patch.remind_at !== undefined || patch.status === 'archived') {
+    const at = patch.status === 'archived' ? null : patch.remind_at;
+    if (at !== null && !Number.isFinite(Date.parse(at))) throw badRequest('Invalid reminder');
+    sets.push(`remind_at = $${params.push(at)}`);
+  }
   if (patch.status !== undefined) {
     if (!THREAD_STATUSES.has(patch.status)) throw badRequest('Invalid thread status');
     params.push(patch.status);
@@ -348,10 +366,12 @@ export async function updateThread(db, rawPhone, patch = {}, { actor = 'owner' }
   const link = patch.contact_id !== undefined || patch.property_id !== undefined;
   const target = link ? `AND id = (SELECT id FROM whatsapp_messages WHERE thread_phone=$${params.length}
     ORDER BY received_at DESC, id DESC LIMIT 1)` : '';
-  const { rows: changed } = await db.query(
-    `UPDATE whatsapp_messages SET ${sets.join(', ')} WHERE thread_phone = $${params.length} ${target} RETURNING id`,
-    params,
-  );
+  const snapshot = patch.captureUndo && !link && patch.tags === undefined;
+  const { rows: changed } = await db.query(snapshot
+    ? `WITH prior AS MATERIALIZED (SELECT id, status, remind_at FROM whatsapp_messages WHERE thread_phone=$${params.length} FOR UPDATE)
+       UPDATE whatsapp_messages m SET ${sets.join(', ')} FROM prior WHERE m.id=prior.id
+       RETURNING m.id,prior.status,prior.remind_at,m.updated_at::text AS stamp`
+    : `UPDATE whatsapp_messages SET ${sets.join(', ')} WHERE thread_phone = $${params.length} ${target} RETURNING id`, params);
   if (!changed.length) throw notFound('WhatsApp thread not found');
   if (patch.tags !== undefined) {
     const tags = [...new Set(patch.tags.map((t) => t.trim().replace(/^#/, '').toLowerCase()).filter(Boolean))];
@@ -359,7 +379,7 @@ export async function updateThread(db, rawPhone, patch = {}, { actor = 'owner' }
       ON CONFLICT (thread_phone) DO UPDATE SET tags=excluded.tags`, [phone, tags]);
   }
   await audit(db, { actor, action: 'update', recordType: 'whatsapp_thread', recordId: phone, after: patch });
-  return getThread(db, phone);
+  return snapshot ? { undo: changed } : getThread(db, phone);
 }
 
 /** Prepare a WhatsApp message. `by` says who pressed Send, which decides whether it waits (domain/sendGate.js). */

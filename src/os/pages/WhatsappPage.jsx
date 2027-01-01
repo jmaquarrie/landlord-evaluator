@@ -1,3 +1,4 @@
+import { SelectVisible, InboxActions, useInboxBatch } from '../components/InboxBatch.jsx';
 import { tagTone } from '../../lib/inboxTag.js';
 // WhatsApp inbox: view threads linked to contacts and properties, configure webhook/n8n/Cloud API,
 // and send replies, straight away or after an approval, as Settings › Message approval says.
@@ -177,18 +178,14 @@ function WhatsappInner({ phoneParam }) {
     setSelected(phoneParam ? decodeURIComponent(phoneParam) : null);
   }, [phoneParam]);
 
-  // A message arriving, or a reply sent or refused, shows without a refresh.
-  const reloadThreads = threads.reload;
-  const reloadThread = activeThread.reload;
+  // useLoad subscribes to WhatsApp and approval changes. Only time passing needs a timer.
   useEffect(() => {
-    const onLive = (e) => {
-      if (!['whatsapp', 'approval'].includes(e.detail?.event)) return;
-      reloadThreads();
-      reloadThread();
-    };
-    window.addEventListener('nectar:live-event', onLive);
-    return () => window.removeEventListener('nectar:live-event', onLive);
-  }, [reloadThreads, reloadThread]);
+    const now = Date.now();
+    const next = Math.min(...(threads.data || []).map(t => Date.parse(t.remind_at)).filter(at => at > now));
+    if (!Number.isFinite(next)) return;
+    const timer = setTimeout(threads.reload, Math.min(2147483647, next - now + 250));
+    return () => clearTimeout(timer);
+  }, [threads.data, threads.reload]);
   const incoming = activeThread.data?.messages?.findLast((m) => m.direction === 'in')?.id ?? null;
   const draft = drafts[selected];
   const reply = draft?.text || '';
@@ -266,16 +263,17 @@ function WhatsappInner({ phoneParam }) {
 
   const list = useMemo(() => filterThreads(threads.data || [], filter).filter((t) => !tagFilter || t.tags?.includes(tagFilter)), [threads.data, filter, tagFilter]);
   const picked = list.filter((t) => checked.includes(t.thread_phone));
-  const [updating, setUpdating] = useState(false);
-  const apply = async (patch) => {
-    setUpdating(true);
-    try {
-      for (const t of picked) await api.patch('/api/whatsapp/threads/' + encodeURIComponent(t.thread_phone), patch(t));
-      setChecked([]);
-      setTag('');
-    } catch (err) { showToast(err.message, { tone: 'danger' }); }
-    finally { threads.reload(); activeThread.reload(); setUpdating(false); }
-  };
+  const { busy:updating, run, bar } = useInboxBatch({
+    keyOf:t => t.thread_phone, checked:setChecked,
+    write:async (t, patch) => {
+      const result = await api.patch('/api/whatsapp/threads/' + encodeURIComponent(t.thread_phone),
+        patch.tags || patch.undo ? patch : {...patch, captureUndo:true});
+      return result.undo ? {undo:result.undo} : null;
+    },
+    after:() => setTag(''),
+    refresh:() => Promise.all([threads.reload(), activeThread.reload()]),
+  });
+  const apply = patch => run(picked, patch);
   const filtered = Object.keys(ANY).some((k) => filter[k] !== ANY[k]);
 
   return (
@@ -296,6 +294,7 @@ function WhatsappInner({ phoneParam }) {
           show={{ value: filter.show, onChange: (show) => narrow({ show }), options: [
             { value: 'active', label: 'Active' },
             { value: 'unread', label: withCount('Unread', all.filter((t) => t.unread_count > 0).length) },
+            { value: 'later', label: 'Later' },
             { value: 'replied', label: 'Replied' },
             { value: 'archived', label: 'Archived' },
             { value: 'all', label: 'All' },
@@ -313,13 +312,15 @@ function WhatsappInner({ phoneParam }) {
         />
         <div className="lg:grid lg:min-h-[calc(100dvh-105px)] lg:grid-cols-[360px_minmax(0,1fr)]">
           <aside className={cx('min-w-0 lg:flex lg:flex-col lg:border-r lg:border-line', selected && 'max-lg:hidden')}>
+            {bar}
             {list.length > 0 && <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-              <input type="checkbox" className="h-6 w-6 accent-brand" aria-label="Select all conversations"
-                checked={picked.length === list.length} ref={(el) => { if (el) el.indeterminate = !!picked.length && picked.length < list.length; }}
-                onChange={(e) => setChecked(e.target.checked ? list.map((t) => t.thread_phone) : [])} />
+              <SelectVisible label="Select all conversations" disabled={updating} ids={list.map(t => t.thread_phone)} count={picked.length} onChange={setChecked} />
               <InboxCount n={list.length} one="conversation" />
               {!!picked.length && <>
-                <Button disabled={updating} onClick={() => apply(() => ({ status: 'archived' }))}>Archive ({picked.length})</Button>
+                <InboxActions busy={updating} label={filter.show === 'archived' ? 'Restore' : 'Archive'}
+                  archive={() => apply(() => ({status:filter.show === 'archived' ? 'read' : 'archived'}))}
+                  remind={at => apply(() => ({remind_at:at, status:'read'}))} />
+                {filter.show === 'later' && <Button disabled={updating} onClick={() => apply(() => ({remind_at:null}))}>Show now</Button>}
                 <Button disabled={updating} onClick={() => apply(() => ({ status: 'read' }))}>Mark read</Button>
                 <Input aria-label="Tag" placeholder="Tag" maxLength={60} value={tag} onChange={(e) => setTag(e.target.value.replace(/^#/, '').toLowerCase())} />
                 <Button disabled={updating || !tag.trim()} onClick={() => apply((t) => ({ tags: [...new Set([...(t.tags || []), tag.trim()])] }))}>Add tag</Button>

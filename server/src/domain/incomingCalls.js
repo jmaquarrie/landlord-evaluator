@@ -43,6 +43,8 @@ export async function incomingSettings(db, env = process.env) {
   ].filter(Boolean);
   return {
     ...s, missing, ready: !missing.length,
+    smsWebhook: app ? `${app}/webhooks/sms/telnyx` : '',
+    smsNumber: calls.fromNumber,
     webhook: app ? `${app}/webhooks/telnyx/voice` : '',
     fallback: s.vapiAddress ? dial([s.vapiAddress]) : '',
   };

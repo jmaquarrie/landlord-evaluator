@@ -215,7 +215,7 @@ export function Schedule({ entries, day, dots }) {
 
 function EntityBar({ rows, field, label, expected }) {
   const [selected, select] = useState(null);
-  const total = rows.reduce((a, r) => a + r[field], 0);
+  const total = Math.round(rows.reduce((a, r) => a + r[field], 0) * 100) / 100;
   const scale = Math.max(
     expected || 0,
     rows.reduce((a, r) => a + Math.abs(r[field]), 0),
@@ -283,7 +283,12 @@ export function Health({ result, expanded, toggle }) {
       {rent && (
         <>
           <EntityBar rows={rent.contributions || []} field="rent" label="Rent collected" expected={rent.expected} />
-          <EntityBar rows={rent.contributions || []} field="profit" label="Profit this month" />
+          {result.data.profit === null ? <p className="mb-3 text-sm">Profit this month · Nothing booked yet</p>
+            : <EntityBar rows={rent.contributions || []} field="profit" label="Profit this month" />}
+          {result.data.sources?.length > 0 && <details className="mb-3 text-xs text-muted">
+            <summary className="cursor-pointer">{result.data.sources.some(s => s.issue || !s.syncedAt) ? 'Check FreeAgent sync' : 'FreeAgent sync times'}</summary>
+            {result.data.sources.map(s => <p className="mt-1" key={s.id}>{s.name} · {s.syncedAt ? new Date(s.syncedAt).toLocaleString('en-GB') : 'No successful sync'}{s.issue && ' · Check connection or missing entries'}</p>)}
+          </details>}
           {rent.contributions?.length > 0 && <>
             {rent.contributions.every(r => r.equity != null)
               ? <EntityBar rows={rent.contributions} field="equity" label="Equity" />

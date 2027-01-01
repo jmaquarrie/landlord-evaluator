@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { setStreamConnected } from './refreshFallback.js';
 import { watchEmailChanges, watchInbox } from './inboxRefresh.js';
 
 beforeEach(() => {
@@ -7,6 +8,7 @@ beforeEach(() => {
   vi.stubGlobal('document', new EventTarget());
 });
 afterEach(() => {
+  setStreamConnected(false);
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -15,25 +17,24 @@ function hide(hidden) {
   document.dispatchEvent(new Event('visibilitychange'));
 }
 
-it('coalesces live bursts per permitted channel, suspends in background and cleans up', () => {
+it('slows safety checks while connected and resumes on disconnect or visibility', () => {
   const email = vi.fn();
-  const calls = vi.fn();
-  const stop = watchInbox(email, calls);
-  const live = event => window.dispatchEvent(new CustomEvent('nectar:live-event', { detail: { event } }));
-  for (let i = 0; i < 50; i++) live('email');
-  vi.advanceTimersByTime(350);
-  expect(email).toHaveBeenCalledTimes(1);
-  expect(calls).not.toHaveBeenCalled();
-  live('call');
+  const stop = watchInbox(email, false);
+  setStreamConnected(true);
+  vi.advanceTimersByTime(299999);
+  expect(email).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(email).toHaveBeenCalledOnce();
   hide(true);
-  vi.advanceTimersByTime(120000);
-  expect(calls).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(300000);
+  expect(email).toHaveBeenCalledOnce();
   hide(false);
-  expect(calls).toHaveBeenCalledTimes(1);
-  expect(email).toHaveBeenCalledTimes(2);
+  setStreamConnected(false);
+  vi.advanceTimersByTime(60000);
+  expect(email).toHaveBeenCalledTimes(3);
   stop();
-  live('call');
-  expect(vi.getTimerCount()).toBe(0);
+  vi.advanceTimersByTime(300000);
+  expect(email).toHaveBeenCalledTimes(3);
 });
 
 it('ignores a late response after hiding, catches up on return and stops after leaving Email', async () => {

@@ -1,3 +1,4 @@
+import { setStreamConnected } from './refreshFallback.js';
 // Real-time Server-Sent Events client and coalesced topic-based invalidation bus.
 // Uses fetch streaming instead of EventSource so Bearer tokens and same-origin cookies both work.
 import { useEffect } from 'react';
@@ -23,6 +24,7 @@ function dispatchExpanded(rawTopics, { source = 'remote' } = {}) {
   }
 
   const has = (t) => expanded.has('*') || expanded.has(t);
+  if (has('queue') || has('approvals') || has('runs') || has('scheduled-emails')) window.dispatchEvent(new Event('nectar:queue'));
   if (has('approvals')) window.dispatchEvent(new Event('nectar:approvals'));
   if (
     has('notifications') || has('email') || has('whatsapp') || has('calls') || has('scans') || has('autopilot') ||
@@ -128,10 +130,13 @@ export function useLiveEvents(enabled) {
     let controller = null;
     let timer = null;
     let backoffMs = 2000;
+    let missed = false;
 
     const schedule = () => {
       if (stopped) return;
       clearTimeout(timer);
+      missed = true;
+      setStreamConnected(false);
       const delay = backoffMs;
       backoffMs = Math.min(30000, Math.round(backoffMs * 1.7));
       timer = setTimeout(connect, delay);
@@ -147,6 +152,7 @@ export function useLiveEvents(enabled) {
 
       controller?.abort();
       controller = new AbortController();
+      const { signal } = controller;
       try {
         const res = await fetch(`${base}/api/events`, {
           method: 'GET',
@@ -157,6 +163,7 @@ export function useLiveEvents(enabled) {
             ...(cfg.token ? { authorization: `Bearer ${cfg.token}` } : {}),
           },
         });
+        if (signal.aborted) return;
         if (!res.ok || !res.body) {
           // Stop retrying aggressively on auth failures.
           if (res.status === 401 || res.status === 403) return;
@@ -164,6 +171,9 @@ export function useLiveEvents(enabled) {
           return;
         }
         backoffMs = 2000;
+        setStreamConnected(true);
+        if (missed) notifyTopicsChanged(['*']);
+        missed = false;
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let buffer = '';
@@ -178,7 +188,7 @@ export function useLiveEvents(enabled) {
             dispatchEventBlock(block);
           }
         }
-        if (!stopped) schedule();
+        if (!stopped && !signal.aborted) schedule();
       } catch (e) {
         if (!stopped && e?.name !== 'AbortError') schedule();
       }
@@ -187,6 +197,7 @@ export function useLiveEvents(enabled) {
     let hiddenAt = 0;
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
+        setStreamConnected(false);
         hiddenAt = Date.now();
         clearTimeout(timer);
         controller?.abort();
@@ -212,6 +223,7 @@ export function useLiveEvents(enabled) {
     window.addEventListener('online', onOnline);
     return () => {
       stopped = true;
+      setStreamConnected(false);
       clearTimeout(timer);
       controller?.abort();
       document.removeEventListener('visibilitychange', onVisibility);

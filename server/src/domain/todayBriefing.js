@@ -90,9 +90,10 @@ export async function todayBriefing(
 
   const activeEntities = (
     await db.query(
-      requestedEntityIds
-        ? 'SELECT id, name, kind, color, cash_balance, cash_balance_on FROM entities WHERE archived_at IS NULL AND id = ANY($1) ORDER BY name'
-        : 'SELECT id, name, kind, color, cash_balance, cash_balance_on FROM entities WHERE archived_at IS NULL ORDER BY name',
+      `SELECT e.id, e.name, e.kind, e.color, e.cash_balance, e.cash_balance_on,
+              f.entity_id AS connected, f.last_sync_at, (f.last_error IS NOT NULL OR f.books_note IS NOT NULL) AS sync_issue
+         FROM entities e LEFT JOIN freeagent_connections f ON f.entity_id=e.id
+        WHERE e.archived_at IS NULL ${requestedEntityIds ? 'AND e.id = ANY($1)' : ''} ORDER BY e.name`,
       requestedEntityIds ? [requestedEntityIds] : [],
     )
   ).rows;
@@ -100,7 +101,7 @@ export async function todayBriefing(
   const ids = activeEntities.map((e) => e.id);
   if (!ids.length) {
     return {
-      asOf: on,
+      asOf: on, profit: null, sources: [],
       month: curYm,
       scope: { type: scopeType, id: scopeId, label: scopeLabel },
       totals: {
@@ -269,7 +270,8 @@ export async function todayBriefing(
   const rentArrears = round2(
     arrearsEntries.reduce((s, r) => s + Math.max(0, (Number(r.expected_amount) || 0) - (Number(r.received_amount) || 0)), 0),
   );
-  const monthly = lines.filter(l=>l.date>=curStart && (!propertyId || propertyId===l.property_id) && l.capital_or_revenue!=='capital');
+  const scopedMonth = lines.filter(l => l.date >= curStart && (!propertyId || propertyId === l.property_id));
+  const monthly = scopedMonth.filter(l => l.capital_or_revenue !== 'capital');
   const byOwner=groupBy(monthly,'entity_id');
   const rentByOwner=groupBy(postings,'entity_id');
   const contributions=activeEntities.map(({id,name,color})=>({
@@ -435,6 +437,10 @@ export async function todayBriefing(
 
   return {
     asOf: on,
+    profit: scopedMonth.length ? round2(contributions.reduce((total, row) => total + row.profit, 0)) : null,
+    sources: activeEntities.filter(e => e.connected).map(e => ({
+      id: e.id, name: e.name, syncedAt: e.last_sync_at, issue: e.sync_issue,
+    })),
     month: curYm,
     scope: { type: scopeType, id: scopeId, label: scopeLabel },
     totals,

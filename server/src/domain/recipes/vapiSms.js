@@ -40,6 +40,29 @@ export async function syncTexts(db, { apiKey, fetchImpl = fetch }) {
   const sessions = Array.isArray(data) ? data : data.results;
   if (!Array.isArray(sessions)) throw badRequest('Invalid Vapi session list');
   const texts = sessions.flatMap(sessionTexts);
+  return storeTexts(db, texts, 'vapi');
+}
+
+export async function receiveTelnyx(db, data, number) {
+  if (data?.event_type !== 'message.received') return null;
+  const m = data.payload;
+  if (!number) throw badRequest('Set the receiving Telnyx number first.');
+  if (m?.direction !== 'inbound' || !Array.isArray(m.to) ||
+      !m.to.some(recipient => normalizePhone(recipient?.phone_number) === number)) return null;
+  const phone = m.from?.phone_number;
+  const sent = Date.parse(m.received_at || data.occurred_at);
+  if (typeof phone !== 'string' || !phone || typeof m.id !== 'string' || !m.id || !Number.isFinite(sent)) {
+    throw badRequest('Incomplete Telnyx message');
+  }
+  if (typeof m.text !== 'string' || !m.text.trim()) return null;
+  const id = 'sms-telnyx-' + m.id;
+  const { added } = await storeTexts(db, [{
+    id, session: 'telnyx:' + number + ':' + phone, phone, direction: 'inbound', body: m.text, at: new Date(sent).toISOString(),
+  }], 'telnyx');
+  return added ? {provider:'telnyx', messageId:m.id, from:phone, to:number, body:m.text, status:'received'} : null;
+}
+
+async function storeTexts(db, texts, provider) {
   let added = 0;
   for (let i = 0; i < texts.length; i += 100) {
     const args = [];
@@ -48,13 +71,13 @@ export async function syncTexts(db, { apiKey, fetchImpl = fetch }) {
       .map(
         (t) =>
           '(' +
-          [t.id, t.session, t.phone, t.direction, t.body, t.at, t.direction === 'inbound' ? 'new' : 'read']
+          [provider, t.id, t.session, t.phone, t.direction, t.body, t.at, t.direction === 'inbound' ? 'new' : 'read']
             .map((v) => '$' + args.push(v))
             .join(',') +
           ')',
       );
     const result = await db.query(
-      'INSERT INTO vapi_sms(id,session_id,phone,direction,body,sent_at,inbox_state) VALUES ' +
+      'INSERT INTO vapi_sms(provider,id,session_id,phone,direction,body,sent_at,inbox_state) VALUES ' +
         tuples.join(',') +
         ' ON CONFLICT(id) DO NOTHING RETURNING id',
       args,
@@ -65,7 +88,7 @@ export async function syncTexts(db, { apiKey, fetchImpl = fetch }) {
 }
 
 const fields =
-  "id, 'sms' AS media, 'vapi' AS provider, direction, phone AS contact_phone, body AS summary, sent_at AS started_at, inbox_state, remind_at";
+  "id, 'sms' AS media, provider, direction, phone AS contact_phone, body AS summary, sent_at AS started_at, inbox_state, remind_at";
 export async function listTexts(db, q) {
   if (
     q.category ||
@@ -76,11 +99,12 @@ export async function listTexts(db, q) {
     q.deal_id ||
     q.runId ||
     q.hasRecording ||
-    (q.provider && q.provider !== 'vapi')
+    (q.provider && !['vapi','telnyx'].includes(q.provider))
   )
     return [];
   const args = [];
   const where = ['true'];
+  if (q.provider) where.push('provider=$' + args.push(q.provider));
   if (q.property_id) {
     // Apply the same unique contact and single-property rules as for calls.
     const contacts = (await db.query('SELECT id, phone FROM contacts WHERE deleted_at IS NULL AND phone IS NOT NULL')).rows;

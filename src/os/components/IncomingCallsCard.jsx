@@ -53,7 +53,7 @@ export default function IncomingCallsCard({ canEdit }) {
     } catch { setMessage(['warning', 'The microphone is blocked for this site. Allow it in your browser, then try again.']); }
   };
   return (
-    <Card title="Answer incoming calls in the browser" info="A call to your Telnyx number rings in every browser where you have NectarOS open. If nobody answers, or none is open, it goes to your Vapi assistant.">
+    <Card title="Telnyx calls and incoming SMS" info="A call to your Telnyx number rings in every browser where you have NectarOS open. If nobody answers, or none is open, it goes to your Vapi assistant.">
       {!form ? <Loading /> : (
         <form onSubmit={save} className="space-y-3">
           <ErrorNotice error={error || load.error} />
@@ -76,7 +76,9 @@ export default function IncomingCallsCard({ canEdit }) {
             <li>In Telnyx, create a TeXML application. Use the webhook address below (method POST) and the bin’s address as the failover URL.</li>
             <li>Last, move your number to that TeXML application. Calls start coming this way straight away.</li>
           </ol>
-          <Copy label="Webhook address" value={s.webhook} />
+          <p className="text-sm">For SMS, assign {s.smsNumber || 'your saved Telnyx number'} to a messaging profile in Telnyx. Set its inbound webhook to the address below using API v2. Save the public key above. Browser ringing is optional.</p>
+          <Copy label="SMS webhook" value={s.smsWebhook} />
+          <Copy label="Voice webhook" value={s.webhook} />
           <Copy label="Backup instructions" value={s.fallback} />
           <div className="flex flex-wrap justify-end gap-2">
             <Button onClick={allow}>Allow microphone and alerts</Button>
