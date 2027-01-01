@@ -1,5 +1,10 @@
 [
   {
+    "number": 227,
+    "mergedAt": "2027-01-01T16:58:07Z",
+    "title": "Drag report corners to change width and height, see a live grid preview and scroll inside shorter reports."
+  },
+  {
     "number": 226,
     "mergedAt": "2027-01-01T13:14:33Z",
     "title": "Compare FreeAgent rent received with tenancy expectations, schedule tasks, pin recipe priorities, archive contacts and move deals on mobile."
