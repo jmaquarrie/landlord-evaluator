@@ -52,7 +52,9 @@ describe('section bar (F-259)', () => {
     const tab = (section, id) => sectionBarFor(section, id).tabs.find((t) => t.active).label;
     expect(tab('finance')).toBe('Overview');
     expect(tab('finance', 'goals')).toBe('Overview');
-    expect(tab('finance', 'insurance')).toBe('Insurance');
+    expect(tab('finance', 'insurance')).toBe('Borrowing');
+    expect(tab('finance', 'rent-ledger')).toBe('Rent');
+    expect(tab('finance', 'bank')).toBe('Transactions');
     expect(tab('finance', 'balance-sheet')).toBe('Reports');
     expect(tab('dashboards')).toBe('Dashboards');
     expect(sectionBarFor('reports')).toMatchObject({ page: 'Sample reports' });

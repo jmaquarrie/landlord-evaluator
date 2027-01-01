@@ -73,7 +73,7 @@ export async function categoryMapping(db, { entityId = null } = {}) {
     out.push({
       ...e,
       categories: cats,
-      rows: appCats.map((name) => {
+      rows: [...new Set([...appCats, 'Rent'])].map((name) => {
         const code = saved[name];
         const chosen = code ? cats.find((c) => c.nominal_code === code || c.url === code) : null;
         return {
