@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { TextBox } from '../../components/ui.jsx';
+import { Input } from '../../components/ui.jsx';
 import { PageHeader } from '../components.jsx';
 import { calendarDay } from '../../lib/calendar.js';
 import { groupBy } from '../../lib/groupBy.js';
@@ -15,7 +15,7 @@ export default function ChangelogPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <PageHeader title="Changelog" subtitle="NectarOS updates by merge date, in UK time." />
-      <TextBox type="search" aria-label="Search changes" placeholder="Search changes, dates or PR numbers" value={search} onChange={e => setSearch(e.target.value)} />
+      <Input type="search" aria-label="Search changes" placeholder="Search changes, dates or PR numbers" value={search} onChange={e => setSearch(e.target.value)} />
       <p className="text-sm text-muted" role="status">
         {matches.length ? matches.length + (matches.length === 1 ? ' change' : ' changes') : 'No changes found. Try another search.'}
       </p>
