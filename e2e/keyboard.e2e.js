@@ -89,6 +89,8 @@ test('a move says so and can be undone, and a save says so', async ({ page, open
   await page.goto(page.url().replace(/#.*/, '#/deals'));
   const { ids } = JSON.parse(await (await import('node:fs/promises')).readFile(new URL('./.state.json', import.meta.url)));
   await open(`/deal/${ids.deal}`);
+  const details = page.locator('.record-page > details > summary');
+  if (await details.isVisible()) await details.click();
   const stage = page.getByLabel('Deal stage').locator('[aria-current="step"]');
   const was = await stage.innerText();
   await page.getByLabel('Deal stage').getByRole('button', { name: 'Offered', exact: true }).click();

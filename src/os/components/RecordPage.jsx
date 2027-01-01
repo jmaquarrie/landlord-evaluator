@@ -50,6 +50,8 @@ export default function RecordPage({ name, icon = 'home', avatar, photo, tags, s
     return () => window.removeEventListener('keydown', onKey);
   }, [neighbors.prevId, neighbors.nextId, current?.type]);
 
+  const mobileDeal = !computer && current?.type === 'deal';
+  const heading = <Heading as="h1" size="page" className="max-lg:sr-only">{name}</Heading>;
   const first = !tabs || active === tabs[0].id;
   const header = (
     <header className={cx('space-y-2.5', railHidden ? 'lg:px-5 lg:pt-4 lg:pb-2' : 'lg:col-start-1 lg:row-start-1 lg:p-5 lg:pb-4')}>
@@ -58,7 +60,7 @@ export default function RecordPage({ name, icon = 'home', avatar, photo, tags, s
           : avatar ? <Avatar name={name} company={avatar === 'company'} size="lg" className="max-lg:!hidden" />
           : <span className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-700 lg:flex"><Glyph name={icon} className="!h-5 !w-5" /></span>}
         <div className="min-w-0 flex-1">
-          <Heading as="h1" size="page" className="max-lg:sr-only">{name}</Heading>
+          {!mobileDeal && heading}
           {subtitle && <div className="break-words text-xs text-muted">{subtitle}</div>}
         </div>
         {(neighbors.prevId || neighbors.nextId) && (
@@ -75,12 +77,13 @@ export default function RecordPage({ name, icon = 'home', avatar, photo, tags, s
   return (
     <div className={cx('record-page lg:-mx-5 lg:-my-4 lg:grid lg:min-h-[calc(100dvh-49px)]',
       railHidden ? 'lg:grid-cols-[minmax(0,1fr)]' : 'lg:grid-cols-[300px_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr] xl:grid-cols-[320px_minmax(0,1fr)]')}>
-      {!computer && current?.type==='deal' ? <details className="rounded-xl border border-line bg-surface p-3">
+      {mobileDeal && heading}
+      {mobileDeal ? <details className="rounded-xl border border-line bg-surface p-3">
         <summary className="cursor-pointer font-medium">Details</summary>
         {header}{steps}{details}
       </details> : header}
       {actions && <TopActions className="no-print mt-2.5 flex flex-wrap items-center gap-1.5">{actions}</TopActions>}
-      {(computer || current?.type!=='deal') && !railHidden && steps && <div className="record-rail no-print mt-2 lg:col-start-1 lg:row-start-2 lg:mt-0 lg:px-5">{steps}</div>}
+      {!mobileDeal && !railHidden && steps && <div className="record-rail no-print mt-2 lg:col-start-1 lg:row-start-2 lg:mt-0 lg:px-5">{steps}</div>}
       <div className={cx('min-w-0', !railHidden && 'lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:border-l lg:border-line')}>
         <div className={cx('mt-3 flex items-center justify-between gap-2 lg:mt-0 lg:px-5 lg:pt-1.5', !tabs && 'max-lg:hidden border-b border-line lg:pb-2')}>
           <div className="min-w-0 flex-1">{tabs && <Tabs tabs={tabs} active={active} onChange={onTab} />}</div>
@@ -90,7 +93,7 @@ export default function RecordPage({ name, icon = 'home', avatar, photo, tags, s
         </div>
         <div className="space-y-3 pt-3 sm:space-y-4 sm:pt-4 lg:p-5 lg:pb-16">{children}</div>
       </div>
-      {(computer || current?.type!=='deal') && !railHidden && (
+      {!mobileDeal && !railHidden && (
         <aside aria-label="Details" className={cx('record-rail no-print mt-5 lg:col-start-1 lg:row-start-3 lg:mt-0 lg:px-5 lg:pb-16', !first && 'max-lg:hidden')}>
           {details}
         </aside>

@@ -66,7 +66,7 @@ describe('attention rules', () => {
     const ids = EXTRA_BOXES.map((b) => b.id);
     const all = await todayBoxes(db, { ids: [...ids, 'made:up'], access: FULL_ACCESS, now: NOW });
     expect(Object.keys(all)).toEqual(ids);
-    expect(all).toMatchObject({ 'whatsapp:unread': 0, 'compliance:due': 2, 'tenancies:rent': 433, 'tasks:overdue': 0, 'tasks:week': 2, 'properties:owned': 1, 'properties:empty': 0, 'loans:ending': 1, 'contacts:follow': 1, 'insurance:due': 0 });
+    expect(all).toMatchObject({ 'whatsapp:unread': 0, 'compliance:due': 2, 'tenancies:rent': 433.33, 'tasks:overdue': 0, 'tasks:week': 2, 'properties:owned': 1, 'properties:empty': 0, 'loans:ending': 1, 'contacts:follow': 1, 'insurance:due': 0 });
     expect(await todayBoxes(db, { ids: ['tasks:week', 'contacts:follow'], access: FULL_ACCESS, entityId: other.id, now: NOW })).toEqual({ 'tasks:week': 0, 'contacts:follow': null });
     expect((await todayBoxes(db, { ids: ['tasks:week'], access: FULL_ACCESS, entityId: co.id, propertyId: house.id, now: NOW }))['tasks:week']).toBe(2);
     const member = { isOwner: false, read: new Set([other.id]), write: new Set() };

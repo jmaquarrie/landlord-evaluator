@@ -349,8 +349,8 @@ function WhatsappInner({ phoneParam }) {
                         isActive ? 'bg-brand-soft/45 shadow-[inset_2px_0_0_rgb(var(--brand))]' : checked.includes(t.thread_phone) ? 'bg-brand-soft/45' : 'hover:bg-paper/60',
                       )}
                     >
-                      <input disabled={updating} type="checkbox" aria-label={'Select ' + title} checked={checked.includes(t.thread_phone)} className="ml-3 mt-3 h-4 w-4 shrink-0 accent-brand"
-                        onChange={(e) => setChecked(e.target.checked ? [...checked, t.thread_phone] : checked.filter((id) => id !== t.thread_phone))} />
+                      <label className="flex w-9 shrink-0 cursor-pointer justify-center py-3"><input disabled={updating} type="checkbox" aria-label={'Select ' + title} checked={checked.includes(t.thread_phone)} className="h-4 w-4 accent-brand"
+                        onChange={(e) => setChecked(e.target.checked ? [...checked, t.thread_phone] : checked.filter((id) => id !== t.thread_phone))} /></label>
                       <button
                         type="button"
                         onClick={() => selectThread(t.thread_phone)}

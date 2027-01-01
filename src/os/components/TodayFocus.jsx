@@ -226,7 +226,7 @@ function EntityBar({ rows, field, label, inspect, value, target }) {
   return (
     <div className="mb-3 text-sm">
       <div className="flex justify-between gap-2">
-        <strong>{label}</strong>
+        <strong>{label}{target != null && " / expected"}</strong>
         <span className="tabular-nums">
           {money(total)}{target != null && ' / ' + money(target)}
           {field === 'rent' && <span className="text-xs text-muted"> · FreeAgent</span>}
@@ -289,7 +289,7 @@ export function Health({ result, expanded, toggle }) {
       {result.loading && !rent && <Loading />}
       {rent && (
         <>
-          <EntityBar rows={rent.contributions || []} field="rent" label="Rent collected / expected" target={rent.planned ?? 0} inspect={inspect} value={rent.finance?.received} />
+          <EntityBar rows={rent.contributions || []} field="rent" label="Rent collected" target={rent.planned ?? 0} inspect={inspect} value={rent.finance?.received} />
           {result.data.profit === null ? <p className="mb-3 text-sm">Profit this month · Nothing booked yet</p>
             : <EntityBar rows={rent.contributions || []} field="profit" label="Profit this month" inspect={inspect} value={profit} />}
           {result.data.sources?.length > 0 && <details className="mb-3 text-xs text-muted">
