@@ -174,7 +174,7 @@ export function FocusFigures({ tiles, work, scoped, previous, added, cards }) {
               />
 
             </div>
-            <div className="absolute right-0 top-0 rounded-full bg-surface [@media(hover:hover)]:opacity-0 group-hover/tile:opacity-100 focus-within:opacity-100"><IconButton icon="close" label={'Remove '+t.label} onClick={()=>t.id ? cards.dropBox(t.id) : cards.remove(t.label)} /></div>
+            <div className="absolute bottom-1 left-1 rounded-full bg-surface [&_button]:!h-8 [&_button]:!w-8 [@media(hover:hover)]:opacity-0 group-hover/tile:opacity-100 focus-within:opacity-100"><IconButton icon="close" label={'Remove '+t.label} onClick={()=>t.id ? cards.dropBox(t.id) : cards.remove(t.label)} /></div>
           </div>
         );
       })}

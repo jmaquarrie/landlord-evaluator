@@ -326,7 +326,7 @@ function FinanceOverview({ filter, period, picker, onDefaultDates }) {
   };
 
   return (
-    <div ref={report.area} className="space-y-4 sm:space-y-5">
+    <div ref={report.area} className="space-y-3 pb-4 sm:space-y-4">
       {header}
       <SyncBar books={b} onSynced={() => { books.reload(); vacancies.reload(); position.reload(); }}>{picker}</SyncBar>
       {noBooks ? (

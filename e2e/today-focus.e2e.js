@@ -6,7 +6,7 @@ test('Focus shows owner tools', async ({ page, open }) => {
   await expect(focus).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Today’s schedule' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Automations' })).toBeVisible();
-  await expect(page.getByRole('textbox', { name: 'Ask Maestro' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Ask Maestro' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Snooze Chase the EICR for 12 Sample Street' }).click();
   await expect(page.getByRole('dialog', { name: 'Snooze until' })).toBeVisible();
   expect(errors).toEqual([]);
@@ -75,7 +75,7 @@ test('Focus shows booked rent and signed profit by entity', async ({ page, open 
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('button',{name:/First owner.*120 loss/})).toBeVisible();
   await expect(page.getByText('Rent received by entity')).toHaveCount(0);
-  await page.getByRole('button',{name:'Expand message'}).click();
-  await expect(page.getByRole('textbox',{name:'Ask Maestro'})).toHaveAttribute('rows','5');
+  await expect(page.getByRole('button',{name:'Expand message'})).toHaveCount(0);
+  await expect(page.getByRole('heading',{name:/Good (morning|afternoon|evening)/i})).toBeVisible();
   expect(errors).toEqual([]);
 });

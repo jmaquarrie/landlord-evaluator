@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button, Card, TextInput, Chip, Notice, Heading } from '../../components/ui.jsx';
 import { renderSites, snippets, suggestSnippets } from '../../lib/searchTemplates.js';
+import { confirmDialog } from '../ConfirmDialog.jsx';
 import { api } from '../api.js';
 import { ErrorNotice } from '../components.jsx';
 
@@ -121,7 +122,7 @@ export default function SearchTemplates({ jobs, library, config, update, reload 
   const [editing, setEditing] = useState(null);
   const [problem, setProblem] = useState('');
   async function remove(t) {
-    if (!window.confirm('Delete '+t.name+'?')) return;
+    if (!await confirmDialog({title:'Delete '+t.name+'?', message:'This will remove the URL template.', confirmLabel:'Delete', danger:true})) return;
     try {
       setProblem('');
       await api.post('/api/research/templates', {...t, remove:true});

@@ -53,7 +53,7 @@ function Card({section,title,subtitle,children,actions,className,...props}){
 }
 function greeting() {
   const h = new Date().getHours();
-  return h < 12 ? 'Morning' : h < 18 ? 'Afternoon' : 'Evening';
+  return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 }
 
 export default function TodayPage() {

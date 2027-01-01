@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Glyph } from '../../components/ui.jsx';
 import { createPortal } from 'react-dom';
 import { arrangeReports, GAP, ROW, gridStyle, reportSize, snapSize } from '../../lib/reportWidths.js';
 
@@ -161,7 +162,7 @@ export default function ResizeCorner({ box, title, size, onWide }) {
     };
   };
   return <>
-    <button type="button" className="report-move no-print absolute bottom-0 right-7 z-10 cursor-grab touch-none rounded bg-surface px-2 text-lg text-muted" title="Drag or use arrow keys to move. Double-click to reset." aria-label={'Move '+title}
+    <button type="button" className="report-move no-print absolute bottom-0 right-7 z-10 cursor-grab touch-none rounded-lg p-1.5 text-muted hover:bg-paper" title="Drag or use arrow keys to move. Double-click to reset." aria-label={'Move '+title}
       onPointerDown={grab} onDoubleClick={()=>onWide({columns:size.columns,rows:size.rows})}
       onKeyDown={event=>{
         const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
@@ -169,7 +170,7 @@ export default function ResizeCorner({ box, title, size, onWide }) {
         event.preventDefault();
         const {x,y}=position();
         place(x+d[0],y+d[1]);
-      }}>⠿</button>
+      }}><Glyph name="grip" className="!h-4 !w-4" /></button>
     <button type="button" aria-label={'Resize ' + title + '. Drag it, or use the arrow keys. Enter for auto height.'}
       title="Drag to resize · Double-click for auto height" onPointerDown={begin}
       onDoubleClick={() => save({...size, rows:0})}
