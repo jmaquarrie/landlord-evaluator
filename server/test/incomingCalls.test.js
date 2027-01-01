@@ -166,4 +166,9 @@ it('accepts signed inbound SMS for the configured number once, even with browser
   for (let i=0;i<2;i++) expect((await deliver('+441632960000')).statusCode).toBe(200);
   expect(await ok('GET',list)).toEqual([expect.objectContaining({provider:'telnyx',summary:'Keys delivered',inbox_state:'new'})]);
   expect(await ok('GET','/api/calls?media=sms&provider=vapi')).toEqual([]);
+  const mixed = await ok('GET', '/api/calls?media=all&inbox=new');
+  expect(mixed.some(m => m.id === 'sms-telnyx-sample-text')).toBe(true);
+  const before = await ok('GET','/api/calls/summary');
+  await ok('PATCH','/api/calls/sms-telnyx-sample-text',{inbox_state:'archived'});
+  expect((await ok('GET','/api/calls/summary')).unread).toBe(before.unread-1);
 });

@@ -93,7 +93,6 @@ export async function listTexts(db, q) {
   if (
     q.category ||
     q.urgency ||
-    q.entity_id ||
     q.project_id ||
     q.contact_id ||
     q.deal_id ||
@@ -105,7 +104,7 @@ export async function listTexts(db, q) {
   const args = [];
   const where = ['true'];
   if (q.provider) where.push('provider=$' + args.push(q.provider));
-  if (q.property_id) {
+  if (q.property_id || q.entity_id) {
     // Apply the same unique contact and single-property rules as for calls.
     const contacts = (await db.query('SELECT id, phone FROM contacts WHERE deleted_at IS NULL AND phone IS NOT NULL')).rows;
     const unique = new Map();
@@ -114,8 +113,12 @@ export async function listTexts(db, q) {
       if (phone) unique.set(phone, unique.has(phone) ? null : contact);
     }
     const propertyFor = await propertyResolver(db, { contactIds: [...unique.values()].filter(Boolean).map(c => c.id), runIds: [] });
-    const phones = (await db.query('SELECT DISTINCT phone FROM vapi_sms')).rows
-      .filter(r => propertyFor({}, unique.get(normalizePhone(r.phone))) === q.property_id).map(r => r.phone);
+    const owned = q.entity_id ? new Set((await db.query(
+      'SELECT id FROM properties WHERE entity_id=$1', [q.entity_id])).rows.map(p => p.id)) : null;
+    const phones = (await db.query('SELECT DISTINCT phone FROM vapi_sms')).rows.filter(r => {
+      const property = propertyFor({}, unique.get(normalizePhone(r.phone)));
+      return property && (!owned || owned.has(property)) && (!q.property_id || property === q.property_id);
+    }).map(r => r.phone);
     if (!phones.length) return [];
     where.push('phone = ANY($' + args.push(phones) + ')');
   }

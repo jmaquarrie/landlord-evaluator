@@ -112,6 +112,7 @@ describe('GET /api/today/briefing', () => {
     expect(b.totals.value).toBe(420000);
     expect(b.totals.debt).toBe(120000);
 
+    expect(b.profit).toBe(-2200);
     expect(b.rent.contributions.reduce((sum,e)=>sum+e.rent,0)).toBe(0);
     expect(b.rent.contributions.reduce((sum,e)=>sum+e.profit,0)).toBe(-2200);
     expect(b.rent.finance).toBeNull();
@@ -210,6 +211,12 @@ it('agrees with Portfolio on signed FreeAgent rent without counting manual recei
   }
   const briefing = await call('GET', '/api/today/briefing?entity_id=' + ids.ltd);
   const books = await call('GET', '/api/reports/books?entity_id=' + ids.ltd + '&from=' + day + '&to=' + day);
+  expect(briefing.body.profit).toBe(780);
+  expect(briefing.body.sources[0]).toMatchObject({id:ids.ltd, syncedAt:null});
+  for (const [detail, expected] of [['rent',750], ['profit',780]]) {
+    const result = await call('GET', `/api/reports/books?detail=${detail}&entity_id=${ids.ltd}&property_id=${ids.propA}&from=${day}&to=${day}`);
+    expect(result.body.lines.reduce((total,l) => total + Number(l.amount), 0)).toBe(expected);
+  }
   expect(briefing.body.rent.finance).toMatchObject({ received: 750, byEntity: [
     { id: ids.ltd, received: 750, homes: [{ id: ids.propA, received: 750 }] },
   ] });

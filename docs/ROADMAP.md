@@ -2,6 +2,7 @@
 
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
+- [x] Shared Today profit and line items, live refresh with slower fallback, common inbox actions and signed Telnyx SMS intake.
 - [x] Today counts only synced FreeAgent rent postings, net of refunds, in both layouts.
 - [x] Searchable changelog by UK merge date, automatically updated with each release.
 - [x] December 31 feedback F-772–F-791. Invoice revisions, property files and messages, task links and notes, scheduled waits, finance and Today.

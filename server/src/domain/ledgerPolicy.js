@@ -23,3 +23,8 @@ export function booksLines(lines, connected) {
 export function booksWhere(alias) {
   return `(${alias}.source = 'freeagent' OR ${alias}.entity_id NOT IN (SELECT entity_id FROM freeagent_connections))`;
 }
+
+// Both Today and its drill-down must select precisely the same postings.
+export const performanceLine = (line, metric) => metric === 'rent'
+  ? line.source === 'freeagent' && isRentPosting(line)
+  : metric === 'profit' && line.capital_or_revenue !== 'capital';

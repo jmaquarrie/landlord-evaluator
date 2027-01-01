@@ -65,7 +65,7 @@ const CATEGORY_OPTIONS = [
 
 const PROVIDER_OPTIONS = [
   { value: '', label: 'All sources' },
-  { value: 'vapi', label: 'Vapi (AI voice)' },
+  { value: 'vapi', label: 'Vapi calls & SMS' },
   { value: 'telnyx', label: 'Telnyx calls & SMS' },
   { value: 'device', label: 'Device calls' },
   { value: 'mock', label: 'Simulated' },
@@ -86,7 +86,7 @@ function telHref(phone) {
 
 function callerAttribution(call) {
   const prov = String(call?.provider || 'mock').toLowerCase();
-  const provLabel = prov === 'vapi' ? 'Vapi' : prov === 'device' ? 'Device' : prov === 'telnyx' ? 'Browser' : 'Simulated';
+  const provLabel = prov === 'vapi' ? 'Vapi' : prov === 'device' ? 'Device' : prov === 'telnyx' ? 'Telnyx' : 'Simulated';
   if (call?.direction === 'inbound') {
     const handler = call?.assistant_name || (prov === 'vapi' ? 'Vapi AI' : prov === 'device' ? (call?.resolved_initiated_by || 'You') : 'Simulated AI');
     return { verb: 'Answered by', who: handler, source: provLabel };

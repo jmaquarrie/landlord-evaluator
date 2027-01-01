@@ -23,3 +23,11 @@ describe('WhatsApp filters', () => {
     expect(show({ show: 'all', q: ' BOILER ' })).toBe('1');
   });
 });
+
+it('returns reminders to Active when due', () => {
+  const items = [{...threads[0], remind_at:'2099-01-01T12:00:00Z'}];
+  expect(filterThreads(items)).toEqual([]);
+  expect(filterThreads(items,{show:'later'})).toHaveLength(1);
+  items[0].remind_at = '2020-01-01T12:00:00Z';
+  expect(filterThreads(items)).toHaveLength(1);
+});

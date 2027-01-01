@@ -67,3 +67,18 @@ it('refreshes only the channel a manager can use', () => {
   expect(calls).toHaveBeenCalledOnce();
   stop();
 });
+
+it('suspends the email long poll while live and keeps reminder checks on time', () => {
+  setStreamConnected(true);
+  const read = vi.fn(() => new Promise(() => {}));
+  const refresh = vi.fn();
+  const stop = watchEmailChanges(read, vi.fn(), vi.fn());
+  const stopCounts = watchInbox(refresh, false, true);
+  vi.advanceTimersByTime(60000);
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(read).not.toHaveBeenCalled();
+  setStreamConnected(false);
+  expect(read).toHaveBeenCalledOnce();
+  stop();
+  stopCounts();
+});

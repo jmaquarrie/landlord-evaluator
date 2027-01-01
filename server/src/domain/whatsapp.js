@@ -304,7 +304,7 @@ export async function getThread(db, rawPhone, before = null) {
     more,
     status: last.status,
     unread_count: (await db.query(
-      "SELECT count(*)::int AS n FROM whatsapp_messages WHERE thread_phone=$1 AND direction='in' AND status='new'",
+      "SELECT count(*)::int AS n FROM whatsapp_messages WHERE thread_phone=$1 AND direction='in' AND status='new' AND (remind_at IS NULL OR remind_at<=now())",
       [phone],
     )).rows[0].n,
     messages,

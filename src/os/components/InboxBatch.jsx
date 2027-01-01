@@ -48,7 +48,8 @@ export function useInboxBatch({ keyOf, write, checked, refresh, after }) {
         setUndo(failed.length ? undo.filter(item => failed.includes(item.row)) : null);
       } else {
         checked(failed.map(keyOf));
-        setUndo(saved.filter(item => item.previous).length ? saved.filter(item => item.previous) : null);
+        const reversible = saved.filter(item => item.previous);
+        setUndo(reversible.length ? reversible : null);
         after?.(saved.map(item => item.row));
       }
       if (failed.length) showToast(failed.length + ' items could not be updated. Retry the failed items.', { tone: 'danger' });

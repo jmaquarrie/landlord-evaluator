@@ -160,6 +160,7 @@ function WhatsappInner({ phoneParam }) {
   const [checked, setChecked] = useState([]);
   const [tag, setTag] = useState('');
   const [tagFilter, setTagFilter] = useState('');
+  useEffect(() => setChecked([]), [filter, tagFilter]);
   const [drafts, setDrafts] = useState({});
   const [history, setHistory] = useState(null);
   const [sending, setSending] = useState(false);
@@ -253,13 +254,14 @@ function WhatsappInner({ phoneParam }) {
       autoMarkedRef.current = '';
       return;
     }
-    if (currentUnread && autoMarkedRef.current !== selected) {
+    const due = currentSummary?.remind_at && Date.parse(currentSummary.remind_at) <= Date.now();
+    if ((currentUnread || due) && autoMarkedRef.current !== selected) {
       autoMarkedRef.current = selected;
-      api.patch(`/api/whatsapp/threads/${encodeURIComponent(selected)}`, { status: 'read' })
+      api.patch(`/api/whatsapp/threads/${encodeURIComponent(selected)}`, { status: 'read', ...(due ? {remind_at:null} : {}) })
         .then(() => threads.reload())
         .catch(() => {});
     }
-  }, [selected, currentUnread, threads.reload]);
+  }, [selected, currentUnread, currentSummary?.remind_at, threads.reload]);
 
   const list = useMemo(() => filterThreads(threads.data || [], filter).filter((t) => !tagFilter || t.tags?.includes(tagFilter)), [threads.data, filter, tagFilter]);
   const picked = list.filter((t) => checked.includes(t.thread_phone));
@@ -347,7 +349,7 @@ function WhatsappInner({ phoneParam }) {
                         isActive ? 'bg-brand-soft/45 shadow-[inset_2px_0_0_rgb(var(--brand))]' : 'hover:bg-paper/60',
                       )}
                     >
-                      <input type="checkbox" aria-label={'Select ' + title} checked={checked.includes(t.thread_phone)} className="ml-3 mt-3 h-6 w-6 shrink-0 accent-brand"
+                      <input disabled={updating} type="checkbox" aria-label={'Select ' + title} checked={checked.includes(t.thread_phone)} className="ml-3 mt-3 h-6 w-6 shrink-0 accent-brand"
                         onChange={(e) => setChecked(e.target.checked ? [...checked, t.thread_phone] : checked.filter((id) => id !== t.thread_phone))} />
                       <button
                         type="button"
@@ -357,6 +359,7 @@ function WhatsappInner({ phoneParam }) {
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
                             <span className="truncate text-sm font-semibold text-ink">{title}</span>
+                            {t.remind_at && <Tag tone="neutral">{Date.parse(t.remind_at) > Date.now() ? new Date(t.remind_at).toLocaleString('en-GB') : 'Reminder due'}</Tag>}
                             {t.unread_count > 0 && <Tag tone="brand">{t.unread_count}</Tag>}
                           </div>
                           <p className="truncate text-xs leading-snug text-muted">{t.last_message || '(no text)'}</p>
