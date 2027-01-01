@@ -292,6 +292,27 @@ describe('re-run, retry and continue', () => {
 });
 
 describe('Today notices (F-302)', () => {
+  it('blocks an archived contact before enrolment and at dispatch, then permits a new run after restore', async () => {
+    const recipe = await oneShot([{id:'tell', type:'notify', config:{where:'today', asPriority:true, title:'Review quote'}}]);
+    const pending=await startRun(db,recipe.id,{now:NIGHT});
+    await tick(pending,NIGHT);
+    const url='/api/contacts/'+contact.id;
+    await api('DELETE',url+'?archive=true');
+    try {
+      await expect(startRun(db,recipe.id,{now:NIGHT})).rejects.toThrow(/archived contact/);
+      await tick(pending,later(NIGHT,21));
+      expect((await listTodayNotices(db)).some(n=>n.run_id===pending.id)).toBe(false);
+    } finally {
+      await api('POST',url+'/restore');
+    }
+    const fresh=await begin(await oneShot(recipe.steps),NIGHT);
+    const priority=(await listTodayNotices(db)).find(n=>n.run_id===fresh.id);
+    expect(priority?.as_priority).toBe(true);
+    const today=await api('GET','/api/today?view=focus');
+    expect(today.body.notices.find(n=>n.id===priority.id)?.as_priority).toBe(true);
+    await dismissTodayNotice(db,priority.id);
+  });
+
   it('puts one notice on Today until the owner clears it, and none for a dry run', async () => {
     const recipe = await oneShot([{ id: 'tell', type: 'notify', config: { where: 'today', title: 'Ring {{contact.name}}', message: 'Quote is in' } }]);
     await startRun(db, recipe.id, { dryRun: true }).then((r) => tickScheduler(db, { onlyRunId: r.id, checkCronTriggers: false }));

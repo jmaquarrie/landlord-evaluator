@@ -123,11 +123,11 @@ export async function todaySummary(db, access, { entity_id: entityId = null, pro
   return {
     ...(automation && { automation }),
     day,
-    items: items.map(({ key, type, title, detail, due_on, href, tone, alert }) => ({ key, type, title, detail, due_on, href, tone, alert })),
+    items: items.map(({ key, type, title, detail, due_on, href, tone, alert, priority }) => ({ key, type, title, detail, due_on, href, tone, alert, priority })),
     work,
     emails: emails.map(({ id, subject, from_name, from_address, attention_reason, attention_level }) => ({ id, subject, from_name, from_address, attention_reason, attention_level })),
     runs: runs.map(({ id, status, recipe_name, property_name, ai_review }) => ({ id, status, recipe_name, property_name, summary: ai_review?.summary || ai_review?.recommendation || null })),
-    notices: notices.map(({ id, run_id, title, message, record_type, record_id }) => ({ id, run_id, title, message, call_id: record_type === 'call' ? record_id : null })),
+    notices: notices.map(({ id, run_id, title, message, record_type, record_id, as_priority }) => ({ id, run_id, title, message, as_priority, call_id: record_type === 'call' ? record_id : null })),
     waiting,
     recent,
   };

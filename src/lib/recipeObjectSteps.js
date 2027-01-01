@@ -121,7 +121,9 @@ export const OBJECT_STEP_PRESETS = {
 
 export function objectStepPresetsFor(recordType) {
   const key = norm(recordType);
-  return key ? OBJECT_STEP_PRESETS[key] || [] : [];
+  const presets = OBJECT_STEP_PRESETS[key] || [];
+  if (!['contact','company','property','deal','project','tenancy','viewing','compliance'].includes(key)) return presets;
+  return [...presets, { type:'record.update', label:'Change priority', description:'Set this record to urgent, high, normal or low.', defaultConfig:{ field:'priority', value:'high', updates:[] } }];
 }
 
 export function objectLabelFor(recordType) {

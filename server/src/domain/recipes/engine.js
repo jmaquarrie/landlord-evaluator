@@ -569,6 +569,7 @@ export async function startRun(
   const resolvedRecordType = activityType(rawRecordType) || rawRecordType;
   const resolvedRecordId = recordId || record_id || inputs?.recordId || inputs?.record_id || recipe.attached_record_id || null;
   if (recipe.restrict_enrolment && !allowsTarget(recipe, resolvedRecordType, resolvedRecordId)) throw conflict(targetWarning);
+  await requireActiveContacts(db, [resolvedRecordType==='contact' && resolvedRecordId, inputs?.contactId, inputs?.contact_id]);
   const hydrated = await hydrateRecordContext(db, resolvedRecordType, resolvedRecordId);
   if (recipe.restrict_enrolment && !hydrated) throw badRequest('The selected record no longer exists.');
 
@@ -1470,11 +1471,11 @@ export function resolveNextStepId(step, outcome, steps) {
 }
 
 /** One notice per step, however often the step is tried. */
-async function addTodayNotice(db, { run, sr, title, message }) {
+async function addTodayNotice(db, { run, sr, title, message, priority }) {
   const { rows } = await db.query(
-    `INSERT INTO today_notices (id, title, message, run_id, step_run_id, record_type, record_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (step_run_id) DO NOTHING RETURNING id`,
-    [newId(), String(title).slice(0, 200), String(message).slice(0, 2000), run.id, sr.id, run.record_type, run.record_id],
+    `INSERT INTO today_notices (id, title, message, run_id, step_run_id, record_type, record_id, as_priority)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (step_run_id) DO NOTHING RETURNING id`,
+    [newId(), String(title).slice(0, 200), String(message).slice(0, 2000), run.id, sr.id, run.record_type, run.record_id, priority],
   );
   if (rows.length) await writeRecipeAudit(db, { runId: run.id, stepRunId: sr.id, actor: 'engine', type: 'today.notice', detail: { noticeId: rows[0].id, title } });
 }
@@ -1860,6 +1861,12 @@ export async function resolveRecipeStepAi(db, { stepAgent = null, recipeAgent = 
   return resolveAiForFunction(db, fn, { env });
 }
 
+async function requireActiveContacts(db, ids) {
+  const contacts = ids.filter(id=>typeof id==='string' && id && !id.startsWith('sample-'));
+  if (contacts.length && (await db.query('SELECT id FROM contacts WHERE id=ANY($1) AND deleted_at IS NOT NULL LIMIT 1',[contacts])).rows.length)
+    throw badRequest('Restore the archived contact before running this action.');
+}
+
 async function executeStep(db, run, sr, step, { providers, now, baseUrl, steps = [], recipe = null, logger = null }) {
   const ctx = {
     ...(run.context || {}),
@@ -1935,6 +1942,7 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl, steps =
   const tableIds = tablesIn(rawConfig);
   if (tableIds.length) ctx.tables = await tablesForStep(db, tableIds, { run, steps: ctx.steps });
   const cfg = resolveTemplates(rawConfig, ctx);
+  await requireActiveContacts(db, [run.record_type==='contact' && run.record_id, ctx.inputs.contactId, ctx.inputs.contact_id, cfg.contactId, cfg.contact_id, ctx.contact?.id, ctx.item?.id]);
   sr.resolved_config = cfg;
   await db.query(
     'UPDATE recipe_step_runs SET resolved_config = $2, updated_at = now() WHERE id = $1',
@@ -2691,7 +2699,7 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl, steps =
     case 'notify': {
       const where = cfg.where || 'push';
       if (where !== 'push' && !run.dry_run) {
-        await addTodayNotice(db, { run, sr, title: cfg.title || step.name || 'Recipe notice', message: cfg.message || '' });
+        await addTodayNotice(db, { run, sr, priority: cfg.where==='today' && cfg.asPriority===true, title: cfg.title || step.name || 'Recipe notice', message: cfg.message || '' });
       }
       if (where === 'today') return { status: 'succeeded', output: { today: true, title: cfg.title, message: cfg.message } };
       const res = await providers.notify.push({

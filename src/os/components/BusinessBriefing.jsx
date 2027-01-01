@@ -177,8 +177,8 @@ export default function BusinessBriefing({ Card, day, briefing, focus }) {
             />
             <Stat
               label="Rent collected"
-              value={money(rent.finance?.received || 0)}
-              hint="FreeAgent · month to date"
+              value={money(rent.finance?.received ?? 0) + ' / ' + money(rent.planned ?? 0)}
+              hint="FreeAgent received / tenancy expected"
               href="#/finance/transactions"
             />
             <Stat

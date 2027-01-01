@@ -44,7 +44,7 @@ export default async function briefRoutes(app, { db, env = process.env, fetchImp
     return { ...reader(req), actor: actorOf(req) };
   };
 
-  app.get('/api/brief', async (req) => briefView(await buildBrief(db, { ...reader(req), entityId: req.query.entity_id || null, propertyId: req.query.property_id || null })));
+  app.get('/api/brief', async (req) => briefView(await buildBrief(db, { ...reader(req), priorities:req.query.priorities === 'true', entityId: req.query.entity_id || null, propertyId: req.query.property_id || null })));
   app.post('/api/brief/answer', async (req) => answerItem(db, req.body || {}, person(req)));
   app.post('/api/brief/answer/:id/project', async (req) => answerProject(db, req.params.id, person(req)));
   app.delete('/api/brief/answer/:id', async (req) => takeBack(db, { id: req.params.id, project: req.query.project === 'true' }, person(req)));

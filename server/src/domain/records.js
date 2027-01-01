@@ -15,6 +15,7 @@ import { agentContact } from './agencies.js';
 import { badRequest, notFound } from './errors.js';
 import { newId, today } from './ids.js';
 import { ENROL_RECORD_BY_PATH } from '../../../src/lib/recipeEnrolment.js';
+import { can } from './areaRules.js';
 import { FULL_ACCESS, assertCan, forbidden, requireOwner, scopeCondition } from './access.js';
 
 /** Columns that hold a letting agent, which people choose by company. */
@@ -130,6 +131,7 @@ export async function listRecords(db, path, query = {}, { access = FULL_ACCESS }
   const allCols = new Set([...r.columns, 'id', 'created_at'].filter((c) => !hidden.includes(c)));
   for (const [k, raw] of Object.entries(query)) {
     if (['q', 'sort', 'dir', 'limit', 'offset', 'archived', 'fields'].includes(k)) continue;
+    if (path === 'contacts' && k === 'works_on') continue;
     if (path === 'entity-shares' && k === 'active_on') {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) throw badRequest('Choose an ownership date.');
       const at = add(raw);
@@ -172,7 +174,17 @@ export async function listRecords(db, path, query = {}, { access = FULL_ACCESS }
     : '*';
   const sql = `SELECT ${selectCols} FROM ${r.table} ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
                ORDER BY ${order}, id LIMIT ${limit} OFFSET ${offset}`;
-  return (await db.query(sql, params)).rows.map((row) => hidePrivate(r, access, row));
+  const listed = (await db.query(sql, params)).rows;
+  if (path==='contacts' && query.works_on==='true' && listed.length && can(access,'properties')) {
+    const args=[listed.map(c=>c.id)];
+    const scope=scopeCondition(RESOURCES.properties,access,value=>'$'+args.push(value));
+    const linked=await db.query(`SELECT l.contact_id, string_agg(DISTINCT p.name, ', ' ORDER BY p.name) AS works_on
+      FROM record_links l JOIN (SELECT id,name FROM properties WHERE ${scope || 'true'}) p ON p.id=l.record_id
+      WHERE l.record_type='property' AND l.contact_id=ANY($1) GROUP BY l.contact_id`,args);
+    const names=new Map(linked.rows.map(row=>[row.contact_id,row.works_on]));
+    for(const row of listed) row.works_on=names.get(row.id)||'';
+  }
+  return listed.map((row) => hidePrivate(r, access, row));
 }
 
 // A person with some owners' records can't tie one to a property, or a deal, that isn't theirs to change.
@@ -283,6 +295,7 @@ export async function updateRecord(db, path, id, body, { access = FULL_ACCESS, a
   if (path === 'tasks' && body?.done_at) await db.query('SELECT id FROM tasks WHERE id=$1 FOR UPDATE',[id]);
   const before = await getRecord(db, path, id, { access, internal: true });
   await assertCan(db, r, access, before, 'write');
+  if(path==='contacts' && before.deleted_at) throw badRequest('Restore the contact before editing.');
   let patch = await checkOwnerChange(db, access, before, pick(r, body));
   if(path==='project-budget' && isGeneral(patch.project_id||before.project_id)) throw badRequest('General has no budget.');
   if(path==='projects' && isGeneral(id) && (patch.entity_id!==undefined || patch.property_id || patch.name && patch.name!=='General'))
@@ -376,7 +389,7 @@ export async function updateRecord(db, path, id, body, { access = FULL_ACCESS, a
   return hidePrivate(r, access, updated);
 }
 
-export async function deleteRecord(db, path, id, { access = FULL_ACCESS, permanent = false } = {}) {
+export async function deleteRecord(db, path, id, { access = FULL_ACCESS, permanent = false, keep = false } = {}) {
   const { actor } = access;
   const r = resource(path);
   const before = await getRecord(db, path, id, { access });
@@ -391,7 +404,7 @@ export async function deleteRecord(db, path, id, { access = FULL_ACCESS, permane
   // Soft-delete types (contacts) go to the archive first; only an archived row can be deleted for good.
   if (r.softDelete && !permanent) {
     if (before.deleted_at) return before;
-    const { rows } = await db.query(`UPDATE ${r.table} SET deleted_at = now() WHERE id = $1 RETURNING *`, [id]);
+    const { rows } = await db.query(`UPDATE ${r.table} SET deleted_at = now()${path==='contacts'?', keep_archived = $2':''} WHERE id = $1 RETURNING *`, path==='contacts'?[id,keep]:[id]);
     await audit(db, { actor, action: 'archive', recordType: path, recordId: id, before, after: rows[0] });
     publishEvent('record', { resource: path, id, action: 'archive' }, { ownerOnly: false });
     return rows[0];
@@ -424,7 +437,7 @@ export async function restoreRecord(db, path, id, { access = FULL_ACCESS } = {})
   const before = await getRecord(db, path, id, { access });
   if(path==='projects' && isGeneral(id))throw badRequest('General is reserved for tasks without a project.');
   await assertCan(db, r, access, before, 'write');
-  const { rows } = await db.query(`UPDATE ${r.table} SET deleted_at = NULL WHERE id = $1 RETURNING *`, [id]);
+  const { rows } = await db.query(`UPDATE ${r.table} SET deleted_at = NULL${path==='contacts'?', keep_archived = false':''} WHERE id = $1 RETURNING *`, [id]);
   await audit(db, { actor: access.actor, action: 'restore', recordType: path, recordId: id, before, after: rows[0] });
   publishEvent('record', { resource: path, id, action: 'restore' }, { ownerOnly: false });
   return rows[0];
@@ -441,7 +454,7 @@ async function unlinkContact(db, id) {
 export async function purgeArchived(db, { now = new Date() } = {}) {
   const days = Number((await setting(db, 'archive'))?.contactDays ?? 90);
   const cutoff = new Date(now.getTime() - Math.max(1, days) * 86400000).toISOString();
-  const old = (await db.query('SELECT * FROM contacts WHERE deleted_at IS NOT NULL AND deleted_at < $1', [cutoff])).rows;
+  const old = (await db.query('SELECT * FROM contacts WHERE NOT keep_archived AND deleted_at IS NOT NULL AND deleted_at < $1', [cutoff])).rows;
   for (const c of old) {
     await unlinkContact(db, c.id);
     await db.query('DELETE FROM contacts WHERE id = $1', [c.id]);

@@ -151,6 +151,14 @@ async function planningCandidates(db, { ids, propertyId, day, cfg }) {
         FROM properties p WHERE ${where.join(' AND ')} ORDER BY p.name`, params),
   ]);
   const out = [];
+  const due = await db.query(`SELECT t.id,p.id AS property_id,p.name,p.entity_id FROM tenancies t
+    JOIN properties p ON p.id=t.property_id WHERE ${where.join(' AND ')} AND t.status IN ('current','periodic') AND t.rent>0
+    AND (t.start_on IS NULL OR t.start_on <= $${params.length+1}::date)
+    AND (t.ended_on IS NULL OR t.ended_on >= $${params.length+1}::date)
+    AND least(coalesce(t.rent_due_day,1),extract(day from (date_trunc('month',$${params.length+1}::date)+interval '1 month - 1 day'))) = extract(day from $${params.length+1}::date)`, [...params,day]);
+  for (const t of due.rows) out.push({key:'rent-review:'+t.id+':'+day.slice(0,7),kind:'rent',due_on:day,
+    title:'Review and reconcile rent · '+t.name, why:'Rent is due today. Match the receipt against the tenancy and check any agent deductions.',
+    action:{label:'Reconcile rent',href:'#/finance/rent-ledger'},property_id:t.property_id,entity_id:t.entity_id});
   const known = new Map(advice.map((a) => [a.property_id, a]));
   const best = advice.find((a) => a.pick && a.pick !== 'keep' && a.gain >= cfg.minGainGbp && a.action?.href && (!propertyId || a.property_id === propertyId));
   if (best) {
@@ -209,7 +217,7 @@ export function pickTop(sorted, max) {
  * @param {{ access: object, user?: object|null, entityId?: string|null, propertyId?: string|null, now?: Date, quick?: boolean }} opts
  *   `quick` leaves out planning (nothing in it is urgent), for the check that runs every minute.
  */
-export async function buildBrief(db, { access, user = null, entityId = null, propertyId = null, now = new Date(), quick = false }) {
+export async function buildBrief(db, { access, user = null, entityId = null, propertyId = null, now = new Date(), priorities = false, quick = false }) {
   const settings = await latestSettings(db);
   const cfg = briefConfig(settings);
   const day = calendarDay(now);
@@ -228,6 +236,7 @@ export async function buildBrief(db, { access, user = null, entityId = null, pro
   const lessons = {};
   for (const s of said) if (s.choice === 'not_useful') lessons[s.kind] = (lessons[s.kind] || 0) + 1;
   const all = [...due, ...inbox, ...planning]
+    .filter(i => !priorities || i.kind !== 'task' || i.high)
     .map((i) => ({ ...i, group: i.group || i.key, parts: i.parts || [partOf(i)] }))
     .map((i) => ({ ...i, legal: LEGAL.has(i.kind), urgent: isUrgent(i, day, cfg), score: scoreItem(i, { points: cfg.points, day, lessons }) }))
     .sort((a, b) => b.score - a.score || (a.due_on || '9999').localeCompare(b.due_on || '9999') || a.title.localeCompare(b.title));

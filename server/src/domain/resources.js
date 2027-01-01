@@ -80,7 +80,7 @@ export const RESOURCES = {
   properties: {
     scope: { col: 'entity_id' },
     table: 'properties',
-    columns: ['entity_id', 'name', 'address', 'postcode', 'uprn', 'nation', 'tenure', 'status', 'acquired_on', 'letting_agent_id', 'custom', 'purchase_price', 'purchase_costs', 'strategy', 'beds', 'freeagent_ref', 'calendar_target', 'photo_id',
+    columns: ['priority', 'entity_id', 'name', 'address', 'postcode', 'uprn', 'nation', 'tenure', 'status', 'acquired_on', 'letting_agent_id', 'custom', 'purchase_price', 'purchase_costs', 'strategy', 'beds', 'freeagent_ref', 'calendar_target', 'photo_id',
       'property_type', 'bathrooms', 'receptions', 'floor_area', 'furnishing', 'parking', 'outside_space', 'council_tax_band'],
     json: ['custom'],
     custom: 'property',
@@ -98,7 +98,7 @@ export const RESOURCES = {
     // The deal JSON includes raw appraisal inputs, notes and owner income.
     scope: 'owner',
     table: 'deals',
-    columns: ['entity_id', 'property_id', 'stage', 'data', 'custom'],
+    columns: ['priority', 'entity_id', 'property_id', 'stage', 'data', 'custom'],
     json: ['data', 'custom'],
     custom: 'deal',
     ownedBy: 'entity',
@@ -106,7 +106,7 @@ export const RESOURCES = {
   companies: {
     scope: 'shared',
     table: 'companies',
-    columns: ['name', 'kind', 'website', 'email', 'phone', 'address', 'notes', 'tags', 'custom'],
+    columns: ['priority', 'name', 'kind', 'website', 'email', 'phone', 'address', 'notes', 'tags', 'custom'],
     softDelete: true,
     json: ['custom'],
     arrays: ['tags'],
@@ -117,7 +117,7 @@ export const RESOURCES = {
   contacts: {
     scope: 'shared',
     table: 'contacts',
-    columns: ['kind', 'name', 'company', 'company_id', 'email', 'phone', 'trades', 'tags', 'core_team', 'custom', 'follow_up_days', 'next_follow_up_on', 'do_not_call', 'preferred_channel', 'notes'],
+    columns: ['priority', 'kind', 'name', 'company', 'company_id', 'email', 'phone', 'trades', 'tags', 'core_team', 'custom', 'follow_up_days', 'next_follow_up_on', 'do_not_call', 'preferred_channel', 'notes'],
     softDelete: true, // DELETE archives (deleted_at); purged after settings.archive.contactDays
     json: ['custom'],
     arrays: ['trades', 'tags'],
@@ -128,7 +128,7 @@ export const RESOURCES = {
   viewings: {
     scope: 'owner',
     table: 'viewings',
-    columns: ['deal_id', 'property_id', 'title', 'address', 'postcode', 'scheduled_for', 'end_at', 'event_type', 'calendar_target', 'external_event_id', 'source', 'status', 'checklist', 'notes', 'contact_id', 'company_id', 'entity_id', 'all_day', 'custom'],
+    columns: ['priority', 'deal_id', 'property_id', 'title', 'address', 'postcode', 'scheduled_for', 'end_at', 'event_type', 'calendar_target', 'external_event_id', 'source', 'status', 'checklist', 'notes', 'contact_id', 'company_id', 'entity_id', 'all_day', 'custom'],
     json: ['checklist', 'custom'],
     required: ['title', 'scheduled_for'],
     search: ['title', 'address', 'postcode', 'notes'],
@@ -142,7 +142,7 @@ export const RESOURCES = {
   projects: {
     scope: { col: 'entity_id' },
     table: 'projects', softDelete: true,
-    columns: ['entity_id', 'property_id', 'deal_id', 'name', 'template_id', 'stage', 'data', 'custom'],
+    columns: ['priority', 'entity_id', 'property_id', 'deal_id', 'name', 'template_id', 'stage', 'data', 'custom'],
     json: ['data', 'custom'],
     custom: 'project',
     required: ['name'],
@@ -184,7 +184,7 @@ export const RESOURCES = {
   compliance: {
     scope: { via: 'properties', col: 'property_id' },
     table: 'compliance_items',
-    columns: ['property_id', 'rule_key', 'last_done', 'next_due', 'status', 'notes', 'cost', 'reference', 'area_id'],
+    columns: ['priority', 'property_id', 'rule_key', 'last_done', 'next_due', 'status', 'notes', 'cost', 'reference', 'area_id'],
     beforeWrite: complianceDue,
     required: ['property_id', 'rule_key'],
   },
@@ -228,7 +228,7 @@ export const RESOURCES = {
   tenancies: {
     scope: { via: 'properties', col: 'property_id' },
     table: 'tenancies',
-    columns: ['property_id', 'tenants', 'status', 'start_on', 'fixed_term_end', 'ended_on', 'rent', 'rent_frequency', 'rent_due_day',
+    columns: ['priority', 'property_id', 'tenants', 'status', 'start_on', 'fixed_term_end', 'ended_on', 'rent', 'rent_frequency', 'rent_due_day',
       'deposit', 'deposit_scheme', 'deposit_ref', 'deposit_protected_on', 'prescribed_info_on', 'how_to_rent_on', 'terms_given_on', 'agent_contact_id', 'notes', 'custom'],
     json: ['custom'],
     arrays: ['tenants'],

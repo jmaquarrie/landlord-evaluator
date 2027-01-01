@@ -121,6 +121,8 @@ strong {
     vertical-align: middle;
     line-height: 1.375;
   }
+  :where(.data-table:not(.table-flush) > * > tr > :first-child) { padding-inline-start: 1rem; }
+  :where(.data-table:not(.table-flush) > * > tr > :last-child) { padding-inline-end: 1rem; }
   :where(.data-table) :where(th) {
     height: 2.25rem;
     padding-block: 0;

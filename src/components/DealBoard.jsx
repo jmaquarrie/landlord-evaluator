@@ -47,7 +47,52 @@ function dealThumbUrl(deal) {
   return null;
 }
 
-function DealCard({ deal, a }) {
+function StageHandle({ deal, move, highlight }) {
+  const [drag, setDrag] = useState(null);
+  useEffect(() => {
+    if (!drag) return;
+    const { area } = drag;
+    const snap = area.style.scrollSnapType;
+    area.style.scrollSnapType = 'none';
+    let frame;
+    const tick = () => {
+      const { left, right } = area.getBoundingClientRect();
+      const x = drag.x;
+      area.scrollLeft += x < left + 48 ? -10 : x > right - 48 ? 10 : 0;
+      highlight(stageAt(drag));
+      frame = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => {
+      cancelAnimationFrame(frame);
+      area.style.scrollSnapType = snap;
+      highlight(null);
+    };
+  }, [drag, highlight]);
+  return <button type="button" className="mb-2 w-full touch-none select-none panel-inset p-2 text-xs lg:hidden"
+    aria-label={'Drag to move ' + deal.address} onClick={e=>e.stopPropagation()}
+    onPointerDown={e=>{
+      const area=e.currentTarget.closest('.overflow-x-auto');
+      if (!area || !e.isPrimary) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setDrag({area,x:e.clientX,y:e.clientY});
+    }}
+    onPointerMove={e=>{if(drag && e.isPrimary){drag.x=e.clientX;drag.y=e.clientY;}}}
+    onLostPointerCapture={()=>setDrag(null)}
+    onPointerCancel={()=>setDrag(null)}
+    onPointerUp={e=>{
+      if (!drag || !e.isPrimary) return;
+      const stage=stageAt({x:e.clientX,y:e.clientY});
+      setDrag(null);
+      if(stage) move(deal.id,stage);
+    }}>{drag ? 'Release over a stage' : '⠿ Drag to move'}</button>;
+}
+
+function stageAt({x,y}) {
+  return document.elementFromPoint(x,y)?.closest('[data-deal-stage]')?.dataset.dealStage || null;
+}
+
+function DealCard({ deal, a, move, highlight }) {
   const [brokenImg, setBrokenImg] = useState(false);
   const thumb = !brokenImg ? dealThumbUrl(deal) : null;
   const hasSignals = deal.signals?.length > 0 || Number(deal.listedDays) >= 90 || ['E', 'F', 'G'].includes(deal.epc);
@@ -59,6 +104,7 @@ function DealCard({ deal, a }) {
       onClick={() => navigate(`/deal/${deal.id}`)}
       className="panel group cursor-grab p-3 sm:p-4 transition hover:border-edge hover:shadow-card active:cursor-grabbing"
     >
+      <StageHandle deal={deal} move={move} highlight={highlight}/>
       {thumb && (
         <div className="relative mb-2 h-28 w-full overflow-hidden rounded-lg bg-paper">
           <img
@@ -260,7 +306,9 @@ export default function DealBoard({ rows }) {
   const drop = async (e, stage) => {
     e.preventDefault();
     setOver(null);
-    const id = e.dataTransfer.getData('text/deal');
+    return moveDeal(e.dataTransfer.getData('text/deal'), stage);
+  };
+  const moveDeal = async (id, stage) => {
     const deal = deals.find((d) => d.id === id);
     if (!deal || deal.stage === stage) return;
     const patch = stage === 'Dropped' ? await dropPatch(deal) : { stage };
@@ -286,7 +334,7 @@ export default function DealBoard({ rows }) {
           const hasPct = meta?.completionPct !== undefined && meta?.completionPct !== null && meta?.completionPct !== '';
           return (
             <section
-              key={stage}
+              key={stage} data-deal-stage={stage}
               aria-label={`${stage} stage`}
               onDragOver={(e) => { e.preventDefault(); setOver(stage); }}
               onDragLeave={() => setOver((o) => (o === stage ? null : o))}
@@ -316,7 +364,7 @@ export default function DealBoard({ rows }) {
               </header>
               <div className="flex min-h-[110px] flex-1 flex-col gap-2 px-2 pb-2">
                 {cards.map(({ deal, a }) => (
-                  <DealCard key={deal.id} deal={deal} a={a} />
+                  <DealCard move={moveDeal} highlight={setOver} key={deal.id} deal={deal} a={a} />
                 ))}
                 {!cards.length && <p className="px-1 py-4 text-center text-xs text-muted">Drag deals here</p>}
               </div>

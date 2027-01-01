@@ -7,7 +7,7 @@ export const EXTRA_BOXES = [
   { id: 'deals:viewings', group: 'Deals', label: 'Viewings booked', hint: 'Still to come', href: '#/viewings', ownerOnly: true },
   { id: 'properties:empty', group: 'Properties', label: 'Empty properties', hint: 'Owned, no tenancy today', href: '#/portfolio' },
   { id: 'compliance:due', group: 'Properties', label: 'Certificates due', hint: 'Missing or within 60 days', href: '#/portfolio' },
-  { id: 'tenancies:rent', group: 'Tenancies', label: 'Monthly rent', hint: 'From current tenancies', href: '#/portfolio', money: true },
+  { id: 'tenancies:rent', group: 'Tenancies', label: 'Rent expected', hint: 'From active tenancies', href: '#/portfolio', money: true },
   { id: 'tasks:overdue', group: 'Tasks', label: 'Overdue tasks', hint: 'Past their due date', href: '#/tasks', bad: true },
   { id: 'tasks:week', group: 'Tasks', label: 'Tasks due soon', hint: 'In the next 7 days', href: '#/tasks' },
   { id: 'contacts:follow', group: 'Contacts', label: 'Follow-ups due', hint: 'People to contact today', href: '#/contacts' },

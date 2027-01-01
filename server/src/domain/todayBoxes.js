@@ -56,7 +56,7 @@ export async function todayBoxes(db, { ids: wanted = [], access, entityId = null
         WHERE p.status <> 'sold' AND c.status <> 'not_needed' AND (c.status = 'missing' OR c.next_due <= $1) AND ${certificateCounts('c')} AND NOT ${certificateWaits('c', 'p', '$2', '$3')}`, OF_PROPERTY, [plus(on, 60), on, letOnlyKeys(await setting(db, 'compliance_rules'))]),
     'tenancies:rent': async () => {
       const live = await rows(`SELECT t.rent, t.rent_frequency FROM tenancies t JOIN properties p ON p.id = t.property_id WHERE p.status <> 'sold' AND ${LIVE}`, OF_PROPERTY, [on]);
-      return Math.round(live.reduce((sum, t) => sum + (monthlyRent(t) || 0), 0));
+      return round2(live.reduce((sum, t) => sum + (monthlyRent(t) || 0), 0));
     },
     'tasks:overdue': () => count(`${TASKS} AND t.done_at IS NULL AND t.due_on < $1`, OF_TASK, [on]),
     'tasks:week': () => count(`${TASKS} AND t.done_at IS NULL AND t.due_on BETWEEN $1 AND $2`, OF_TASK, [on, plus(on, 7)]),

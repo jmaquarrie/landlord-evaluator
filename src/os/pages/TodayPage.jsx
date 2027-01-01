@@ -101,7 +101,7 @@ function KpiLink({ id, href, label, name = label, value, hint, tone = 'neutral',
             {closed && <Caret open={false} />}{heading}
           </button>
           {/* Over the end of the name while you point at it, so the name has the whole width the rest of the time. */}
-          <div className="absolute right-0.5 top-0.5 flex items-center rounded-md group-hover:bg-surface">
+          <div className="absolute right-0.5 top-0.5 hidden sm:flex items-center rounded-md group-hover:bg-surface">
             <IconButton icon="close" label={`${id ? 'Remove' : 'Hide'} ${name}`} onClick={() => (id ? cards.dropBox(id) : cards.remove(label))}
               className={cx(control, '[@media(hover:none)]:opacity-60')} />
             {drag && <IconButton icon="grip" label={`Move ${name}. Drag it, or use the arrow keys`} {...drag.handle(key, name)}
@@ -315,7 +315,7 @@ function TasksCard({ items, all }) {
   );
 }
 
-const CAL_DOT = { Viewings: 'bg-brand', Synced: 'bg-indigo-500', Manual: 'bg-sky-600' };
+const CAL_DOT = { Tasks: 'bg-emerald-600', Viewings: 'bg-brand', Synced: 'bg-indigo-500', Manual: 'bg-sky-600' };
 
 function CalendarCard({ entries, day }) {
   return (
@@ -345,7 +345,7 @@ function Dashboard({ focus }) {
   const session = useSession();
   const { deals, settings } = useStore();
   const health = session.isOwner && session.can('finance');
-  const showBriefing = health && (focus || (!cards.hidden.includes('Business briefing') && !cards.removed.includes('Business briefing')));
+  const showBriefing = health && (focus || cards.boxes.includes('tenancies:rent') || (!cards.hidden.includes('Business briefing') && !cards.removed.includes('Business briefing')));
   const showFigures = focus || (!cards.hidden.includes('figures') && !cards.removed.includes('figures'));
   const researchSummary = useResearchSummary(showFigures && session.canOpen('deal-inbox'));
   const filter = { ...entityFilter(session), property_id: session.property?.id };
@@ -361,7 +361,7 @@ function Dashboard({ focus }) {
   const boxIds = cards.boxes.filter((id) => boxById(id) && canShowBox(session, boxById(id)));
   // Reuse Performance's scoped snapshot. Only request a separate profit tile without a briefing.
   const useBriefProfit = showBriefing && !briefing.error && (!briefing.data || 'profit' in briefing.data);
-  const figureIds = useBriefProfit ? boxIds : [PROFIT_THIS_MONTH, ...boxIds];
+  const figureIds = useBriefProfit ? boxIds.filter(id => id !== 'tenancies:rent') : [PROFIT_THIS_MONTH, ...boxIds];
   const figures = useLoad(() => showFigures && figureIds.length ? api.get('/api/today/boxes', { ...filter, ids: figureIds.join(',') }) : null, showFigures && `today-boxes-${JSON.stringify([filter, day, figureIds])}`);
   useEffect(()=>{
     const refresh = () => { if(!document.hidden) { data.reload(); figures.reload(); window.dispatchEvent(new Event('nectar:today')); } };
@@ -374,15 +374,18 @@ function Dashboard({ focus }) {
   if (!data.data) return <ErrorNotice error={data.error} onRetry={data.reload} />;
   const { items, work, emails, runs, notices, waiting, recent = [] } = data.data;
 
-  const urgent = items.filter((i) => i.alert);
+  const urgent = items.filter(i => i.alert && (i.type !== 'task_due' || ['urgent','high'].includes(i.priority)));
   const attention = [
     ...emails.map((e) => ({ key: `mail${e.id}`, title: e.subject || e.from_address, detail: e.attention_reason || e.from_name || e.from_address, badge: 'Email', href: `#/email/${encodeURIComponent(e.id)}`, tone: 'warning' })),
     ...runs.map((r) => ({ key: `run${r.id}`, title: r.recipe_name || 'Recipe', detail: r.summary || 'Awaiting review', badge: 'Recipe', href: `#/recipes/runs/${encodeURIComponent(r.id)}`, tone: 'warning' })),
     ...urgent,
   ];
-  const alerts = notices.length > 0 && <section aria-label="Automation notices" className="rounded-xl border-2 border-brand bg-brand-soft p-3">
-    <RecipeRuns prominent runs={[]} notices={notices.map(n => ({ ...n, next: recent.find(r => r.id === n.run_id)?.next }))} onCleared={id => data.setData(d => ({ ...d, notices: d.notices.filter(n => n.id !== id) }))} />
+  const noticePanel = entries => entries.length > 0 && <section aria-label="Automation notices" className="rounded-xl border-2 border-brand bg-brand-soft p-3">
+    <RecipeRuns prominent runs={[]} notices={entries.map(n => ({ ...n, next: recent.find(r => r.id === n.run_id)?.next }))} onCleared={id => data.setData(d => ({ ...d, notices: d.notices.filter(n => n.id !== id) }))} />
   </section>;
+  const prioritiesVisible=focus || (!cards.hidden.includes(BRIEF) && !cards.removed.includes(BRIEF));
+  const alerts=noticePanel(notices.filter(n=>!n.as_priority || !prioritiesVisible));
+  const priorities=noticePanel(notices.filter(n=>n.as_priority));
   const activeDeals = deals.filter((d) => !isInactiveDeal(d, settings)).length;
   const newListingsCount = researchSummary.data?.newCount || 0;
   const profit = useBriefProfit ? briefing.data?.profit : figures.data?.[PROFIT_THIS_MONTH];
@@ -401,6 +404,10 @@ function Dashboard({ focus }) {
   const addedTile = (id) => {
     const box = boxById(id);
     const n = figures.data?.[id];
+    if (id === 'tenancies:rent' && briefing.data?.rent) {
+      const rent = briefing.data.rent;
+      return {id, label:box.label, href:box.href, value:money(rent.finance?.received ?? 0) + ' / ' + money(rent.planned ?? 0), hint:'Received / expected this month'};
+    }
     return {
       id, label: box.label, href: box.href, tone: box.bad && n > 0 ? 'danger' : 'neutral',
       value: n == null ? '—' : box.money ? money(n) : n.toLocaleString('en-GB'),
@@ -422,7 +429,7 @@ function Dashboard({ focus }) {
     [BRIEF]: () => cards.hidden.includes(BRIEF) ? (
       <Card section={BRIEF} title={<>Requires your attention{attention.length > 0 && <Tag tone="neutral">{attention.length}</Tag>}</>} />
     ) : (
-      <DailyBrief Card={Card} section={BRIEF} title="Requires your attention" filter={filter} count={attention.length}>
+      <DailyBrief notices={priorities} Card={Card} section={BRIEF} title="Requires your attention" filter={filter} count={attention.length}>
         {briefRows}
       </DailyBrief>
     ),
@@ -460,7 +467,7 @@ function Dashboard({ focus }) {
         <div className="space-y-3 sm:space-y-4">
           <section className="panel min-w-0 p-3 sm:p-4">
             {session.isOwner && <Suspense fallback={<Loading />}><PendingApprovalsStrip focus onChanged={data.reload} /></Suspense>}
-            <DailyBrief focus Card={BaseCard} title="Priorities" filter={filter} count={attention.length}>{briefRows}</DailyBrief>
+            <DailyBrief notices={priorities} focus Card={BaseCard} title="Priorities" filter={filter} count={attention.length}>{briefRows}</DailyBrief>
           </section>
           {health && <Health result={briefing} expanded={expanded} toggle={() => setExpanded(v => !v)} />}
         </div>

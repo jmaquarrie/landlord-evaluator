@@ -334,6 +334,14 @@ function Contact({ id, address }) {
     <ContactField key="owner" edit={editCore} label="Record owner" value={ownerName(session, c.owner_user_id) || '—'} />,
     <Row key="added" label="Added" value={dayMonth(c.created_at?.slice(0, 10))} />,
   ];
+  if(c.deleted_at) return <><ErrorNotice error={err}/>
+      {c.deleted_at && (
+        <Notice tone="warning">
+          {c.name} was archived on {dayMonth(c.deleted_at.slice(0, 10))}.
+          {canWrite && <TextButton tone="inherit" disabled={busy} className="ml-2" onClick={() => act(async () => { await api.post(`/api/contacts/${c.id}/restore`); contact.reload(); })}>Restore</TextButton>}
+        </Notice>
+      )}
+  </>;
   return (
     <RecordPage name={c.name} avatar tabs={tabs} active={tab.id} onTab={(t) => navigate(`/contact/${c.id}/${t}`)}
       subtitle={companyLabel && (linkedCompany?.id ? <a href={companyHref(linkedCompany)} className="hover:underline">{companyLabel}</a> : companyLabel)}
@@ -361,6 +369,10 @@ function Contact({ id, address }) {
               { label: 'Enrol in a one-shot', onClick: () => chooseOneShot({ type: 'contact', id: c.id, name: c.name, record: c }) },
             ] : []),
             'divider',
+            { label: 'Archive', onClick: async () => {
+              if(await confirmDialog({title:'Archive '+c.name+'?',message:'Remove from active contacts and block contact actions until restored.',confirmLabel:'Archive'}))
+                act(async()=>{await api.del('/api/contacts/'+c.id+'?archive=true');navigate('/contacts');});
+            } },
             { label: 'Delete', danger: true, onClick: remove },
           ]} />
         )}
@@ -374,12 +386,6 @@ function Contact({ id, address }) {
             <span>{companyToast}</span>
             <IconButton icon="close" label="Dismiss" onClick={() => setCompanyToast('')} />
           </div>
-        </Notice>
-      )}
-      {c.deleted_at && (
-        <Notice tone="warning">
-          This contact was deleted on {dayMonth(c.deleted_at.slice(0, 10))} and is in the archive.
-          {canWrite && <TextButton tone="inherit" disabled={busy} className="ml-2" onClick={() => act(async () => { await api.post(`/api/contacts/${c.id}/restore`); contact.reload(); })}>Restore</TextButton>}
         </Notice>
       )}
       {tab.id === 'overview' && <>

@@ -161,7 +161,7 @@ export function FocusFigures({ tiles, work, scoped, previous, added, cards }) {
                 {hint}
               </span>
             </a>
-            <div className="absolute bottom-1 right-1 flex rounded-lg bg-surface [@media(hover:hover)]:opacity-0 group-hover/tile:opacity-100 focus-within:opacity-100">
+            <div className="absolute bottom-1 right-1 hidden sm:flex rounded-lg bg-surface [@media(hover:hover)]:opacity-0 group-hover/tile:opacity-100 focus-within:opacity-100">
               <IconButton
                 icon="left"
                 label={'Move ' + t.label + ' earlier'}
@@ -214,7 +214,7 @@ export function Schedule({ entries, day, dots }) {
   );
 }
 
-function EntityBar({ rows, field, label, inspect, value }) {
+function EntityBar({ rows, field, label, inspect, value, target }) {
   const [selected, select] = useState(null);
   const total = value ?? Math.round(rows.reduce((a, r) => a + r[field], 0) * 100) / 100;
   const scale = Math.max(
@@ -226,9 +226,9 @@ function EntityBar({ rows, field, label, inspect, value }) {
   return (
     <div className="mb-3 text-sm">
       <div className="flex justify-between gap-2">
-        <strong>{label}</strong>
+        <strong>{label}{target != null && " / expected"}</strong>
         <span className="tabular-nums">
-          {money(total)}
+          {money(total)}{target != null && ' / ' + money(target)}
           {field === 'rent' && <span className="text-xs text-muted"> · FreeAgent</span>}
         </span>
       </div>
@@ -289,7 +289,7 @@ export function Health({ result, expanded, toggle }) {
       {result.loading && !rent && <Loading />}
       {rent && (
         <>
-          <EntityBar rows={rent.contributions || []} field="rent" label="Rent collected" inspect={inspect} value={rent.finance?.received} />
+          <EntityBar rows={rent.contributions || []} field="rent" label="Rent collected" target={rent.planned ?? 0} inspect={inspect} value={rent.finance?.received} />
           {result.data.profit === null ? <p className="mb-3 text-sm">Profit this month · Nothing booked yet</p>
             : <EntityBar rows={rent.contributions || []} field="profit" label="Profit this month" inspect={inspect} value={profit} />}
           {result.data.sources?.length > 0 && <details className="mb-3 text-xs text-muted">
@@ -444,7 +444,7 @@ export function ScheduleList({ entries, day, dots }) {
                 {calendarDay(v.scheduled_for) > day && (
                   <span className="block text-xs text-muted">{daysAway(day, calendarDay(v.scheduled_for))}</span>
                 )}
-                {v.all_day ? 'All day' : calendarTime(v.scheduled_for)}
+                {v.category === 'Tasks' ? 'Due' : v.all_day ? 'All day' : calendarTime(v.scheduled_for)}
               </span>
               <span className="relative mt-1 border-l border-dashed border-edge group-last:border-transparent">
                 <span className={cx('absolute -left-1 top-2 h-2 w-2 rounded-full', dots[v.category])} />

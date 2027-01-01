@@ -115,6 +115,7 @@ describe('GET /api/today/briefing', () => {
     expect(b.profit).toBe(-2200);
     expect(b.rent.contributions.reduce((sum,e)=>sum+e.rent,0)).toBe(0);
     expect(b.rent.contributions.reduce((sum,e)=>sum+e.profit,0)).toBe(-2200);
+    expect(b.rent.planned).toBe(1000);
     expect(b.rent.finance).toBeNull();
     expect(b.rent.byEntity).toEqual([{
       id: ids.ltd, name: 'Sample Properties Ltd', expected: 1000, received: 250,

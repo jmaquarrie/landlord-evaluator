@@ -1,5 +1,5 @@
 // Settings › Appearance: light or dark, colours, font, text size, menus and what is behind the page (F-362).
-// Each choice shows straight away and is saved to your account, so it follows you to other devices.
+// Theme mode stays local. Other choices follow the account.
 import { useEffect, useState } from 'react';
 import { Backdrop } from '../../components/BackgroundCanvas.jsx';
 import { Button, Card, Chip, Field, Glyph, Segmented, Toggle, cx } from '../../components/ui.jsx';
@@ -75,9 +75,11 @@ export default function AppearanceSettings({ children }) {
     const next = applyAppearance({ ...look, ...patch });
     setLook(next);
     setError(null);
-    if (!signedIn) return; // kept on this device until there is an account to save it to
+    if (!signedIn || Object.keys(patch).every(key => key === 'mode')) return; // kept on this device until there is an account to save it to
     try {
-      await session.updatePreferences({ appearance: next });
+      const shared = { ...next };
+      delete shared.mode;
+      await session.updatePreferences({ appearance: shared });
     } catch (e) {
       setError(e);
     }
@@ -91,7 +93,7 @@ export default function AppearanceSettings({ children }) {
       <Card title="Colours and text" info="Only you see these. Green, amber and red keep their meaning everywhere, and chart colours don't follow your key colour. Printed pages are always light."
         actions={<Button disabled={standard} onClick={() => change(DEFAULT_APPEARANCE)}>Reset to default</Button>}>
         <div className="space-y-3 sm:space-y-4">
-          <Field label="Light or dark"><Segmented value={look.mode} onChange={(mode) => change({ mode })} options={MODES.map((m) => ({ value: m.id, label: m.label }))} /></Field>
+          <Field label="Light or dark on this device"><Segmented value={look.mode} onChange={(mode) => change({ mode })} options={MODES.map((m) => ({ value: m.id, label: m.label }))} /></Field>
           <Field label="Colour scheme" hint="Sets the key and menu colours together. You can still change either one below."><Schemes look={look} onChange={change} /></Field>
           <Field label="Key colour"><Swatches options={ACCENTS} value={look.accent} onChange={(accent) => change({ accent })} colour="bright" /></Field>
           <Field label="Menu colour"><Swatches options={MENUS} value={look.menu} onChange={(menu) => change({ menu })} colour="main" /></Field>

@@ -253,15 +253,17 @@ export async function checkSafetyGate(
     const norm = normRecipientToken(recipient);
     if (recipient.includes('@')) {
       const { rows } = await db.query(
-        'SELECT * FROM contacts WHERE deleted_at IS NULL AND lower(email) = $1 LIMIT 1',
+        'SELECT * FROM contacts WHERE lower(email) = $1 ORDER BY deleted_at NULLS FIRST LIMIT 1',
         [norm],
       );
       resolvedContact = rows[0] || null;
     } else if (norm) {
-      const { rows } = await db.query('SELECT * FROM contacts WHERE deleted_at IS NULL AND phone IS NOT NULL');
+      const { rows } = await db.query('SELECT * FROM contacts WHERE phone IS NOT NULL ORDER BY deleted_at NULLS FIRST');
       resolvedContact = rows.find((c) => normRecipientToken(c.phone) === norm) || null;
     }
   }
+
+  if (resolvedContact?.deleted_at) return block('archived_contact','Restore the archived contact before contacting them.');
 
   // 3. Named recipients only for outbound communications
   if (['email.send', 'sms.send', 'call.place'].includes(action)) {

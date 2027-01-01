@@ -4,7 +4,7 @@ import RemindMenu from './RemindMenu.jsx';
 import { showToast } from '../toast.js';
 
 export function SelectVisible({ ids, count, label, disabled, onChange }) {
-  return <input type="checkbox" className="h-5 w-5 shrink-0 accent-brand" disabled={disabled} aria-label={label}
+  return <input type="checkbox" className="h-4 w-4 shrink-0 accent-brand" disabled={disabled} aria-label={label}
     checked={ids.length > 0 && count === ids.length}
     ref={el => { if (el) el.indeterminate = count > 0 && count < ids.length; }}
     onChange={event => onChange(event.target.checked ? ids : [])} />;
