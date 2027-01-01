@@ -429,4 +429,21 @@ describe('invoices', () => {
       expect(unpaid.body.bank_transaction_id).toBeNull();
     }
   });
+  it('creates unique recurring drafts, anchors month ends and stops future drafts',async()=>{
+    const {repeatDue}=await import('../src/domain/salesInvoices.js');
+    const original=await draft(co,{dated_on:'2024-01-31',repeat_months:1,purpose:'Private',pay_note:'Cheque'});
+    const sale=(await issue(original.id)).body;
+    expect(sale.next_repeat).toBe('2024-02-29');
+    await repeatDue(db);
+    const drafts=(await get('/api/invoicing/review')).body.drafts;
+    expect(drafts.map(d=>d.dated_on)).toContain('2024-02-29');
+    const next=(await get(I+'/'+sale.id)).body;
+    expect(next.next_repeat).toBe('2024-03-31');
+    await post(I+'/'+sale.id+'/stop-repeat',{});
+    await repeatDue(db);
+    const copies=await db.query('SELECT * FROM sales_invoices WHERE series_id=$1 AND occurrence IS NOT NULL',[sale.id]);
+    expect(copies.rows).toHaveLength(1);
+    expect(copies.rows[0]).toMatchObject({status:'draft',purpose:'Private',pay_note:'Cheque',number:null});
+    expect(copies.rows[0].id).not.toBe(sale.id);
+  });
 });

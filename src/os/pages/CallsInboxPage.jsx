@@ -379,7 +379,7 @@ function CallsInboxView({ routeCallId }) {
                   const attr = callerAttribution(c);
 
                   return (
-                    <li key={c.id} className={cx('flex items-start transition', isSelected ? 'bg-brand-soft/45 shadow-[inset_2px_0_0_rgb(var(--brand))]' : checked.includes(c.id) ? 'bg-brand-soft/45' : 'hover:bg-paper/60')}>
+                    <li key={c.id} className={cx('flex items-start transition', isSelected ? 'bg-brand-soft/45 relative before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-brand before:pointer-events-none' : checked.includes(c.id) ? 'bg-brand-soft/45' : 'hover:bg-paper/60')}>
                       <label className="flex w-9 shrink-0 cursor-pointer justify-center py-3"><input className="h-4 w-4 accent-brand" type="checkbox" aria-label={'Select '+title} disabled={batchBusy} checked={checked.includes(c.id)} onChange={e=>check(e.target.checked?[...checked,c.id]:checked.filter(id=>id!==c.id))}/></label>
                       <button
                         type="button"

@@ -194,6 +194,11 @@ function Editor({ start, senders, onIssued }) {
             <TextInput label="Days to pay" inputMode="numeric" value={form.terms_days} hint={invoice.due_on ? `Due ${dayMonth(invoice.due_on)}` : undefined} onChange={(v) => set({ terms_days: v.replace(/\D/g, '').slice(0, 3) })} />
             <TextInput className="max-sm:col-span-full" label="Date of work" info="Leave blank when it is the invoice date" type="date" value={form.supplied_on || ''} onChange={(v) => set({ supplied_on: v || null })} />
           </div>
+          {!form.series_id && <Select label="Repeat after issue" value={String(form.repeat_months || 0)} onChange={v=>set({repeat_months:Number(v)})}
+            options={['Never','Monthly','Quarterly','Annually'].map((label,i)=>({label,value:String([0,1,3,12][i])}))} />}
+          {!!form.repeat_months && <p className="text-sm text-muted">Each repeat creates a draft for review in Priorities. Nothing is sent automatically.</p>}
+          <TextArea label="Purpose for this invoice" rows={2} hint="Private note. Never printed." value={form.purpose || ''} onChange={purpose=>set({purpose})} />
+          <TextArea label="How to pay" rows={3} hint="Leave blank to use the sender’s bank details. This replaces them on this invoice only." value={form.pay_note || ''} onChange={pay_note=>set({pay_note})} />
           <More name="invoice-more" label="Message and property" values={[form.message, form.property_id]} startOpen={Boolean(form.property_id)}>
             <TextArea label="Message on the invoice" rows={2} value={form.message} onChange={(v) => set({ message: v })} />
             <Select label="Property the work was at" info="For your records. It isn’t printed." value={form.property_id || ''} onChange={(v) => set({ property_id: v || null })}
@@ -343,6 +348,9 @@ function MarkPaidModal({ invoice: v, onClose, onSaved }) {
 
 function Issued({ invoice: v, setInvoice, then }) {
   const [emailing, setEmailing] = useState(then === 'email');
+  const senders = useSenders();
+  const accounts = (senders.data?.find(s=>s.id===v.sender_id)?.accounts || []).filter(a=>!v.target_account || v.target_account===a.id);
+  const [account,setAccount] = useState(null);
   const [paying, setPaying] = useState(false);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
@@ -380,13 +388,18 @@ function Issued({ invoice: v, setInvoice, then }) {
           { label: 'Print', icon: 'print', onClick: print },
           v.status === 'paid' && { label: 'Edit (new version)', icon: 'edit', disabled: true, hint: 'Mark unpaid first to edit' },
           { label: 'Copy to a new invoice', icon: 'copy', onClick: copy },
-          v.status === 'issued' && !inBooks && !v.freeagent_removed && v.freeagent_entity_id && { label: 'Add to FreeAgent', icon: 'add', disabled: !!busy, onClick: () => post('freeagent') },
+          v.status === 'issued' && !inBooks && !v.freeagent_removed && {label:'Send to FreeAgent', disabled:!!busy || !accounts.length, hint:accounts.length ? undefined : 'Connect an account for this sender first', onClick:()=>setAccount(accounts[0].id)},
+          v.next_repeat && live && {label:'Stop repeating',onClick:async()=>{if(await confirmDialog({title:'Stop future drafts?',message:'Existing invoices stay unchanged.',confirmLabel:'Stop repeating'})) post('stop-repeat');}},
           live && inBooks && v.freeagent_status === 'Draft' && { label: 'Mark as sent in FreeAgent', icon: 'check', disabled: !!busy, onClick: markSent },
           v.freeagent_link && { label: 'Open in FreeAgent', icon: 'external', onClick: () => window.open(v.freeagent_link, '_blank', 'noopener') },
           v.status === 'paid' && !inBooks && { label: 'Mark unpaid', icon: 'undo', onClick: () => post('unpaid') },
           v.status === 'issued' && { label: 'Make void', icon: 'ban', danger: true, onClick: () => setVoiding(true) },
         ]} />
       <div className="space-y-3">
+        {account && <FormModal title="Send a draft to FreeAgent" onClose={()=>setAccount(null)} busy={!!busy} error={error} dirty={false} saveLabel="Send draft" save={async()=>{if(await post('freeagent',{accountId:account})) setAccount(null);}}>
+          <Select label="Account" value={account} onChange={setAccount} options={accounts.map(a=>({value:a.id,label:a.name}))}/>
+        </FormModal>}
+        {v.next_repeat && live && <Notice>Next draft due {longDate(v.next_repeat)}</Notice>}
         <ErrorNotice error={error} />
         {v.freeagent_error && v.status === 'issued' && !inBooks && (
           <Notice tone="warning">It isn’t in FreeAgent. {v.freeagent_error}{' '}<TextButton disabled={!!busy} onClick={() => post('freeagent')}>{busy === 'freeagent' ? 'Trying…' : 'Try again'}</TextButton></Notice>

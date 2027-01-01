@@ -51,6 +51,13 @@ export async function saveTemplate(db, body, actor) {
     await tx.query('LOCK TABLE search_templates IN SHARE ROW EXCLUSIVE MODE');
     const before = (await templates(tx)).find((t) => t.id === id);
     if (id && (!before || before.version !== version)) throw conflict('Reload the template before editing.');
+    if (id && body.remove === true) {
+      const linked = await tx.query("SELECT id FROM deal_searches WHERE config->'templateIds' ? $1 LIMIT 1", [id]);
+      if (linked.rows.length) throw conflict('Unlink the template from saved searches first.');
+      await tx.query('DELETE FROM search_templates WHERE id=$1', [id]);
+      await audit(tx, {actor, action:'delete', recordType:'search_templates', recordId:id, before});
+      return before;
+    }
     const args = [id || newId(), name.trim(), pattern, JSON.stringify(locations)];
     const after = (
       await tx.query(

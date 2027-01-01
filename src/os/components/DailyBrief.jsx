@@ -40,7 +40,7 @@ function BriefRow({ item, busy, onAnswer, on }) {
           { label: 'Remind me next week', onClick: () => onAnswer(item, 'week') },
           { label: 'Remind me next month', onClick: () => onAnswer(item, 'month') },
           { label: 'Remind me next year', onClick: () => onAnswer(item, 'year') },
-          { label: 'Ignore', hint: 'Unless there is more', onClick: () => onAnswer(item, 'ignore') },
+          { label: window.location.hash.startsWith('#/today/priorities') ? 'Clear' : 'Ignore', hint: 'Unless there is more', onClick: () => onAnswer(item, 'ignore') },
           !item.legal && 'divider',
           !item.legal && { label: 'Not useful', hint: 'Show fewer', onClick: () => onAnswer(item, 'not_useful') },
         ]} />
@@ -54,9 +54,9 @@ function BriefRow({ item, busy, onAnswer, on }) {
  * @param {{ Card: any, section: string, title: string, filter: object, count: number, children: any }} props
  * `Card` is Today's own folding card and `section` the name it is saved under, `children` the full list.
  */
-export default function DailyBrief({ Card, section, title, filter, count, on, children, notices, focus = false }) {
+export default function DailyBrief({ Card, section, title, filter, count, on, children, notices, expanded = false, focus = false }) {
   const brief = useLoad(() => api.get('/api/brief', {...filter, priorities:true}), `brief-priorities-${JSON.stringify(filter)}`, { remember: true });
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useState(expanded);
   const [said, setSaid] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -100,7 +100,8 @@ export default function DailyBrief({ Card, section, title, filter, count, on, ch
           {items.length > 0 ? <ul className="divide-y divide-line">{rows.map((i) => <BriefRow key={i.key} item={i} busy={busy} onAnswer={answer} on={on} />)}</ul>
             : count > 0 ? <div className="mt-1">{children}</div>
             : !notices && brief.data && <p className="text-sm text-muted">Nothing to put first today.</p>}
-          {items.length > 0 && (count > 0 || (focus && items.length > 3)) && <TextButton aria-expanded={all} onClick={() => setAll((v) => !v)} className="mt-2.5">{all ? 'Show less' : focus ? 'View all priorities' : `Show all (${count})`}</TextButton>}
+          {focus && !expanded && (items.length > 0 || count > 0 || notices) && <a className="mt-3 inline-flex min-h-9 items-center text-sm text-brand" href="#/today/priorities">View all priorities</a>}
+          {!focus && items.length > 0 && (count > 0 || (focus && items.length > 3)) && <TextButton aria-expanded={all} onClick={() => setAll((v) => !v)} className="mt-2.5">{all ? 'Show less' : `Show all (${count})`}</TextButton>}
           {items.length > 0 && all && <div className="mt-1.5 border-t border-line pt-1.5">{children}</div>}
         </>
       )}

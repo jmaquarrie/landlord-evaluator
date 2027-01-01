@@ -16,6 +16,9 @@ const asked = [];
 const booked = [];
 let freeagentUp = false;
 const fetchImpl = async (url, init = {}) => {
+  if (freeagentUp && String(url).endsWith('/v2/bank_transactions/2') && (!init.method || init.method==='GET')) {
+    return Response.json({bank_transaction:{unexplained_amount:booked.length ? '0' : '-145.50'}});
+  }
   if (String(url).endsWith('/v2/bank_transaction_explanations') && init.method === 'POST' && freeagentUp) {
     booked.push(JSON.parse(init.body).bank_transaction_explanation);
     return Response.json({ bank_transaction_explanation: { url: `${url}/1` } }, { status: 201 });

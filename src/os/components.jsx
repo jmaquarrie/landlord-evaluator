@@ -101,7 +101,7 @@ function PhoneActions({ bar, refresh, menu, main }) {
     return () => setTaken(false);
   }, [more, setTaken]);
   const look = 'flex h-9 w-9 items-center justify-center rounded-lg';
-  const plus = 'ml-0.5 bg-brand-bright text-onbright disabled:opacity-50';
+  const plus = 'fixed right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 !h-12 !w-12 !rounded-full shadow-lg bg-brand-bright text-onbright disabled:opacity-50';
   return createPortal(<>
     {more && <ActionsMenu label="Actions" items={[
       refresh && { label: refresh.busy ? 'Refreshing…' : refresh.label || 'Refresh', icon: 'refresh', disabled: refresh.busy || refresh.disabled, onClick: refresh.onClick },
@@ -109,9 +109,9 @@ function PhoneActions({ bar, refresh, menu, main }) {
     ].filter(Boolean)} trigger={({ open, toggle }) => (
       <button type="button" aria-label="Actions" aria-haspopup="true" aria-expanded={open} onClick={toggle} className={cx(look, 'text-menu-ink/80 hover:bg-menu-soft')}><Glyph name="more" className="!h-5 !w-5" /></button>
     )} />}
-    {main && (main.href
+    {main && createPortal(main.href
       ? <a href={main.href} aria-label={main.label} title={main.label} className={cx(look, plus)}><Glyph name={main.icon || 'add'} className="!h-5 !w-5" /></a>
-      : <button type="button" aria-label={main.label} title={main.label} disabled={main.disabled} onClick={main.onClick} className={cx(look, plus)}><Glyph name={main.icon || 'add'} className="!h-5 !w-5" /></button>)}
+      : <button type="button" aria-label={main.label} title={main.label} disabled={main.disabled} onClick={main.onClick} className={cx(look, plus)}><Glyph name={main.icon || 'add'} className="!h-5 !w-5" /></button>, document.body)}
   </>, bar.slot);
 }
 

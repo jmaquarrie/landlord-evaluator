@@ -58,30 +58,7 @@ export function StatementsList() {
   const drafts = allRows.filter((s) => s.status === 'draft');
   return (
     <div className="space-y-4">
-      <Card>
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-0 flex-1">
-            <Heading as="h2" info="PDF, Word, Excel or CSV. Lines are matched and checked, then wait for you to post.">Add a statement</Heading>
-          </div>
-          <label className="text-xs text-muted">
-            Agent
-            <Picker className="w-full mt-1 min-w-[160px]" value={agent} onChange={(e) => setAgent(e.target.value)}>
-              <option value="">Not set</option>
-              {(agents.data || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </Picker>
-          </label>
-          <label className="text-xs text-muted">
-            Reader
-            <Picker className="w-full mt-1" value={parser} onChange={(e) => setParser(e.target.value)}>
-              <option value="rules">Built-in (free)</option>
-              <option value="ai" disabled={!cfg.data?.aiAvailable}>AI{cfg.data?.aiModel ? ` (${cfg.data.aiModel})` : ' (not set up)'}</option>
-            </Picker>
-          </label>
-          <input ref={input} type="file" accept=".pdf,.docx,.xlsx,.csv" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
-          <Button variant="primary" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Reading…' : 'Upload document'}</Button>
-        </div>
-        {error && <div className="mt-3"><ErrorNotice error={error} /></div>}
-      </Card>
+
 
       {list.loading ? <Loading /> : list.error ? <ErrorNotice error={list.error} onRetry={list.reload} /> : (
         <ListFrame>
@@ -103,6 +80,30 @@ export function StatementsList() {
             ]} />
         </ListFrame>
       )}
+      <Card>
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-0 flex-1">
+            <Heading as="h2" info="PDF, Word, Excel or CSV. Lines are matched and checked, then wait for you to post.">Upload a statement manually</Heading>
+          </div>
+          <label className="text-xs text-muted">
+            Agent
+            <Picker className="w-full mt-1 min-w-[160px]" value={agent} onChange={(e) => setAgent(e.target.value)}>
+              <option value="">Not set</option>
+              {(agents.data || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </Picker>
+          </label>
+          <label className="text-xs text-muted">
+            Reader
+            <Picker className="w-full mt-1" value={parser} onChange={(e) => setParser(e.target.value)}>
+              <option value="rules">Built-in (free)</option>
+              <option value="ai" disabled={!cfg.data?.aiAvailable}>AI{cfg.data?.aiModel ? ` (${cfg.data.aiModel})` : ' (not set up)'}</option>
+            </Picker>
+          </label>
+          <input ref={input} type="file" accept=".pdf,.docx,.xlsx,.csv" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
+          <Button variant="primary" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Reading…' : 'Upload document'}</Button>
+        </div>
+        {error && <div className="mt-3"><ErrorNotice error={error} /></div>}
+      </Card>
     </div>
   );
 }

@@ -56,11 +56,10 @@ export async function openBankLine(db, cfg, id, { fetchImpl = fetch } = {}) {
   const t = await lineOf(db, id);
   const client = await clientFor(db, cfg, t.entity_id, { fetchImpl });
   const { tx, parts } = await readLive(client, t);
-  let categories = await categoriesOf(db, t.entity_id);
-  if (!categories.length) {
-    await syncCategories(db, cfg, t.entity_id, { fetchImpl });
-    categories = await categoriesOf(db, t.entity_id);
-  }
+  // Refresh for each editor. Keep the last complete chart during a temporary outage.
+  try { await syncCategories(db, cfg, t.entity_id, { fetchImpl }); }
+  catch (error) { if (!(await categoriesOf(db,t.entity_id)).length) throw error; }
+  const categories = await categoriesOf(db, t.entity_id);
   const previous = !parts.length && t.description?.trim().length>=4 ? (await db.query(
     `SELECT category FROM bank_transactions WHERE bank_account_id=$1 AND description=$2 AND sign(amount)=sign($3::numeric)
        AND dated_on<$4 AND fa_explained AND unexplained_amount=0 ORDER BY dated_on DESC,id LIMIT 5`,

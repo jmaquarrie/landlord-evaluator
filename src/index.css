@@ -752,6 +752,9 @@ table > thead th button {
   gap: 16px;
 }
 .report-grid > .report-slot { grid-column-end: span var(--report-columns, 12); }
+.report-grid[data-positioned] { grid-auto-rows: 1px; row-gap: 0; }
+@media (max-width: 1023px) { .report-move { display: none; } }
+@media (max-width: 1279px) { .report-xl .report-move { display: none; } }
 .report-focus {
   grid-auto-flow: dense;
   grid-auto-rows: 1px;
@@ -773,9 +776,8 @@ table > thead th button {
 .report-guide {
   position: absolute;
   inset-block: 0;
-  background-color: rgb(0 0 0 / .76);
-  background-image: linear-gradient(to right, rgb(255 255 255 / .35) 1px, transparent 1px),
-                    linear-gradient(to bottom, rgb(255 255 255 / .35) 1px, transparent 1px);
+  background-image: linear-gradient(to right, rgb(148 163 184 / .42) 1px, transparent 1px),
+                    linear-gradient(to bottom, rgb(148 163 184 / .42) 1px, transparent 1px);
 }
 @container report (max-width: 680px) {
   .report-content :is(.grid.sm\:grid-cols-3, .grid.md\:grid-cols-3, .grid.lg\:grid-cols-3, .grid.lg\:grid-cols-4, .grid.sm\:grid-cols-4) {

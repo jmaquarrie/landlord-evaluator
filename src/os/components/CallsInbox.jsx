@@ -83,7 +83,9 @@ export function DirectionIcon({ direction }) {
  * High-visibility strip at the very top of Today for pending approvals.
  * Renders null when there are no pending approvals.
  */
-export function PendingApprovalsStrip({ onChanged, cards, recordPath, focus = false }) {
+import { BankLineModal } from './BankLine.jsx';
+export function PendingApprovalsStrip({ onChanged, cards, recordPath, focus = false, bank = [], refreshBank }) {
+  const [bankId,setBankId]=useState(null);
   const [selected, setSelected] = useState();
   const [showAll, setShowAll] = useState(false);
   const { isAdmin } = useSession();
@@ -154,7 +156,7 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath, focus = fa
   if (focus) items.sort((a, b) => (Date.parse(a.expires_at) || Infinity) - (Date.parse(b.expires_at) || Infinity));
   const visible = focus && !showAll ? items.slice(0, 3) : items;
   const active = selected === null ? null : visible.find(a => a.id === selected) || visible[0];
-  if (!list.error && pending.length === 0) return said ? <div className="mb-3">{said}</div> : null;
+  if (!list.error && pending.length === 0 && !bank.length && !bankId) return said ? <div className="mb-3">{said}</div> : null;
   if (list.loading && !list.data) return null;
 
   const decided = (res) => {
@@ -185,11 +187,11 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath, focus = fa
   return (
     <section
       aria-label="Pending approvals" data-folded={cards?.hidden.includes('approvals')}
-      className={focus ? 'mb-3 border-b border-line pb-3' : 'mb-3 rounded-xl border border-amber-300/80 bg-amber-50/70 p-2.5 shadow-card sm:p-3'}
+      className={focus ? 'mb-3 border-b border-line pb-3' : 'mb-3 rounded-xl border border-line bg-surface p-2.5 shadow-card sm:p-3'}
     >
       {focus ? <div className="mb-3 flex flex-wrap items-center gap-2">
         <Heading as="h2">Needs your decision</Heading>
-        <Tag tone="neutral">{items.length}</Tag>
+        <Tag tone="neutral">{items.length+bank.length}</Tag>
         <span className="text-xs text-muted">Across portfolio</span>
         {items.length > 3 && <TextButton className="ml-auto" onClick={() => setShowAll(!showAll)}>{showAll ? 'Show less' : 'View all'}</TextButton>}
       </div> : <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
@@ -198,7 +200,7 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath, focus = fa
           <button type="button" className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink" aria-expanded={!cards?.hidden.includes('approvals')} onClick={()=>cards?.toggle('approvals')}>
             <Caret open={!cards?.hidden.includes('approvals')} /> Needs your decision
           </button>
-          <Tag tone="warning" className="tabular-nums">{items.length}</Tag>
+          <Tag tone="warning" className="tabular-nums">{items.length+bank.length}</Tag>
           {!!sleeping.length && <span className="text-xs text-muted">{sleeping.length} snoozed</span>}
         </div>
         {isAdmin && <div className="flex flex-wrap items-center gap-3 text-xs">
@@ -208,6 +210,14 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath, focus = fa
         </div>}
       </div>}
 
+      {!!bank.length && <div className="mb-2 divide-y divide-line rounded-lg border border-line bg-surface px-3 text-sm">
+        {bank.slice(0,3).map(line=><button type="button" className="flex w-full items-center gap-2 py-3 text-left" key={line.id} onClick={()=>setBankId(line.id)}>
+          <span className="min-w-0 flex-1 truncate">{line.dated_on} · {line.description || 'Bank transaction'}</span>
+          <span className="shrink-0 text-brand">Explain {Number(line.amount).toLocaleString('en-GB',{style:'currency',currency:'GBP'})}</span>
+        </button>)}
+        <a className="block py-2 text-brand" href="#/finance/transactions?review=1">Review all unexplained transactions</a>
+      </div>}
+      {bankId && <BankLineModal id={bankId} onClose={()=>setBankId(null)} onSaved={()=>{setBankId(null); refreshBank?.(); reload();}}/>}
       {actionWindow}
       {said && <div className="mb-2">{said}</div>}
       {snooze && pending.some(a => a.id === snooze.id) &&

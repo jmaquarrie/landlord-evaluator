@@ -16,7 +16,7 @@ import { openFile } from './os/api.js';
 import { StoreProvider, useStore } from './state/store.jsx';
 import { useRoute } from './router.js';
 import { useDialogFocus } from './lib/dialogFocus.js';
-import { RecordTile, hasTile, Button, EmptyState, cx, IconButton, Heading, Glyph, tabClass, useTabInView, Tooltip, StarButton } from './components/ui.jsx';
+import { RecordTile, hasTile, Button, EmptyState, cx, IconButton, Heading, Glyph, tabClass, useTabInView, Tooltip } from './components/ui.jsx';
 import { PageOwner, usePagesWithDocked } from './lib/dockedModals.js';
 import { ConfirmProvider } from './os/ConfirmDialog.jsx';
 import { DirectCallHost } from './os/components/DirectCall.jsx';
@@ -525,7 +525,7 @@ function SidebarIcon({ label, href, on, onClick, children }) {
   return (
     <Tooltip content={label} side="top" className="flex-1">
       <Tag href={href} type={href ? undefined : 'button'} aria-label={label} aria-current={on ? 'page' : undefined} onClick={onClick}
-        className={cx('flex h-8 w-full items-center justify-center rounded-lg transition', on ? 'bg-menu-soft text-menu-ink' : 'text-menu-ink/70 hover:bg-menu-soft hover:text-menu-ink')}>
+        className={cx('flex h-8 w-full items-center justify-center rounded-lg transition', on && !['Settings','History'].includes(label) ? 'bg-menu-soft text-menu-ink' : 'text-menu-ink/70 hover:bg-menu-soft hover:text-menu-ink')}>
         {children}
       </Tag>
     </Tooltip>
@@ -612,7 +612,7 @@ function PinnedPages({ row, onOpen, heading = 'Pinned' }) {
 const menuTints = ['bg-sky-100 text-sky-800', 'bg-violet-100 text-violet-800', 'bg-amber-100 text-amber-900', 'bg-emerald-100 text-emerald-800', 'bg-indigo-100 text-indigo-800'];
 const MenuPicture = ({ nav }) => (
   ['settings','history'].includes(nav.id)
-    ? <span className="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center text-brand [&_svg]:h-3.5 [&_svg]:w-3.5">{nav.icon}</span>
+    ? <span className="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center text-menu-ink/70 [&_svg]:h-3.5 [&_svg]:w-3.5">{nav.icon}</span>
     : nav.id==='recipes' ? <span className="inline-flex rounded-md bg-brand-soft p-0.5 text-brand [&_svg]:h-3.5 [&_svg]:w-3.5">{nav.icon}</span>
     : hasTile(nav.id)
       ? <RecordTile kind={nav.id} />
@@ -935,7 +935,7 @@ function inUse(pages, unused, active) {
  */
 const BAR_TILES = { portfolio: 'portfolio', deals: 'deals', work: 'projects', contacts: 'contacts' };
 
-function PageBar({ bar, crumbs, tile, pin, setInfoSlot, setActionsSlot }) {
+function PageBar({ bar, crumbs, tile, pin, tabPin, setInfoSlot, setActionsSlot }) {
   const strip = useTabInView(bar?.tabs.find((t) => t.active)?.href, window.location.hash);
   const parents = bar ? [] : crumbs.slice(0, -1);
   const tabbed = bar?.tabs.length > 1 && !bar.ownTabs; // Contacts keeps its views in the toolbar over its list
@@ -958,13 +958,13 @@ function PageBar({ bar, crumbs, tile, pin, setInfoSlot, setActionsSlot }) {
           </nav>
         )}
         <span ref={setInfoSlot} className="flex shrink-0 items-center empty:hidden" />
-        {pin}
+        {!tabbed && pin}
         {!tabbed && extras}
       </div>
       {bar && <Heading as="h1" className="sr-only lg:hidden">{bar.title}</Heading>}
       {tabbed && <div className="flex items-stretch gap-2 px-3 lg:h-full lg:min-w-[7rem] lg:flex-1 lg:px-0">
         <nav ref={strip} aria-label={`Pages in ${bar.title}`} className={cx('no-scrollbar -mb-px flex min-w-0 gap-1 overflow-x-auto', !bar.more.length && 'flex-1')}>
-          {bar.tabs.map((t) => (t.pages ? (
+          {bar.tabs.map((t) => <Fragment key={t.href}>{t.pages ? (
             <ActionsMenu key={t.href} label={`${t.label} pages`} items={t.pages.map((p) => ({ label: p.label, selected: p.active, onClick: () => navigate(p.href) }))}
               trigger={({ open, toggle }) => (
                 <button type="button" aria-current="page" aria-haspopup="true" aria-expanded={open} onClick={toggle} className={cx(tabClass(true), 'flex items-center gap-1')}>
@@ -973,7 +973,7 @@ function PageBar({ bar, crumbs, tile, pin, setInfoSlot, setActionsSlot }) {
               )} />
           ) : (
             <a key={t.href} href={t.href} aria-current={t.active ? 'page' : undefined} className={cx(tabClass(t.active), 'flex items-center')}>{t.label}</a>
-          )))}
+          )}{tabPin(t)}</Fragment>)}
         </nav>
         {bar.more.length > 0 && <ActionsMenu label={`More pages in ${bar.title}`} items={bar.more.map((p) => ({ label: p.label, hint: 'Nothing here yet', onClick: () => navigate(p.href) }))}
           trigger={({ open, toggle }) => (
@@ -990,7 +990,7 @@ function PageBar({ bar, crumbs, tile, pin, setInfoSlot, setActionsSlot }) {
 }
 
 /** Keeps the page or record you are on in the menu, by the name in its heading. null where there is nothing to pin. */
-function pinFor(session, route, bar) {
+function pinFor(session, route, bar, tabLabel) {
   if (session.status !== 'ready' || !route[0] || route[0] === 'settings') return null;
   const path = `/${route.filter(Boolean).slice(0, 2).join('/')}`;
   const pinned = pinnedFor(session.preferences?.pinned);
@@ -998,7 +998,7 @@ function pinFor(session, route, bar) {
   const swap = () => {
     // Contacts and Work are one page with several views, so the page's own name says more than the tab does. One smart list has its own.
     const tab = (route[1] && bar?.ownTabs && document.querySelector('[data-view-name]')?.dataset.viewName) || (!route[1] && bar && (bar.ownTabs || bar.tabs.length === 1) && bar.page) || document.querySelector('[data-tour="section-bar"] nav [aria-current="page"] > span, [data-tour="section-bar"] nav [aria-current="page"]')?.textContent;
-    const name = route[1] && !tab ? [...document.querySelectorAll('main h1')].map((h) => h.textContent.trim()).find(Boolean) : tab;
+    const name = tabLabel || (route[1] && !tab ? [...document.querySelectorAll('main h1')].map((h) => h.textContent.trim()).find(Boolean) : tab);
     if (!on && pinned.length >= MAX_PINNED) { showToast(`You can pin ${MAX_PINNED}. Take one off first.`); return; }
     session.updatePreferences({ pinned: togglePin(pinned, { path, label: name || 'Page' }) })
       .then(() => showToast(on ? 'Taken off the menu' : 'Pinned to the menu')).catch((e) => showToast(e.message));
@@ -1362,9 +1362,11 @@ function Shell() {
   const phoneTitle = recordName?.phone ? recordName.name : crumbs.at(-1)[0];
   if (recordName && section !== 'settings') crumbs[crumbs.length - 1] = [recordName.name, crumbs.at(-1)[1]];
   const pinned = pinFor(session, route, bar);
-  const pin = pinned && <StarButton {...pinned} />;
+  const pin = pinned && <button type="button" className="self-center rounded-lg p-2 hover:bg-brand-soft" title={pinned.label} aria-label={pinned.label} aria-pressed={pinned.on} onClick={pinned.onClick}>
+    <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" fill={pinned.on?'currentColor':'none'} strokeWidth="1.7" strokeLinejoin="round"><path d="M14 3l7 7-3 1-4 4-1 5-9-9 5-1 4-4zM8.5 15.5 3 21"/></svg>
+  </button>;
   // On a phone the page's buttons sit in the top bar, and the star joins its menu there.
-  const phoneBar = { slot: phoneSlot, pin: pinned && { label: pinned.label, icon: 'star', onClick: pinned.onClick }, setTaken };
+  const phoneBar = { slot: phoneSlot, pin: pinned && { label: pinned.label, onClick: pinned.onClick }, setTaken };
   const barContext = bar ? { title: bar.title, tab: bar.page, group: bar.tabs.find((t) => t.active)?.label, infoSlot, actionsSlot } : null;
 
   return (
@@ -1416,7 +1418,14 @@ function Shell() {
       {menuOpen && <MobileMenu unused={unused} active={active} close={() => setMenuOpen(false)} onOpenHelp={() => setShortcutsOpen(true)} onOpenSearch={() => setSearchOpen(true)} />}
       {session.isOwner && session.can('recipes') && session.status==="ready" && <Countdowns key={session.me?.user?.id}/>}
       <main ref={content} tabIndex={-1} className={cx('main-mobile-pad relative outline-none transition-[margin-left] duration-150', sidebarCollapsed ? 'lg:ml-[64px]' : 'lg:ml-[232px]')}>
-        <PageBar bar={bar} crumbs={crumbs} tile={active} pin={pin} setInfoSlot={setInfoSlot} setActionsSlot={setActionsSlot} />
+        <PageBar bar={bar} crumbs={crumbs} tile={active} pin={pin} tabPin={t=>{
+              if(t.active || t.pages?.some(p=>p.active)) return pin;
+              if(!t.href?.startsWith('#/')) return null;
+              const target=pinFor(session,t.href.slice(2).split('?')[0].split('/'),null,t.label);
+              return target && <button type="button" aria-label={target.label+' · '+t.label} title={target.label} aria-pressed={target.on} className="self-center p-1 text-muted hover:text-ink" onClick={target.onClick}>
+                <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" fill={target.on?'currentColor':'none'} strokeWidth="1.7"><path d="M14 3l7 7-3 1-4 4-1 5-9-9 5-1 4-4zM8.5 15.5 3 21"/></svg>
+              </button>;
+            }} setInfoSlot={setInfoSlot} setActionsSlot={setActionsSlot} />
         {/* Every page uses the full width (F-258). */}
         <div className="page-space w-full px-3 py-3 sm:px-5 lg:py-4">
           <AppStatusBar />
@@ -1442,7 +1451,7 @@ function Shell() {
         </div>
       </main>
       <MobileBottomNav active={active} onOpenMore={() => setMenuOpen(true)} />
-      {section !== 'chat' && session.canOpen('chat') && <Suspense fallback={null}><ChatLauncher hideOnPhone={section === 'email' && !!id} sidebarCollapsed={sidebarCollapsed} /></Suspense>}
+      {!voiceOpen && section !== 'chat' && session.canOpen('chat') && <Suspense fallback={null}><ChatLauncher hideOnPhone={section === 'email' && !!id} sidebarCollapsed={sidebarCollapsed} /></Suspense>}
       <Suspense fallback={null}><FeedbackTab route={route} /></Suspense>
       <NotificationCenterPanel />
       <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />

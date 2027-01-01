@@ -39,7 +39,7 @@ function AllTables() {
       <PageHeader title="Tables" info="Keep answers side by side. A recipe can add a row for each reply it gets, with AI filling in the columns, and email you the table." main={{ label: 'New table', onClick: newTable }} />
       <ErrorNotice error={error || load.error} onRetry={load.error ? load.reload : undefined} />
       {!load.data ? !load.error && <Loading /> : (
-        <ListFrame>
+        <div className="px-3 py-2 sm:px-4"><ListFrame>
           <ListBar
             search={{ label: 'Find a table', value: search, onChange: setSearch }}
             onClear={() => setSearch('')}
@@ -60,7 +60,7 @@ function AllTables() {
                 ]} />
               </div> },
             ]} />
-        </ListFrame>
+        </ListFrame></div>
       )}
       {editing && <TableEditor table={editing.id ? editing : null} onClose={() => setEditing(null)} onSaved={(t) => { setEditing(null); if (editing.id) load.reload(); else navigate(`/recipes/tables/${t.id}`); }} />}
     </>
@@ -154,7 +154,7 @@ function OneTable({ id }) {
       <PageHeader title="Tables" />
       <BackLink href="#/recipes/tables">Tables</BackLink>
       <ErrorNotice error={error} />
-      <Card padded={false}>
+        <Card>
         <TableHeader title={table.name} subtitle={`${rows.length} ${rows.length === 1 ? 'row' : 'rows'}${reading ? ' · AI is reading a reply' : ''}`} actions={<>
           <Input type="search" aria-label="Find in this table" placeholder="Find" value={search} onChange={(e) => setSearch(e.target.value)} className="w-28 sm:w-40" />
           {load.data.runs.length > 0 && <Picker aria-label="Which run" value={runId} onChange={(e) => setRunId(e.target.value)} className="max-w-[180px]">

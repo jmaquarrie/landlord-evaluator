@@ -561,7 +561,7 @@ export function TextButton({ tone = 'brand', className, children, href, ...props
     danger: 'text-xs text-rose-700',
     inherit: 'underline',
   };
-  const look = cx('inline-flex items-center gap-1 font-medium leading-snug hover:underline disabled:cursor-not-allowed disabled:opacity-40', tones[tone], className);
+  const look = cx('inline-flex min-h-6 min-w-6 items-center gap-1 font-medium leading-snug hover:underline disabled:cursor-not-allowed disabled:opacity-40', tones[tone], className);
   if (href) return <a href={href} className={look} {...props}>{children}</a>;
   return <button type="button" className={look} {...props}>{children}</button>;
 }

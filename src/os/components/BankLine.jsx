@@ -28,7 +28,7 @@ export function CategoryCell({ line, categories, onSaved, onOpen }) {
   const save = async (url) => {
     if (!url || url === current?.url) return;
     setBusy(true);
-    try { onSaved(line, await api.patch(`/api/freeagent/bank-lines/${line.id}`, { category: url })); } catch (e) { onSaved(line, null, e); } finally { setBusy(false); }
+    try { onSaved(line, await api.patch(`/api/freeagent/bank-lines/${line.id}`, { category: url })); window.dispatchEvent(new Event('nectar:approvals')); } catch (e) { onSaved(line, null, e); } finally { setBusy(false); }
   };
   const wake = () => setActive(true);
   return (
@@ -106,7 +106,7 @@ export function BankLineModal({ id, onClose, onSaved }) {
   const line = useLoad(() => api.get(`/api/freeagent/bank-lines/${id}`), `bank-line-${id}`);
   const [said, setSaid] = useState(null);
   const d = line.data;
-  const saved = (r) => { setSaid(r.warning || 'Saved in FreeAgent.'); line.reload(); onSaved(); };
+  const saved = (r) => { setSaid(r.warning || 'Saved in FreeAgent.'); window.dispatchEvent(new Event('nectar:approvals')); line.reload(); onSaved(); };
   return (
     <Modal open title="Bank line" onClose={onClose} footer={<>
       {d && <Button href={d.subdomain ? `https://${d.subdomain}.freeagent.com/bank_accounts` : 'https://login.freeagent.com'} target="_blank" rel="noreferrer">Open FreeAgent ↗</Button>}
