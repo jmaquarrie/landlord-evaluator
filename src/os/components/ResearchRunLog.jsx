@@ -1,3 +1,4 @@
+import { filterSummary } from '../../lib/research.js';
 // The log of one property search run: what was asked, what came back and where it went wrong (F-458).
 import { useState } from 'react';
 import { Button, Modal, Notice, Tag, Heading, cx } from '../../components/ui.jsx';
@@ -29,10 +30,13 @@ export default function ResearchRunLog({ runId, onClose }) {
             <Tag tone={TONES[run.status] || 'neutral'}>{run.status}</Tag>
             {new Date(run.started_at).toLocaleString('en-GB')} · {run.trigger} · version {run.version}
           </p>
+          {run.report.sites?.filter(s => s.filtered > 0).map(s => (
+            <p key={s.site} className="text-sm"><strong>{siteName(s.site)}</strong> · {s.filtered} filtered out · {filterSummary(s)}</p>
+          ))}
           {run.report.error && <Notice tone="danger">{run.report.error}</Notice>}
           {run.setup && (
             <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
-              {[['Agent', run.setup.agent], ['Model', run.setup.model], ['Provider', run.setup.provider], ['Gateway', run.setup.gateway], ['Connection', run.report.transport], ['Time limit per site', run.report.timeoutMinutes && `${run.report.timeoutMinutes} min`]]
+              {[['Agent', run.setup.agent], ['Model', run.setup.model], ['Provider', run.setup.provider], ['Gateway', run.setup.gateway], ['Connection', run.report.transport], ['Saved time limit per site', run.report.timeoutMinutes && `${run.report.timeoutMinutes} min`]]
                 .filter(([, v]) => v).map(([k, v]) => <div key={k} className="flex min-w-0 gap-2"><dt className="shrink-0 text-muted">{k}</dt><dd className="min-w-0 break-words text-ink">{v}</dd></div>)}
             </dl>
           )}

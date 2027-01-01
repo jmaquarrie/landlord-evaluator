@@ -1,3 +1,4 @@
+import { retryMinutes } from '../../../src/lib/research.js';
 import { templates, resolveSearch } from "./searchTemplates.js";
 import { audit } from './audit.js';
 import { badRequest, conflict, HttpError, notFound } from './errors.js';
@@ -116,7 +117,7 @@ export function followingRun(start, minutes, now) {
   return new Date(anchor + Math.max(0, Math.floor((now - anchor) / interval) + 1) * interval).toISOString();
 }
 
-async function claim(db, id, actor, retryRun) {
+async function claim(db, id, actor, retryRun, extendTimeout) {
   return db.transaction(async (tx) => {
     const job = (
       await tx.query(
@@ -132,7 +133,7 @@ async function claim(db, id, actor, retryRun) {
       return null;
     }
     if (job.running_id) throw conflict('This search is already running.');
-    let retrySites;
+    let retrySites, retryLimits;
     if (retryRun) {
       const previous = (
         await tx.query('SELECT * FROM deal_search_runs WHERE search_id=$1 ORDER BY started_at DESC LIMIT 1', [job.id])
@@ -145,6 +146,9 @@ async function claim(db, id, actor, retryRun) {
       )
         throw conflict('The search has changed. Reload to see its latest results.');
       retrySites = job.config.websites.filter((url) => previous.report.sites?.some((s) => s.site === url && s.error));
+      if (extendTimeout) {
+        retryLimits = new Map((previous.report.sites || []).filter(s => s.error).map(s => [s.site, retryMinutes(s, job.config.timeoutMinutes)]));
+      }
       if (!retrySites.length) throw badRequest('There are no failed websites to retry.');
     }
     const run = newId();
@@ -166,6 +170,7 @@ async function claim(db, id, actor, retryRun) {
       )
     ).rows[0];
     await audit(tx, { actor, action: 'start', recordType: 'deal_search_runs', recordId: run, after: row });
+    if (retryLimits) after.retryLimits = retryLimits;
     if (retrySites) after.config = { ...after.config, websites: retrySites };
     return after;
   });
@@ -286,9 +291,9 @@ export function researchWorker(db, { fetchImpl = fetch, env = process.env, logge
       clearInterval(heartbeat);
     }
   }
-  async function start(id = null, actor = 'research', retryRun = null) {
+  async function start(id = null, actor = 'research', retryRun = null, extendTimeout = false) {
     if (closed) return null;
-    const job = await claim(db, id, actor, retryRun);
+    const job = await claim(db, id, actor, retryRun, extendTimeout);
     if (!job) return null;
     const controller = new AbortController();
     const result = execute(job, actor, controller)

@@ -87,7 +87,7 @@ export default async function researchRoutes(
   app.patch('/api/research/searches/:id', save);
   app.post('/api/research/searches/:id/run', async (req, reply) => {
     const access = owner(req, 'runs', true);
-    const run = await worker.start(req.params.id, access.actor, req.body?.retryRun);
+    const run = await worker.start(req.params.id, access.actor, req.body?.retryRun, req.body?.extendTimeout === true);
     reply.code(202);
     return run;
   });

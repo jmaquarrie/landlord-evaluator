@@ -41,7 +41,7 @@ choose to create from the inbox.
 - Saving, pausing or archiving a running search invalidates its results. Work already
   started on the provider may still be billed. A database claim prevents two copies
   of the same search from running concurrently. A hard stop can leave a claim for up
-  to 15 minutes. Each site gets its own eight minutes by default. Edit **Minutes per website**
+  to 15 minutes. The default limit is three minutes per site unless changed in Settings. Edit **Minutes per website**
   to choose 1–30 minutes. Progress appears while each site runs.
 - When the gateway advertises [Hermes runs](https://hermesagent.com/docs/user-guide/features/api-server),
   the server submits once per site and polls its status, retrying temporary read failures.
@@ -49,7 +49,15 @@ choose to create from the inbox.
   times out, try a public search results URL, reduce the result limit to 3–5 and check
   that the agent can browse that page. If the site blocks access, use another permitted
   source. **Retry failed sites** makes new calls only for errors in the latest run of the
-  current search version. It leaves all saved websites and the next scheduled run in place.
+  current search version. The button shows the longer limit for timed-out sites only
+  (twice the saved minutes, capped at 30). Other errors keep the saved limit. Scheduled
+  searches and the original search settings are unchanged.
+- For bare Rightmove, Zoopla and OnTheMarket homepages, NectarOS suggests a postcode
+  results page for the agent to verify. The portal radius may round up to the next option.
+  The saved radius and evidence checks still apply. Custom URLs take precedence.
+- Open the run log to see why listings were filtered. A missing value means a required
+  field could not be verified. One listing can fail several filters. Copy log includes
+  reasons even for completed sites in older runs where the counts were saved.
 - Nobody is there to answer when Hermes asks for permission, for example to run code. NectarOS
   always says no, up to five times for each site, and lets the agent carry on with its web tools.
   It never grants anything. If the site then fails, the report says what was asked for. To stop

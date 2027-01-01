@@ -53,3 +53,14 @@ it('writes a search log as plain text (F-458)', () => {
   expect(text).toContain('Asked (3 times)');
   expect(text).toContain('    ECONNREFUSED');
 });
+
+it('includes rejection reasons from completed sites in a partial search log', () => {
+  const text = logText({status:'partial',report:{sites:[
+    {site:'rightmove',error:'Timeout',diagnostic:{phase:'timeout'}},
+    {site:'zoopla',checked:1,filtered:1,reasons:{'missing:distance':1,beds:1}},
+  ]}});
+  expect(text).toContain('rightmove: Timeout');
+  expect(text).toContain('zoopla: 1 read, 1 filtered out');
+  expect(text).toContain('Missing Distance from postcode');
+  expect(text).toContain('Bedrooms');
+});

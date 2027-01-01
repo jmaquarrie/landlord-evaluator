@@ -294,3 +294,23 @@ export function portalDistance(raw, postcode) {
   if (!Number.isFinite(distance)) return null;
   return { distance, distanceText: excerpt, distanceSource: 'website' };
 }
+
+// These are navigation hints for the browser agent, never evidence of a match.
+// Leave user-provided results URLs and resolved templates alone.
+export function portalStart(site, postcode, miles) {
+  const url = website(site);
+  if (!url || url.pathname !== '/' || url.search) return site;
+  const host = cleanHost(url.hostname);
+  const radius = [0.25, 0.5, 1, 3, 5, 10, 15, 20, 30, 40].find(n => n >= miles);
+  if (!radius) return site;
+  if (host === 'rightmove.co.uk') {
+    url.pathname = '/property-for-sale/find.html';
+    url.searchParams.set('searchLocation', postcode);
+    url.searchParams.set('useLocationIdentifier', 'false');
+    url.searchParams.set('sortType', '6');
+  } else if (host === 'zoopla.co.uk' || host === 'onthemarket.com') {
+    url.pathname = '/for-sale/property/' + postcode.toLowerCase().replace(/\s+/g, '-') + '/';
+  } else return site;
+  url.searchParams.set('radius', String(radius));
+  return url.href;
+}
