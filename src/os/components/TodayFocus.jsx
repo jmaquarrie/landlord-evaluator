@@ -213,11 +213,10 @@ export function Schedule({ entries, day, dots }) {
   );
 }
 
-function EntityBar({ rows, field, label, expected }) {
+function EntityBar({ rows, field, label }) {
   const [selected, select] = useState(null);
   const total = Math.round(rows.reduce((a, r) => a + r[field], 0) * 100) / 100;
   const scale = Math.max(
-    expected || 0,
     rows.reduce((a, r) => a + Math.abs(r[field]), 0),
     1,
   );
@@ -229,7 +228,7 @@ function EntityBar({ rows, field, label, expected }) {
         <strong>{label}</strong>
         <span className="tabular-nums">
           {money(total)}
-          {expected > 0 && ' of ' + money(expected)}
+          {field === 'rent' && <span className="text-xs text-muted"> · FreeAgent</span>}
         </span>
       </div>
       <div className="mt-1 flex h-4 overflow-hidden rounded-full bg-paper" role="group" aria-label={label}>
@@ -282,7 +281,7 @@ export function Health({ result, expanded, toggle }) {
       {result.loading && !rent && <Loading />}
       {rent && (
         <>
-          <EntityBar rows={rent.contributions || []} field="rent" label="Rent collected" expected={rent.expected} />
+          <EntityBar rows={rent.contributions || []} field="rent" label="Rent collected" />
           {result.data.profit === null ? <p className="mb-3 text-sm">Profit this month · Nothing booked yet</p>
             : <EntityBar rows={rent.contributions || []} field="profit" label="Profit this month" />}
           {result.data.sources?.length > 0 && <details className="mb-3 text-xs text-muted">

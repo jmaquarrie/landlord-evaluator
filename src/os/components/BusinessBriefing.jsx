@@ -125,13 +125,6 @@ export default function BusinessBriefing({ Card, day, briefing, focus }) {
 
   const { scope, totals, rent, entities, properties, watchlist, cashflow } = data;
 
-  const bookedPct=rent.expected>0 ? Math.round(100*(rent.finance?.received||0)/rent.expected) : 0;
-  const rentHint = !rent.entryCount
-    ? rent.arrearsCount ? `${rent.arrearsCount} earlier payments overdue` : 'No rent ledger entries this month'
-    : rent.arrearsCount > 0
-      ? `${bookedPct}% · ${rent.arrearsCount} in arrears`
-      : `${bookedPct}% collected · on track`;
-
   const availHint = totals.available == null
     ? 'Connect FreeAgent or set bank balance'
     : `${money(totals.reservedTotal)} reserved${totals.hasIncompleteCosts ? ' · includes estimates' : ''}`;
@@ -185,10 +178,8 @@ export default function BusinessBriefing({ Card, day, briefing, focus }) {
             <Stat
               label="Rent collected"
               value={money(rent.finance?.received || 0)}
-              tone={rent.arrearsCount > 0 ? 'warning' : rent.finance?.received >= rent.expected && rent.expected>0 ? 'success' : 'neutral'}
-              hintTone={rent.arrearsCount > 0 ? 'warning' : undefined}
-              hint={rentHint}
-              href="#/finance/rent-ledger"
+              hint="FreeAgent · month to date"
+              href="#/finance/transactions"
             />
             <Stat
               label="Equity"
