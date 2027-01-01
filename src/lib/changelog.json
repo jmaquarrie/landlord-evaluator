@@ -1,5 +1,10 @@
 [
   {
+    "number": 226,
+    "mergedAt": "2027-01-01T13:14:33Z",
+    "title": "Compare FreeAgent rent received with tenancy expectations, schedule tasks, pin recipe priorities, archive contacts and move deals on mobile."
+  },
+  {
     "number": 225,
     "mergedAt": "2027-01-01T12:58:38Z",
     "title": "Property searches now suggest postcode results pages, explain rejected listings in copied logs and offer extra time when retrying failed sites."
