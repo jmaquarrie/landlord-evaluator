@@ -1,3 +1,4 @@
+import FinanceVisual,{VisualSettings} from '../components/FinanceVisual.jsx';
 import { PositionSummary, usePosition } from '../components/FinancePosition.jsx';
 import OnToday, { ShowOnToday, useShowOnToday } from '../components/OnToday.jsx';
 import ReportPart, { OnePart, PartLayout, ReportFrame, WholeOnly, useOnlyPart } from '../components/ReportPart.jsx';
@@ -6,7 +7,7 @@ import { REPORTS, wholeReport } from '../../lib/todayCards.js';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ChartTooltip } from '../../components/ChartTooltip.jsx';
-import { Button, Card, Notice, Tabs, Sections, Segmented, Stat, Tag, cx, Heading, DataTable, Chip, FigureRow, Answer, Modal, TextButton, Toggle } from '../../components/ui.jsx';
+import { Picker, Button, Card, Notice, Tabs, Sections, Segmented, Stat, Tag, cx, Heading, DataTable, Chip, FigureRow, Answer, Modal, TextButton, Toggle } from '../../components/ui.jsx';
 import { FINANCE_TABS, findSection } from '../../lib/pageSections.js';
 import { groupAgencies, isLettingCompany } from '../../lib/agencies.js';
 import { usePhone } from '../../lib/phone.js';
@@ -18,7 +19,7 @@ import ListBar, { ListFrame } from '../components/ListBar.jsx';
 import ListTable from '../components/ListTable.jsx';
 import { RecordModal, RecordSection } from '../records.jsx';
 import { INSURANCE_FIELDS, LOAN_FIELDS, money } from '../fields.js';
-import { dayMonth, dueTone } from '../format.js';
+import { dayMonth, dueTone, todayIso } from '../format.js';
 import { DefaultDates, useFinancePeriod } from '../components/FinancePeriod.jsx';
 import { gridStyle } from '../../lib/reportWidths.js';
 import { CashflowReport, FreeAgentPnl, useReportWidths } from '../components/MoneyReports.jsx';
@@ -82,7 +83,7 @@ function Finance({ address }) {
   // One month of bank lines, from a bar on the Overview chart.
   const month = tab.id === 'transactions' && filterFrom && filterTo;
   const parts = {
-    overview: () => <FinanceOverview filter={filter} period={period} picker={picker} onDefaultDates={useDefault} />,
+    overview: () => <FinanceOverview key={key} properties={props.data||[]} filter={filter} period={period} picker={picker} onDefaultDates={useDefault} />,
     goals: () => <Goals />,
     transactions: () => <Transactions period={period} filter={filter} picker={picker} />,
     'rent-ledger': () => <RentLedgerPanel entityId={filter.entity_id || null} canWrite={session.isOwner || Boolean(session.entity && session.canWrite(session.entity.id))} />,
@@ -195,7 +196,7 @@ function BooksCard({ id, b, period, filter }) {
   );
 }
 
-const useVacancies = (filter, period) => useLoad(() => api.get('/api/reports/vacancies', { ...filter, from: period.from, to: period.to }), `vacancies-${JSON.stringify(filter)}-${period.key}`);
+const useVacancies = (filter, period, enabled=true) => useLoad(() => enabled ? api.get('/api/reports/vacancies', { ...filter, from: period.from, to: period.to }) : null, `vacancies-${enabled}-${JSON.stringify(filter)}-${period.key}`);
 
 /** What each open project should cost, what it has cost and what it still needs. As things stand today, whatever period is picked. */
 function ProjectCostsCard({ filter }) {
@@ -256,11 +257,24 @@ export function FinanceReport({ id }) {
 }
 
 /** This year's money, report by report. An owner chooses which show, and each can be half or full width. */
-function FinanceOverview({ filter, period, picker, onDefaultDates }) {
+function FinanceOverview({ properties,filter, period, picker, onDefaultDates }) {
   const session = useSession();
-  const books = useBooks(filter, period);
-  const vacancies = useVacancies(filter, period);
-  const settings = useLoad(() => api.get('/api/config/settings').catch(() => ({})), 'dash-cfg');
+  const [property,setProperty]=useState('');
+  const selectedProperty=properties.find(p=>p.id===property);
+  const scope=selectedProperty?{property_id:property,entity_id:selectedProperty.entity_id}:filter;
+  const books = useBooks({...scope,detail:'overview'}, period);
+  const config=session.preferences?.financeVisual || {enabled:!!selectedProperty || !!books.data?.connected.length,hidden:['wealth'],order:[]};
+  const visual=config.enabled;
+  const [saveError,setSaveError]=useState(null);
+  const save=async financeVisual=>{
+    setSaveError(null);
+    try {
+      await session.updatePreferences({financeVisual});
+      if(!financeVisual.enabled)setProperty('');
+    } catch (e) {setSaveError(e);}
+  };
+  const vacancies = useVacancies(filter, period, !!books.data && !visual);
+  const settings = useLoad(() => visual || !books.data ? {} : api.get('/api/config/settings').catch(() => ({})), 'dash-cfg-'+Boolean(books.data && !visual));
   const sized = useReportWidths();
   const [customising, setCustomising] = useState(false);
   const [order, setOrder] = useState(() => {
@@ -271,7 +285,8 @@ function FinanceOverview({ filter, period, picker, onDefaultDates }) {
   });
   const [dragKey, setDragKey] = useState(null);
   const report = useReport({ title: 'Finance overview', about: period.label, disabled: !books.data });
-  const position = usePosition(filter.entity_id);
+  const current=todayIso().slice(0,7);
+  const position = usePosition(scope.entity_id,scope.property_id, visual && period.to.slice(0,7)<current ? period.to.slice(0,7) : current);
   const saved = settings.data?.dashboards || (books.data?.connected.length ? {hidden:['freeagent_pnl','performance','vacancies','project_costs','cashflow']} : undefined);
   const hidden = hiddenReports(saved);
   const toggle = async (id) => {
@@ -280,9 +295,9 @@ function FinanceOverview({ filter, period, picker, onDefaultDates }) {
   };
   const phone = usePhone();
   const today = useShowOnToday('finance:figures');
-  const noFigures = !books.data || hidden.includes('kpis') || (!books.data.connected.length && !books.data.totals.income && !books.data.totals.costs);
+  const noFigures = visual || !books.data || hidden.includes('kpis') || (!books.data.connected.length && !books.data.totals.income && !books.data.totals.costs);
   const header = <PageHeader title="Finance" info="Mirrored from FreeAgent" actions={!phone && !noFigures && <><ReportEdit id="finance:figures" title="Finance figures" />{!phone && <ShowOnToday id="finance:figures" />}</>}
-    menu={[...report.items, !noFigures && phone && { ...today, icon: 'home' }, session.isOwner && { label: 'Customise', onClick: () => setCustomising(true) }]} />;
+    menu={[...report.items, !noFigures && phone && { ...today, icon: 'home' }, { label: 'Customise', onClick: () => setCustomising(true) }]} />;
 
   if (books.loading || (settings.loading && !settings.data)) return <>{header}<div className="space-y-4"><SkeletonStats count={4} /><SkeletonTable rows={5} cols={4} /></div></>;
   if (books.error) return <div className="space-y-3 sm:space-y-4">{header}{picker}<ErrorNotice error={books.error} onRetry={books.reload} /></div>;
@@ -294,7 +309,7 @@ function FinanceOverview({ filter, period, picker, onDefaultDates }) {
 
   const b = books.data;
   const noBooks = !b.connected.length && !b.totals.income && !b.totals.costs;
-  const allCards = [
+  const allCards = visual ? [] : [
     !noBooks && !hidden.includes('kpis') && { key: 'kpis', id: 'finance:figures', wide: true, node: <BooksCard id="finance:figures" {...{ b, period, filter }} /> },
     !noBooks && !hidden.includes('pnl_months') && { key: 'pnl_months', id: 'finance:months', wide: false, node: <BooksCard id="finance:months" {...{ b, period, filter }} /> },
     !noBooks && !hidden.includes('rent_by_property') && { key: 'rent_by_property', id: 'finance:properties', wide: false, node: <BooksCard id="finance:properties" {...{ b, period, filter }} /> },
@@ -328,8 +343,12 @@ function FinanceOverview({ filter, period, picker, onDefaultDates }) {
   return (
     <div ref={report.area} className="space-y-3 sm:space-y-4">
       {header}
-      <SyncBar books={b} onSynced={() => { books.reload(); vacancies.reload(); position.reload(); }}>{picker}</SyncBar>
-      {noBooks ? (
+      <SyncBar books={b} onSynced={() => { books.reload(); vacancies.reload(); position.reload(); }}>{visual && properties.length>0 && session.can('properties') && <Picker aria-label="Filter finance by property" className="max-w-40" value={property} onChange={e=>setProperty(e.target.value)}>
+        <option value="">All properties</option>
+        {properties.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+      </Picker>}{picker}</SyncBar>
+      {visual ? <FinanceVisual filter={scope} key={JSON.stringify([scope,period.key,b.connected.map(c=>c.last_sync_at)])}
+        {...{b,period,config,save,position}}/> : noBooks ? (
         <Answer label="Your money" title="Connect FreeAgent to see your profit, costs and cash" body="Your books stay in FreeAgent and are read from there."
           actions={session.isOwner && <Button href="#/settings/freeagent">Connect FreeAgent</Button>} />
       ) : <>
@@ -368,12 +387,14 @@ function FinanceOverview({ filter, period, picker, onDefaultDates }) {
       )}
       {customising && (
         <Modal open title="Customise Overview" onClose={() => setCustomising(false)}>
-          <fieldset>
+          <ErrorNotice error={saveError}/>
+          <Toggle label="Visual overview" checked={visual} onChange={()=>save({...config,enabled:!visual})}/>
+          {visual ? <VisualSettings config={config} save={save}/> : session.isOwner && <fieldset>
             <legend className="mb-1 text-sm font-medium">Show</legend>
             {OVERVIEW_REPORTS.map((r) => (
               <div key={r.id} className="py-1"><Toggle label={r.label} checked={!hidden.includes(r.id)} onChange={() => toggle(r.id)} /></div>
             ))}
-          </fieldset>
+          </fieldset>}
           <DefaultDates className="mt-3 border-t border-line pt-3" onSaved={onDefaultDates} />
         </Modal>
       )}
