@@ -38,16 +38,21 @@ jobs:
           # A release that already advances the manifest supplies its own version.
           before=$(git show "$MERGED^1:package.json" | jq -r .version)
           after=$(git show "$MERGED:package.json" | jq -r .version)
-          if [ "$before" != "$after" ]; then exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           for attempt in 1 2 3 4 5 6; do
             git fetch origin main
             git switch --detach origin/main
-            if [ -n "$(git log -1 --format=%H --grep="^NectarOS release for PR #$PR$" origin/main -- package.json)" ]; then exit 0; fi
-            version=$(node scripts/bump-version.mjs "$RUNNER_TEMP/pr.json")
-            git add package.json package-lock.json
-            git commit -m "Release v$version" -m "NectarOS release for PR #$PR"
+            node scripts/changelog.mjs "$RUNNER_TEMP/pr.json"
+            git add src/lib/changelog.json
+            subject="Update changelog for PR #$PR"
+            if [ "$before" = "$after" ] && [ -z "$(git log -1 --format=%H --grep="^NectarOS release for PR #$PR$" origin/main -- package.json)" ]; then
+              version=$(node scripts/bump-version.mjs "$RUNNER_TEMP/pr.json")
+              git add package.json package-lock.json
+              subject="Release v$version"
+            fi
+            if git diff --cached --quiet; then exit 0; fi
+            git commit -m "$subject" -m "NectarOS release for PR #$PR"
             if git push origin HEAD:main; then exit 0; fi
             sleep "$((attempt * 2))"
           done

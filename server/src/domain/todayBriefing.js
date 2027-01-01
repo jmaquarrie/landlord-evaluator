@@ -11,7 +11,7 @@ import { can } from './areaRules.js';
 import { bookLines } from './books.js';
 import { headroom, projectFunding } from './capital.js';
 import { badRequest } from './errors.js';
-import { isIncome, isRentPosting } from './ledgerPolicy.js';
+import { isIncome, performanceLine } from './ledgerPolicy.js';
 import { netWorth } from './networth.js';
 import { upcomingLoanRenewals, weekKeyOf } from './review.js';
 import { latestSettings } from './settings.js';
@@ -90,9 +90,10 @@ export async function todayBriefing(
 
   const activeEntities = (
     await db.query(
-      requestedEntityIds
-        ? 'SELECT id, name, kind, color, cash_balance, cash_balance_on FROM entities WHERE archived_at IS NULL AND id = ANY($1) ORDER BY name'
-        : 'SELECT id, name, kind, color, cash_balance, cash_balance_on FROM entities WHERE archived_at IS NULL ORDER BY name',
+      `SELECT e.id, e.name, e.kind, e.color, e.cash_balance, e.cash_balance_on,
+              f.entity_id AS connected, f.last_sync_at, (f.last_error IS NOT NULL OR f.books_note IS NOT NULL) AS sync_issue
+         FROM entities e LEFT JOIN freeagent_connections f ON f.entity_id=e.id
+        WHERE e.archived_at IS NULL ${requestedEntityIds ? 'AND e.id = ANY($1)' : ''} ORDER BY e.name`,
       requestedEntityIds ? [requestedEntityIds] : [],
     )
   ).rows;
@@ -100,7 +101,7 @@ export async function todayBriefing(
   const ids = activeEntities.map((e) => e.id);
   if (!ids.length) {
     return {
-      asOf: on,
+      asOf: on, profit: null, sources: [],
       month: curYm,
       scope: { type: scopeType, id: scopeId, label: scopeLabel },
       totals: {
@@ -150,7 +151,7 @@ export async function todayBriefing(
     netWorth(db, { at: on, entityIds: ids }),
     projectFunding(db, ids, on),
     latestSettings(db, on),
-    bookLines(db, { ids, from: m2Start, to: on }),
+    bookLines(db, { ids, from: m2Start, to: on, connected: new Set(activeEntities.filter(e => e.connected).map(e => e.id)) }),
     db.query(
       `SELECT r.id, r.property_id, r.entity_id, r.period_month, r.due_on,
               r.expected_amount, r.received_amount, r.status, p.name AS property_name
@@ -258,8 +259,8 @@ export async function todayBriefing(
   }
   const byEntity = breakdown(nonWaivedRent, rentTotals);
   // Today only counts synced FreeAgent rent. General books may also contain manual income.
-  const postings = lines.filter(l => l.date >= curStart && (!propertyId || l.property_id === propertyId)
-    && l.source === 'freeagent' && isRentPosting(l));
+  const scopedMonth = lines.filter(l => l.date >= curStart && (!propertyId || propertyId === l.property_id));
+  const postings = scopedMonth.filter(l => performanceLine(l, 'rent'));
   const booked = rows => ({ received: round2(rows.reduce((s, l) => s + Number(l.amount), 0)) });
   const finance = postings.length ? { ...booked(postings), byEntity: breakdown(postings, booked) } : null;
   const grace = Number(settings.rent_ledger?.graceDays ?? 5);
@@ -268,7 +269,7 @@ export async function todayBriefing(
   const rentArrears = round2(
     arrearsEntries.reduce((s, r) => s + Math.max(0, (Number(r.expected_amount) || 0) - (Number(r.received_amount) || 0)), 0),
   );
-  const monthly = lines.filter(l=>l.date>=curStart && (!propertyId || propertyId===l.property_id) && l.capital_or_revenue!=='capital');
+  const monthly = scopedMonth.filter(l => performanceLine(l, 'profit'));
   const byOwner=groupBy(monthly,'entity_id');
   const rentByOwner=groupBy(postings,'entity_id');
   const contributions=activeEntities.map(({id,name,color})=>({
@@ -434,6 +435,10 @@ export async function todayBriefing(
 
   return {
     asOf: on,
+    profit: scopedMonth.length ? round2(contributions.reduce((total, row) => total + row.profit, 0)) : null,
+    sources: activeEntities.filter(e => e.connected).map(e => ({
+      id: e.id, name: e.name, syncedAt: e.last_sync_at, issue: e.sync_issue,
+    })),
     month: curYm,
     scope: { type: scopeType, id: scopeId, label: scopeLabel },
     totals,

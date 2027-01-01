@@ -1,3 +1,5 @@
+import { SelectVisible, InboxActions, useInboxBatch } from '../components/InboxBatch.jsx';
+import { watchFallback } from '../refreshFallback.js';
 import { InlineNote } from '../components/Activity.jsx';
 import { csvCell } from '../../lib/csv.js';
 import { useInboxCounts } from '../inboxCounts.js';
@@ -45,7 +47,7 @@ import FormModal, { Fields, More } from '../components/FormModal.jsx';
 const PROVIDER_META = {
   vapi: { label: 'Vapi', cls: 'bg-brand-soft text-brand border-brand/25' },
   device: { label: 'Device', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
-  telnyx: { label: 'Browser', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  telnyx: { label: 'Telnyx', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   mock: { label: 'Simulated', cls: 'bg-paper text-muted border-line' },
 };
 
@@ -63,8 +65,8 @@ const CATEGORY_OPTIONS = [
 
 const PROVIDER_OPTIONS = [
   { value: '', label: 'All sources' },
-  { value: 'vapi', label: 'Vapi (AI voice)' },
-  { value: 'telnyx', label: 'Browser calls' },
+  { value: 'vapi', label: 'Vapi calls & SMS' },
+  { value: 'telnyx', label: 'Telnyx calls & SMS' },
   { value: 'device', label: 'Device calls' },
   { value: 'mock', label: 'Simulated' },
 ];
@@ -84,7 +86,7 @@ function telHref(phone) {
 
 function callerAttribution(call) {
   const prov = String(call?.provider || 'mock').toLowerCase();
-  const provLabel = prov === 'vapi' ? 'Vapi' : prov === 'device' ? 'Device' : prov === 'telnyx' ? 'Browser' : 'Simulated';
+  const provLabel = prov === 'vapi' ? 'Vapi' : prov === 'device' ? 'Device' : prov === 'telnyx' ? 'Telnyx' : 'Simulated';
   if (call?.direction === 'inbound') {
     const handler = call?.assistant_name || (prov === 'vapi' ? 'Vapi AI' : prov === 'device' ? (call?.resolved_initiated_by || 'You') : 'Simulated AI');
     return { verb: 'Answered by', who: handler, source: provLabel };
@@ -224,29 +226,22 @@ function CallsInboxView({ routeCallId }) {
   }, [callsLoad, summaryLoad]);
 
   const [checked,check]=useState([]);
-  const [batchBusy,setBatchBusy]=useState(false);
+
   const picked=items.filter(c=>checked.includes(c.id));
   useEffect(()=>{check([]);},[listParams]);
-  useEffect(()=>{
-    // A scheduled call becomes active without waiting for another server write.
-    const timer=setInterval(()=>{if(!document.hidden) callsLoad.reload();},60000);
-    return ()=>clearInterval(timer);
-  },[listParams]);
-  async function batch(patch){
-    if(batchBusy)return;
-    setBatchBusy(true);
-    const failed=[];
-    try{
-      for(const call of picked){
-        try{await api.patch('/api/calls/'+call.id,patch);}
-        catch{failed.push(call.id);}
-      }
-      check(failed);
-      if(failed.length)showToast(failed.length+' calls could not be updated.',{tone:'danger'});
-      if(picked.some(c=>c.id===selectedId)&&!failed.includes(selectedId)){setSelectedId(null);if(routeCallId)navigate('/calls');}
-      await reloadAll();
-    }finally{setBatchBusy(false);}
-  }
+  const hasReminders = Boolean(summary.nextReminder);
+  useEffect(() => watchFallback(callsLoad.reload, { timed: hasReminders }), [callsLoad.reload, hasReminders]);
+  const {busy:batchBusy, run, bar} = useInboxBatch({
+    keyOf: c => c.id, checked: check, refresh: reloadAll,
+    write: async (c, patch) => {
+      await api.patch('/api/calls/'+c.id, patch);
+      return { inbox_state:c.inbox_state, remind_at:c.remind_at || null };
+    },
+    after: changed => {
+      if (changed.some(c => c.id === selectedId)) { setSelectedId(null); if (routeCallId) navigate('/calls'); }
+    },
+  });
+  const batch = patch => run(picked, () => patch);
   const handleSyncVapi = async () => {
     setSyncing(true);
     setError(null);
@@ -344,6 +339,7 @@ function CallsInboxView({ routeCallId }) {
         <div className="lg:grid lg:min-h-[calc(100dvh-160px)] lg:grid-cols-[360px_minmax(0,1fr)]">
           {/* LEFT PANE: Call list */}
           <aside className={cx('min-w-0 lg:max-h-[calc(100dvh-160px)] lg:overflow-y-auto lg:border-r lg:border-line', selectedId && 'hidden lg:block')}>
+            {bar}
             {items.length > 0 && <InboxCount n={items.length} one={media==="sms"?"text":media==="calls"?"call":"item"} />}
             {callsLoad.loading && !callsLoad.data ? (
               <SkeletonList rows={5} className="border-0 shadow-none" />
@@ -363,10 +359,12 @@ function CallsInboxView({ routeCallId }) {
               </div>
             ) : (
               <><div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 text-xs">
-                <label><input type="checkbox" disabled={batchBusy} checked={items.length>0&&picked.length===items.length} onChange={e=>check(e.target.checked?items.map(c=>c.id):[])}/> {picked.length || 'Select all'}</label>
+                <SelectVisible ids={items.map(c => c.id)} count={picked.length} label="Select all calls and messages" disabled={batchBusy} onChange={check} />
+                {picked.length || 'Select all'}
                 {picked.length>0 && <>
-                  <Button disabled={batchBusy} onClick={()=>batch({inbox_state:'archived'})}>Archive</Button>
-                  <RemindMenu disabled={batchBusy} onPick={at=>batch({remind_at:at,inbox_state:'new'})}/>
+                  <InboxActions busy={batchBusy} label={bucket==='archived' ? 'Restore' : 'Archive'}
+                    archive={() => batch({inbox_state:bucket==='archived' ? 'read' : 'archived'})}
+                    remind={at => batch({remind_at:at,inbox_state:'new'})} />
                   {bucket==='later' && <Button disabled={batchBusy} onClick={()=>batch({remind_at:null})}>Show now</Button>}
                 </>}
               </div>
@@ -501,7 +499,7 @@ function SmsDetail({id,back,changed}) {
     {sms && <>
       <InlineNote type="sms" id={sms.id} />
       <p className="font-semibold">{sms.direction==='inbound'?'From':'To'} {sms.contact_phone}</p>
-      <p className="text-xs text-muted">{new Date(sms.started_at).toLocaleString('en-GB')} · Vapi</p>
+      <p className="text-xs text-muted">{new Date(sms.started_at).toLocaleString('en-GB')} · {PROVIDER_META[sms.provider]?.label}</p>
       <p className="my-4 whitespace-pre-wrap break-words">{sms.summary}</p>
       <div className="flex gap-2">
         <RemindMenu remindAt={sms.remind_at} onPick={at=>save({inbox_state:'new',remind_at:at})}/>

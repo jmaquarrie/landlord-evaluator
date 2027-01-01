@@ -540,6 +540,15 @@ Set it up in **Settings → Recipes & calls → Answer incoming calls in the bro
 - "Someone calls" recipes start from the calls Vapi took, not ones you answered yourself.
 - The microphone needs the https address. A phone rings only while NectarOS is on its screen.
 
+### Receiving texts on your Telnyx number
+
+1. In Settings → Phone and messaging, save the receiving Telnyx number and the public key from the same Telnyx account. SMS works independently of browser ringing and Vapi.
+2. In Telnyx, check inbound SMS capability and assign the number to a messaging profile. Set the profile’s inbound webhook to the HTTPS address copied from **Telnyx calls and incoming SMS**. Use API v2 and POST to `/webhooks/sms/telnyx`. Keep voice routing unchanged. If another service already receives this profile’s events, check that integration before replacing its URL.
+3. Ensure the callback path reaches the server without an interactive sign-in page. The server validates Telnyx signatures, timestamps and the destination number. Keep the rest of the site protected.
+4. Send a new text and check Calls & SMS → Type → SMS. Review the delivery attempt in Telnyx. A 401 suggests checking the public key, clock and reverse proxy. A 400 can mean the receiving number is missing. A successful response can also acknowledge an ignored duplicate, a different destination or a delivery receipt.
+
+Incoming texts enter the inbox and existing SMS recipe handling. This does not retrieve historical texts, download media or change the outbound SMS provider.
+
 ## 24. WhatsApp
 
 Open **Inbox → WhatsApp** to view logged WhatsApp conversations matched by UK/E.164 phone number to contacts and properties. A message you send yourself goes when you press Send, unless **Settings › Message approval** says to ask first. One written through the API with the automation token always waits as a `message` approval (`action: send_whatsapp`).

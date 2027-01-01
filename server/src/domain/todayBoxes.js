@@ -41,7 +41,7 @@ export async function todayBoxes(db, { ids: wanted = [], access, entityId = null
   const countAll = async (sql, params) => (everything ? Number((await db.query(`SELECT count(*) AS n ${sql}`, params)).rows[0].n) : null);
 
   const figures = {
-    'whatsapp:unread': () => count("FROM whatsapp_messages m WHERE m.direction='in' AND m.status='new'",
+    'whatsapp:unread': () => count("FROM whatsapp_messages m WHERE m.direction='in' AND m.status='new' AND (m.remind_at IS NULL OR m.remind_at<=now())",
       { entity: 'm.entity_id', property: 'm.property_id' }),
     'deals:viewings': () => count(`FROM viewings v LEFT JOIN properties p ON p.id = v.property_id LEFT JOIN deals d ON d.id = v.deal_id
         WHERE v.status = 'scheduled' AND v.event_type = 'viewing' AND v.scheduled_for >= $1`,

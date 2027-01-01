@@ -1,3 +1,5 @@
+import { SelectVisible, InboxActions, UndoStrip } from '../components/InboxBatch.jsx';
+import { watchFallback } from '../refreshFallback.js';
 import ComposeEmail from '../components/ComposeEmail.jsx';
 import EmailTimeline from '../components/EmailTimeline.jsx';
 import { emailAfter, replyMailbox, targetName } from '../../lib/emailView.js';
@@ -111,10 +113,8 @@ function Email({ id }) {
     () => { list.reload(); allTags.reload(); setVersion(v => v + 1); },
   ), [list.reload, allTags.reload, counts.reload]);
   // Reminders can fall due without an incoming message. The shared provider refreshes counts.
-  useEffect(() => {
-    const timer = setInterval(() => { if (!document.hidden) list.reload(); }, 60000);
-    return () => clearInterval(timer);
-  }, [list.reload]);
+  const hasReminders = Boolean(counts.data?.later);
+  useEffect(() => watchFallback(list.reload, { timed: hasReminders }), [list.reload, hasReminders]);
   // No mailbox set up yet, which is not the same as nothing left to do. Members can't see the accounts, so not told.
   const noMailbox = session.isOwner && prefs.data?.accounts?.length === 0 && !prefs.data.inboxes?.length;
   const showHermesCheck = prefs.data?.accounts?.length === 0;
@@ -272,12 +272,7 @@ function Email({ id }) {
   const pickedIds = picked.flatMap((e) => e.ids);
   // A row is a conversation, so putting it away or bringing it back moves all of it.
   const bulkRows = (action, message) => bulk({ ids: picked.map((e) => e.id), action, conversation: true }, message, picked.length);
-  const undoBar = undo && (
-    <div role="status" className="flex items-center justify-between gap-2 border-b border-line bg-brand-soft px-3 py-1.5 text-xs text-ink">
-      <span>{undo.message}</span>
-      <TextButton disabled={bulkBusy} onClick={() => bulk({ action: undo.action, items: undo.items })}>Undo</TextButton>
-    </div>
-  );
+  const undoBar = undo && <UndoStrip busy={bulkBusy} message={undo.message} onUndo={() => bulk({ action: undo.action, items: undo.items })} />;
   const laterCount = counts.data?.later || 0;
 
   const compose = session.isOwner && { label: 'New email', onClick: () => setWriting(true) };
@@ -352,20 +347,19 @@ function Email({ id }) {
           <aside className={cx('min-w-0 lg:sticky lg:top-12 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto lg:border-r lg:border-line', selected && 'hidden lg:block')}>
             {(rows.length > 0 || session.isOwner) && (
               <div className="no-scrollbar sticky top-0 z-10 flex min-h-[40px] flex-nowrap items-center gap-2 overflow-x-auto border-b border-line bg-surface px-3 py-1.5 sm:px-4">
-                {rows.length > 0 && <input type="checkbox" aria-label="Select every conversation in the list" className="h-4 w-4 accent-brand"
-                  checked={picked.length === rows.length} ref={(el) => { if (el) el.indeterminate = picked.length > 0 && picked.length < rows.length; }}
-                  onChange={() => setTicked(picked.length === rows.length ? new Set() : new Set(rows.map((e) => e.id)))} />}
+                {rows.length > 0 && <SelectVisible label="Select every conversation in the list" ids={rows.map(e => e.id)}
+                  disabled={bulkBusy} count={picked.length} onChange={ids => setTicked(new Set(ids))} />}
                 {picked.length > 0 ? (
                   <>
                     <span className="text-xs font-semibold tabular-nums text-ink">{picked.length}<span className="sr-only"> selected</span></span>
                     {/* On Drafts, Archive is about the draft; the email itself stays where it is (F-515). */}
                     {status === 'drafts' ? <Button disabled={bulkBusy} onClick={() => bulk({ ids: pickedIds, action: 'archive-drafts' }, 'archived from Drafts', picked.length)}>Archive draft</Button>
                       : status === 'drafts-archived' ? <Button disabled={bulkBusy} onClick={() => bulk({ ids: pickedIds, action: 'restore-drafts' }, 'back in Drafts', picked.length)}>Restore draft</Button>
-                      : status === 'done'
-                      ? <Button disabled={bulkBusy} onClick={() => bulkRows('reopen', 'moved to To do')}>Move to To do</Button>
-                      : <Button disabled={bulkBusy} onClick={() => bulkRows('archive', 'archived')}>Archive</Button>}
-                    <RemindMenu disabled={bulkBusy} remindAt={prefs.data?.remindAt}
-                      onPick={(at) => bulk({ ids: pickedIds, action: 'later', remind_at: at }, `put off until ${remindLabel(at)}`, picked.length)} />
+                      : null}
+                    <InboxActions busy={bulkBusy} remindAt={prefs.data?.remindAt}
+                      label={status === 'done' ? 'Move to To do' : 'Archive'}
+                      archive={status.startsWith('drafts') ? null : () => status === 'done' ? bulkRows('reopen', 'moved to To do') : bulkRows('archive', 'archived')}
+                      remind={at => bulk({ ids: pickedIds, action: 'later', remind_at: at }, 'put off until ' + remindLabel(at), picked.length)} />
                     <IconButton icon="close" label="Clear selection" className="ml-auto" onClick={() => setTicked(new Set())} />
                   </>
                 ) : <>

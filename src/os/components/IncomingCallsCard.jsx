@@ -53,7 +53,7 @@ export default function IncomingCallsCard({ canEdit }) {
     } catch { setMessage(['warning', 'The microphone is blocked for this site. Allow it in your browser, then try again.']); }
   };
   return (
-    <Card title="Answer incoming calls in the browser" info="A call to your Telnyx number rings in every browser where you have NectarOS open. If nobody answers, or none is open, it goes to your Vapi assistant.">
+    <Card title="Telnyx calls and incoming SMS" info="A call to your Telnyx number rings in every browser where you have NectarOS open. If nobody answers, or none is open, it goes to your Vapi assistant.">
       {!form ? <Loading /> : (
         <form onSubmit={save} className="space-y-3">
           <ErrorNotice error={error || load.error} />
@@ -67,6 +67,10 @@ export default function IncomingCallsCard({ canEdit }) {
             <TextInput label="Vapi SIP address" placeholder="sip:your-name@sip.vapi.ai" disabled={!canEdit} value={form.vapiAddress} onChange={change('vapiAddress')} />
             <TextInput label="Telnyx public key" disabled={!canEdit} value={form.publicKey} onChange={change('publicKey')} hint="Proves a request came from Telnyx." />
           </div>
+          <p className="text-sm">For SMS, assign {s.smsNumber || 'your saved Telnyx number'} to a messaging profile in Telnyx. Set its inbound webhook to the address below using API v2. Save the public key above. Browser ringing is optional.</p>
+          <Copy label="SMS webhook" value={s.smsWebhook} />
+          <details>
+            <summary className="cursor-pointer text-sm font-semibold">Voice routing instructions</summary>
           <ol className="list-decimal space-y-1 pl-5 text-xs text-muted">
             <li>Fill in Calls you make in the browser first. Incoming calls use the same key and connection.</li>
             <li>In Vapi, under Phone Numbers, create a free SIP number, give it your inbound assistant, and copy its address here.</li>
@@ -76,8 +80,9 @@ export default function IncomingCallsCard({ canEdit }) {
             <li>In Telnyx, create a TeXML application. Use the webhook address below (method POST) and the bin’s address as the failover URL.</li>
             <li>Last, move your number to that TeXML application. Calls start coming this way straight away.</li>
           </ol>
-          <Copy label="Webhook address" value={s.webhook} />
+          <Copy label="Voice webhook" value={s.webhook} />
           <Copy label="Backup instructions" value={s.fallback} />
+          </details>
           <div className="flex flex-wrap justify-end gap-2">
             <Button onClick={allow}>Allow microphone and alerts</Button>
             <Button type="submit" variant="primary" disabled={!canEdit || busy}>{busy ? 'Saving' : 'Save'}</Button>

@@ -1,3 +1,4 @@
+import { watchFallback } from '../refreshFallback.js';
 import { AskMaestro, Automations, FocusFigures, FocusHeader, Health, Schedule, ScheduleList, TodaySettings } from '../components/TodayFocus.jsx';
 import HiddenReports from '../components/HiddenReports.jsx';
 import { calendarDay, todaySchedule } from '../../lib/calendar.js';
@@ -358,12 +359,15 @@ function Dashboard({ focus }) {
   // One request answers the whole screen; the server decides what needs attention (attention.js).
   const data = useLoad(() => api.get('/api/today', { ...filter, view: focus ? 'focus' : undefined }), `today-${JSON.stringify([filter, day, focus])}`, { remember: true });
   const boxIds = cards.boxes.filter((id) => boxById(id) && canShowBox(session, boxById(id)));
-  const figures = useLoad(() => showFigures ? api.get('/api/today/boxes', { ...filter, ids: [PROFIT_THIS_MONTH, ...boxIds].join(',') }) : null, showFigures && `today-boxes-${JSON.stringify([filter, day, boxIds])}`);
+  // Reuse Performance's scoped snapshot. Only request a separate profit tile without a briefing.
+  const useBriefProfit = showBriefing && !briefing.error && (!briefing.data || 'profit' in briefing.data);
+  const figureIds = useBriefProfit ? boxIds : [PROFIT_THIS_MONTH, ...boxIds];
+  const figures = useLoad(() => showFigures && figureIds.length ? api.get('/api/today/boxes', { ...filter, ids: figureIds.join(',') }) : null, showFigures && `today-boxes-${JSON.stringify([filter, day, figureIds])}`);
   useEffect(()=>{
     const refresh = () => { if(!document.hidden) { data.reload(); figures.reload(); window.dispatchEvent(new Event('nectar:today')); } };
     window.addEventListener('focus',refresh);
-    const interval = setInterval(refresh,60000);
-    return ()=>{window.removeEventListener('focus',refresh);clearInterval(interval);};
+    const stop = watchFallback(refresh);
+    return ()=>{window.removeEventListener('focus',refresh);stop();};
   },[data.reload,figures.reload]);
 
   if (data.loading && !data.data) return <div className="space-y-4"><SkeletonStats count={4} /><SkeletonCards count={3} /></div>;
@@ -381,14 +385,14 @@ function Dashboard({ focus }) {
   </section>;
   const activeDeals = deals.filter((d) => !isInactiveDeal(d, settings)).length;
   const newListingsCount = researchSummary.data?.newCount || 0;
-  const profit = figures.data?.[PROFIT_THIS_MONTH];
+  const profit = useBriefProfit ? briefing.data?.profit : figures.data?.[PROFIT_THIS_MONTH];
   const coming = todaySchedule(work, day);
 
   const tiles = [
     { page: 'deal-inbox', label: 'Opportunities to review', name: 'New opportunities', href: '#/deal-inbox?status=new', value: researchSummary.data ? newListingsCount.toLocaleString('en-GB') : '—', tone: newListingsCount > 0 ? 'accent' : 'neutral',
       hint: researchSummary.error ? 'Couldn’t load' : 'Not looked at yet' },
-    { page: 'finance', label: 'Profit this month', href: '#/finance', value: profit == null ? '—' : money(profit), tone: profit < 0 ? 'danger' : 'neutral',
-      hint: figures.error ? 'Couldn’t load' : profit === null ? 'Nothing booked yet' : 'Income less running costs' },
+    { page: 'finance', label: 'Profit this month', href: `#/finance/transactions?from=${day.slice(0,7)}-01&to=${day}`, value: profit == null ? '—' : money(profit), tone: profit < 0 ? 'danger' : 'neutral',
+      hint: !useBriefProfit && figures.error ? 'Couldn’t load' : profit === null ? 'Nothing booked yet' : 'Income less running costs' },
     { page: 'deals', label: 'Deal pipeline', href: '#/deals', value: String(activeDeals), tone: 'accent', hint: 'Open board' },
     { page: 'projects', label: 'Live projects', href: '#/tasks', value: String(work.live), hint: work.behind ? 'Some behind plan' : 'On plan' },
     { page: 'email', label: 'Emails waiting', href: '#/email?unread=1', value: waiting?.emails ?? '—', hint: 'Unread emails' },

@@ -635,7 +635,7 @@ export async function listNotifications(
          FROM whatsapp_messages m
          LEFT JOIN contacts c ON c.id = m.contact_id
          LEFT JOIN properties p ON p.id = m.property_id
-        WHERE m.direction = 'in' AND m.status = 'new'${scope}
+        WHERE m.direction = 'in' AND m.status = 'new' AND (m.remind_at IS NULL OR m.remind_at<=now())${scope}
         ORDER BY m.received_at DESC, m.id DESC
         LIMIT 60`,
       params,

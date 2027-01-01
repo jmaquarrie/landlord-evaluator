@@ -48,6 +48,7 @@ export default function DomainSettings() {
   const uses = [
     ['Links in emails, alerts, calendars and sign-in links', app],
     ['Vapi call results', `${app}/webhooks/calls/vapi`],
+    ['Telnyx SMS', `${app}/webhooks/sms/telnyx`],
     ['Telnyx incoming calls', `${app}/webhooks/telnyx/voice`],
     ['Twilio texts', `${app}/webhooks/sms/twilio`],
     ['Incoming email', `${app}/webhooks/email`],

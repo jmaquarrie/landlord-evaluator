@@ -1,3 +1,4 @@
+import { BookLines } from './Behind.jsx';
 import AddBox from './AddBox.jsx';
 import { useState } from 'react';
 import { Button, Glyph, Heading, IconButton, TextBox, Select, TextButton, cx } from '../../components/ui.jsx';
@@ -213,9 +214,9 @@ export function Schedule({ entries, day, dots }) {
   );
 }
 
-function EntityBar({ rows, field, label }) {
+function EntityBar({ rows, field, label, inspect, value }) {
   const [selected, select] = useState(null);
-  const total = rows.reduce((a, r) => a + r[field], 0);
+  const total = value ?? Math.round(rows.reduce((a, r) => a + r[field], 0) * 100) / 100;
   const scale = Math.max(
     rows.reduce((a, r) => a + Math.abs(r[field]), 0),
     1,
@@ -253,7 +254,7 @@ function EntityBar({ rows, field, label }) {
                 onBlur={() => select(null)}
                 onMouseEnter={() => select(r.id)}
                 onMouseLeave={() => select(null)}
-                onClick={() => select(r.id)}
+                onClick={() => inspect ? inspect(r, field, label) : select(r.id)}
               />
             ),
         )}
@@ -272,17 +273,29 @@ function EntityBar({ rows, field, label }) {
 const entityColour = (r,i) => r.color || ['#eb6b36', '#6366f1', '#0891b2', '#ca8a04'][i % 4];
 
 export function Health({ result, expanded, toggle }) {
-  const { rent, occupancy } = result.data || {};
+  const { rent, occupancy, scope, asOf, profit } = result.data || {};
+  const [pick, setPick] = useState(null);
+  const inspect = (entity, side, label) => setPick({
+    title: label + ' · ' + entity.name, entity_id: entity.id, side,
+    from: asOf.slice(0,7) + '-01', to: asOf,
+    property_id: scope?.type === 'property' ? scope.id : undefined,
+  });
   const vacant = occupancy?.vacant || [];
   return (
     <section className="panel min-w-0 p-3 sm:p-4">
-      <PanelTitle title="Portfolio health" href="#/finance" link="Finance" />
+      {pick && <BookLines pick={pick} filter={{entity_id:pick.entity_id}} onClose={() => setPick(null)} />}
+      <PanelTitle title="Portfolio health"  href="#/finance" link="Finance" />
       <ErrorNotice error={result.error} onRetry={result.reload} />
       {result.loading && !rent && <Loading />}
       {rent && (
         <>
-          <EntityBar rows={rent.contributions || []} field="rent" label="Rent collected" />
-          <EntityBar rows={rent.contributions || []} field="profit" label="Profit this month" />
+          <EntityBar rows={rent.contributions || []} field="rent" label="Rent collected" inspect={inspect} value={rent.finance?.received} />
+          {result.data.profit === null ? <p className="mb-3 text-sm">Profit this month · Nothing booked yet</p>
+            : <EntityBar rows={rent.contributions || []} field="profit" label="Profit this month" inspect={inspect} value={profit} />}
+          {result.data.sources?.length > 0 && <details className="mb-3 text-xs text-muted">
+            <summary className="cursor-pointer">{result.data.sources.some(s => s.issue || !s.syncedAt) ? 'Check FreeAgent sync' : 'FreeAgent sync times'}</summary>
+            {result.data.sources.map(s => <p className="mt-1" key={s.id}>{s.name} · {s.syncedAt ? new Date(s.syncedAt).toLocaleString('en-GB') : 'No successful sync'}{s.issue && ' · Check connection or missing entries'}</p>)}
+          </details>}
           {rent.contributions?.length > 0 && <>
             {rent.contributions.every(r => r.equity != null)
               ? <EntityBar rows={rent.contributions} field="equity" label="Equity" />

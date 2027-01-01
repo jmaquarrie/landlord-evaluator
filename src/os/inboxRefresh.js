@@ -1,29 +1,17 @@
-export function watchInbox(email, calls) {
-  let mailTimer, callTimer;
+import { streamConnected, watchFallback } from './refreshFallback.js';
+
+// Event delivery is already coalesced by useLoad. Only poll for time-based changes or missed events.
+export function watchInbox(email, calls, timed = false) {
   function refresh() {
     if (document.hidden) return;
     if (email) email();
     if (calls) calls();
   }
-  // A batch of incoming messages should trigger a single recount.
-  function live({ detail }) {
-    if (document.hidden) return;
-    if (detail?.event === 'email' && email && !mailTimer) {
-      mailTimer = setTimeout(() => { mailTimer = null; if (!document.hidden) email(); }, 300);
-    }
-    if (detail?.event === 'call' && calls && !callTimer) {
-      callTimer = setTimeout(() => { callTimer = null; if (!document.hidden) calls(); }, 300);
-    }
-  }
-  const timer = setInterval(refresh, 60000);
+  const stop = watchFallback(refresh, { timed });
   document.addEventListener('visibilitychange', refresh);
-  window.addEventListener('nectar:live-event', live);
   return () => {
-    clearInterval(timer);
-    clearTimeout(mailTimer);
-    clearTimeout(callTimer);
+    stop();
     document.removeEventListener('visibilitychange', refresh);
-    window.removeEventListener('nectar:live-event', live);
   };
 }
 
@@ -37,7 +25,7 @@ export function watchEmailChanges(read, changed, resume) {
   }
   function start() {
     stop();
-    if (document.hidden) return;
+    if (document.hidden || streamConnected()) return;
     controller = new AbortController();
     const { signal } = controller;
     async function wait() {
@@ -56,9 +44,11 @@ export function watchEmailChanges(read, changed, resume) {
     start();
     if (!document.hidden) resume();
   }
+  window.addEventListener('nectar:stream', start);
   document.addEventListener('visibilitychange', visibility);
   start();
   return () => {
+    window.removeEventListener('nectar:stream', start);
     document.removeEventListener('visibilitychange', visibility);
     stop();
   };

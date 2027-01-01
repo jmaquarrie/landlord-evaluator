@@ -146,3 +146,29 @@ describe('browsers', () => {
     expect(vapiCaller(undefined)).toBeNull();
   });
 });
+
+it('accepts signed inbound SMS for the configured number once, even with browser ringing off', async () => {
+  await settings({on:false});
+  const url = '/webhooks/sms/telnyx';
+  const time = String(Math.floor(Date.now()/1000));
+  const deliver = (to, kind = 'message.received') => {
+    const payload = JSON.stringify({data:{event_type:kind, occurred_at:new Date().toISOString(), payload:{
+      id:'sample-text', direction:'inbound', from:{phone_number:'+447700900200'}, to:[{phone_number:to}], text:'Keys delivered',
+    }}});
+    return app.inject({method:'POST',url,payload,headers:{'content-type':'application/json','telnyx-timestamp':time,
+      'telnyx-signature-ed25519':sign(null,Buffer.from(time+'|'+payload),privateKey).toString('base64')}});
+  };
+  expect((await app.inject({method:'POST',url,payload:{}})).statusCode).toBe(401);
+  await deliver('+441632960001');
+  await deliver('+441632960000','message.finalized');
+  const list = '/api/calls?media=sms&provider=telnyx';
+  expect(await ok('GET',list)).toEqual([]);
+  for (let i=0;i<2;i++) expect((await deliver('+441632960000')).statusCode).toBe(200);
+  expect(await ok('GET',list)).toEqual([expect.objectContaining({provider:'telnyx',summary:'Keys delivered',inbox_state:'new'})]);
+  expect(await ok('GET','/api/calls?media=sms&provider=vapi')).toEqual([]);
+  const mixed = await ok('GET', '/api/calls?media=all&inbox=new');
+  expect(mixed.some(m => m.id === 'sms-telnyx-sample-text')).toBe(true);
+  const before = await ok('GET','/api/calls/summary');
+  await ok('PATCH','/api/calls/sms-telnyx-sample-text',{inbox_state:'archived'});
+  expect((await ok('GET','/api/calls/summary')).unread).toBe(before.unread-1);
+});

@@ -1,6 +1,7 @@
 // What a figure or a bar is made of, in a window over the page (F-585).
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Modal, Segmented } from '../../components/ui.jsx';
+import { money } from '../fields.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, Table } from '../components.jsx';
 import { dayMonth } from '../format.js';
@@ -54,15 +55,17 @@ function Records({ picked, result, run, onClose }) {
 /** The lines in the books behind an income or costs figure. `pick`: { side: 'income' | 'costs', from, to, title, property_id?, category? } */
 export function BookLines({ pick, filter, onClose }) {
   const [side, setSide] = useState(pick.side);
+  const performance = side === 'rent' || side === 'profit';
+  const amount = value => performance ? money(value) : pounds(side === 'income' ? value : -value);
   const query = { ...filter, from: pick.from, to: pick.to, detail: side, ...(pick.property_id && { property_id: pick.property_id }) };
   const load = useLoad(() => api.get('/api/reports/books', query), `lines-${JSON.stringify(query)}`);
   const lines = (load.data?.lines || []).filter((l) => (!pick.category || l.category === pick.category) && (pick.property_id !== null || !l.property_id));
   const total = lines.reduce((t, l) => t + Number(l.amount), 0);
   const list = new URLSearchParams({ from: pick.from, to: pick.to, dir: side === 'income' ? 'in' : 'out', ...(pick.category && { category: pick.category }) });
   return (
-    <Behind title={pick.title} onClose={onClose} open={{ href: `#/finance/transactions?${list}`, label: 'Open in Transactions' }}
-      about={load.data && `${lines.length} ${lines.length === 1 ? 'line' : 'lines'} · ${pounds(side === 'income' ? total : -total)}`}>
-      {!pick.category && (
+    <Behind title={pick.title} onClose={onClose} open={!performance && { href: `#/finance/transactions?${list}`, label: 'Open in Transactions' }}
+      about={load.data && `${lines.length} ${lines.length === 1 ? 'line' : 'lines'} · ${amount(total)}`}>
+      {!performance && !pick.category && (
         <div className="mb-2 px-4"><Segmented label="Money in or costs" value={side} onChange={setSide} options={[{ value: 'income', label: 'Money in' }, { value: 'costs', label: 'Costs' }]} /></div>
       )}
       <div className="px-4"><ErrorNotice error={load.error} onRetry={load.reload} /></div>
@@ -72,7 +75,7 @@ export function BookLines({ pick, filter, onClose }) {
           { key: 'description', label: 'Item', wrap: true, render: (l) => l.description || l.category },
           { key: 'category', label: 'Category' },
           { key: 'property_name', label: 'Property', render: (l) => (l.property_id ? <a className="hover:underline" href={`#/property/${l.property_id}/money`}>{l.property_name}</a> : '—') },
-          { key: 'amount', label: 'Amount', align: 'right', render: (l) => pounds(side === 'income' ? l.amount : -l.amount) },
+          { key: 'amount', label: 'Amount', align: 'right', render: (l) => amount(l.amount) },
         ]} />
       )}
     </Behind>

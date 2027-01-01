@@ -130,3 +130,5 @@ These instructions apply to Codex, Gemini, Antigravity and other contributors.
 - Keep shared calculation modules pure and importable without the API server or provider clients. Specify units, effective dates and rounding. Check a known result through each affected consumer.
 - Use the shared controls in `src/components/ui.jsx`, the existing list and action components and scoped API helpers. Check the changed path on phone and desktop, in both themes. Cover member access and failed requests where relevant.
 - Before reporting a release, verify the target branch and head on GitHub. For stacked work, check that the final changes reached main, including after a squash. Distinguish a tested branch from a deployed version. Keep the automatic patch workflow unless the owner requests a larger version.
+
+Every PR publishes its title to the in-app Changelog on merge into main. Write a short, user-safe title or add a single public "Changelog: …" line in the PR description. The version workflow writes the entry automatically. Never include private record details.

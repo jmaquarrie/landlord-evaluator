@@ -39,7 +39,10 @@ import { timingSafeEqual } from 'node:crypto';
 import { forbidden, requireOwner } from '../domain/access.js';
 import { accessFor, userFromToken, usersExist } from '../domain/auth.js';
 import { audit } from '../domain/audit.js';
-import {listTexts,readText,syncTexts} from '../domain/recipes/vapiSms.js';
+import { fromTelnyx } from '../domain/incomingCalls.js';
+import { directCallSettings } from '../domain/directCalls.js';
+import { publishEvent } from '../domain/events.js';
+import {listTexts,readText,syncTexts,receiveTelnyx} from '../domain/recipes/vapiSms.js';
 import { HttpError, badRequest } from '../domain/errors.js';
 import { newId } from '../domain/ids.js';
 import { getRecord } from '../domain/records.js';
@@ -1845,7 +1848,10 @@ export default async function recipeRoutes(
 
   app.post('/webhooks/sms/:provider', async (req, reply) => {
     const providerName = req.params.provider;
-    if (!['twilio', 'mock'].includes(providerName)) {
+    if (providerName === 'telnyx' && !(await fromTelnyx(db, req))) {
+      return reply.code(401).send({ error: 'Not signed by Telnyx' });
+    }
+    if (!['telnyx', 'twilio', 'mock'].includes(providerName)) {
       throw badRequest(`Unsupported SMS webhook provider: ${providerName}`);
     }
 
@@ -1853,7 +1859,12 @@ export default async function recipeRoutes(
     const providers = await providersFor(false, req);
     let event = null;
 
-    if (providerName === 'twilio') {
+    if (providerName === 'telnyx') {
+      const { fromNumber } = await directCallSettings(db, env);
+      event = await receiveTelnyx(db, req.body?.data, fromNumber);
+      if (!event) return { ok: true };
+      publishEvent('call', { resource: 'calls', method: 'POST' }, { ownerOnly: true });
+    } else if (providerName === 'twilio') {
       const allowUnsigned = env?.ALLOW_UNSIGNED_WEBHOOKS === 'true';
       if (!secrets.twilioAuthToken) {
         if (!allowUnsigned) return reply.code(401).send({ error: 'Twilio auth token is not configured' });

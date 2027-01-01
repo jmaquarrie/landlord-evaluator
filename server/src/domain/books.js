@@ -2,7 +2,7 @@ import { round2 } from '../../../src/lib/finance/payments.js';
 // The books, as FreeAgent has them: lines by month, category and property, bank balances and
 // what is still to explain in FreeAgent. Feeds Finance > Overview, Finance > Transactions and
 // Dashboards. For entities not connected to FreeAgent, the app's own ledger lines are used.
-import { booksEntities, booksLines, isBorrowing, isIncome, isRentPosting } from './ledgerPolicy.js';
+import { booksEntities, booksLines, isBorrowing, isIncome, isRentPosting, performanceLine } from './ledgerPolicy.js';
 
 export async function bookLines(db, { ids, from, to, connected }) {
   connected ??= await booksEntities(db);
@@ -18,6 +18,9 @@ export async function booksReport(db, { from, to, entityIds, detail, propertyId 
   const ids = entityIds || (await db.query('SELECT id FROM entities')).rows.map((r) => r.id);
   const connected = await booksEntities(db);
   const lines = await bookLines(db, { ids, from, to, connected });
+  if (detail === 'rent' || detail === 'profit') {
+    return { lines: lines.filter(l => (!propertyId || propertyId === l.property_id) && performanceLine(l, detail)) };
+  }
   const months = new Map();
   for (let d = new Date(`${from.slice(0, 7)}-01T00:00:00Z`); d.toISOString().slice(0, 10) <= to; d.setUTCMonth(d.getUTCMonth() + 1)) {
     months.set(d.toISOString().slice(0, 7), { month: d.toISOString().slice(0, 7), income: 0, costs: 0, capital: 0 });

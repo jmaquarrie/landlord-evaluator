@@ -54,15 +54,25 @@ test('Focus shows booked rent and signed profit by entity', async ({ page, open 
     const response = await route.fetch();
     const data = await response.json();
     const homes = [{ id: 'home', name: 'House A', received: 250, expected: 1000 }];
+    data.profit = -120;
     data.rent = { contributions:[{id:'one',name:'First owner',rent:900,profit:-120}], received: 250, expected: 1500, collectedPct: 17, byEntity: [
       { id: 'one', name: 'First owner', received: 250, expected: 1000, homes },
       { id: 'two', name: 'Second owner', received: 0, expected: 500, homes: [{ id: 'other', name: 'House B', received: 0, expected: 500 }] },
     ], finance: { received: 900, byEntity: [{ id: 'one', name: 'First owner', received: 900, homes: [] }] } };
     await route.fulfill({ response, json: data });
   });
+  await page.route('**/api/reports/books?**', route => {
+    const query = new URL(route.request().url()).searchParams;
+    if (query.get('entity_id') !== 'one' || query.get('detail') !== 'rent') return route.continue();
+    return route.fulfill({json:{lines:[{id:'payment', date:query.get('to'), amount:900, description:'Agent payout', category:'Rental income'}]}});
+  });
   const errors = await open('/');
   await page.getByRole('button',{name:/First owner · £900/}).click();
-  await expect(page.getByText('First owner · £900',{exact:true})).toBeVisible();
+  const dialog = page.getByRole('dialog', {name:'Rent collected · First owner'});
+  await expect(dialog.getByText('Agent payout')).toBeVisible();
+  await expect(dialog.getByText('1 line · £900')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
   await expect(page.getByRole('button',{name:/First owner.*120 loss/})).toBeVisible();
   await expect(page.getByText('Rent received by entity')).toHaveCount(0);
   await page.getByRole('button',{name:'Expand message'}).click();
