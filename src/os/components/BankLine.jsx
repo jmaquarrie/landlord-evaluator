@@ -50,6 +50,7 @@ const startOf = (part, line) => ({
 
 /** One part of the line. `part` is null for what is still unexplained. */
 function Part({ line, part, onSaved }) {
+  const [repeat,remember]=useState(false);
   const start = startOf(part, line);
   const [form, setForm] = useState(start);
   const [busy, setBusy] = useState(false);
@@ -63,7 +64,7 @@ function Part({ line, part, onSaved }) {
       const body = Object.fromEntries((part ? changed : Object.keys(form)).map((k) => [k, form[k]]));
       if (body.gross_value !== undefined) body.gross_value = Math.sign(line.amount) * Number(body.gross_value);
       if (!part && !body.target) delete body.target;
-      onSaved(await api.patch(`/api/freeagent/bank-lines/${line.id}`, { ...body, ...(part ? { explanation: part.url } : { add: true }) }));
+      onSaved(await api.patch(`/api/freeagent/bank-lines/${line.id}`, { ...body, repeat:repeat && !part && line.repeatable && line.categories.find(c=>c.url===form.category)?.kind==='expense', ...(part ? { explanation: part.url } : { add: true }) }));
     } catch (e) { setError(e); setBusy(false); }
   };
   const name = line.categories.find((c) => c.url === part?.category)?.description;
@@ -73,6 +74,7 @@ function Part({ line, part, onSaved }) {
   const kind = line.targets[0]?.kind === 'property' ? 'Property' : 'Project';
   return (
     <div className="panel-inset space-y-3 p-3">
+      {!part && !form.category && line.suggestion && <TextButton onClick={()=>set('category')(line.suggestion.url)}>Use previous category · {line.suggestion.description}</TextButton>}
       {part?.marked_for_review && <Notice tone="warning">FreeAgent guessed this one. Check it, and save any change.</Notice>}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Category">{(id) => (
@@ -88,6 +90,9 @@ function Part({ line, part, onSaved }) {
         {line.vat && <Select label="VAT rate" value={form.sales_tax_rate} onChange={set('sales_tax_rate')}
           options={[...new Set(['', '0', '5', '20', start.sales_tax_rate])].map((v) => ({ value: v, label: v === '' ? 'Set by category' : `${v}%` }))} />}
       </div>
+      {!part && line.repeatable && line.categories.find(c=>c.url===form.category)?.kind==='expense' &&
+        <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={repeat} onChange={e=>remember(e.target.checked)}/>
+          Automatically explain future expenses in FreeAgent with this category and property when account, bank description and amount match exactly. Applies on scheduled sync from tomorrow.</label>}
       <ErrorNotice error={error} />
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs text-muted">{part?.attachments ? `${part.attachments} file${part.attachments === 1 ? '' : 's'} attached in FreeAgent` : ''}</span>

@@ -2,6 +2,7 @@
 
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
+- [x] Use FreeAgent for connected rent, bank exceptions, category suggestions and optional recurring expense rules. See [Finance](FREEAGENT-FINANCE.md).
 - [x] Resize reports on a 12-column grid across Today, Dashboards and Finance Overview. Drag the bottom corner or use arrow keys. Double-click or press Enter to restore automatic height.
 - [x] Start portal searches near the requested postcode, explain filtered listings and allow longer retries for timed-out sites.
 - [x] Shared Today profit and line items, live refresh with slower fallback, common inbox actions and signed Telnyx SMS intake.

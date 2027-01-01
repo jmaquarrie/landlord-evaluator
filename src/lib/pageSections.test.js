@@ -6,7 +6,7 @@ import { DESTINATIONS, EARLIER_GROUPS, destinationOf } from './destinations.js';
 // still use them, so none may ever be dropped.
 const OLD = {
   property: [PROPERTY_TABS, ['overview', 'floor-plan', 'maintenance', 'tenancy', 'compliance', 'value', 'loans', 'insurance', 'money', 'invoices', 'emails', 'area', 'sell', 'documents', 'activity']],
-  finance: [FINANCE_TABS, ['overview', 'transactions', 'pnl', 'balance-sheet', 'cashflow', 'goals', 'loans', 'insurance', 'invoices', 'statements', 'agents', 'bank', 'capital', 'incorporation']],
+  finance: [FINANCE_TABS, ['overview', 'transactions', 'pnl', 'balance-sheet', 'cashflow', 'goals', 'loans', 'insurance', 'invoices', 'statements', 'agents', 'rent-ledger', 'capital', 'incorporation']],
   deal: [DEAL_TABS, ['brr', 'strategy', 'value-add', 'cashflow', 'long-term', 'viewing', 'evidence', 'files', 'notes', 'who-buys']],
 };
 
@@ -30,6 +30,7 @@ describe('tabs and their sections', () => {
       }
     }
     expect(findSection(FINANCE_TABS, 'networth').section).toBe('balance-sheet');
+    expect(findSection(FINANCE_TABS, 'bank').tab.id).toBe('transactions');
     expect(findSection(FINANCE_TABS, 'ledger').tab.id).toBe('transactions');
     expect(findSection(FINANCE_TABS, 'guarantees')).toMatchObject({ tab: { id: 'borrowing' }, section: 'loans' });
   });
@@ -94,8 +95,8 @@ describe('tabs and their sections', () => {
 });
 
 describe('the main menu', () => {
-  it('keeps groups to six except for the seven separate Finance tabs, and the dashboards on their own above Inbox (F-415)', () => {
-    for (const d of DESTINATIONS) expect(d.ids.length).toBeLessThanOrEqual(d.label === 'Finance' ? 7 : 6);
+  it('keeps groups to six, and the dashboards on their own above Inbox (F-415)', () => {
+    for (const d of DESTINATIONS) expect(d.ids.length).toBeLessThanOrEqual(6);
     expect(DESTINATIONS.find((d) => d.label === 'Finance').ids).toEqual(FINANCE_TABS.map((t) => t.nav));
     expect(DESTINATIONS.slice(0, 2)).toMatchObject([{ label: null, ids: ['today', 'dashboards'] }, { label: 'Inbox' }]);
   });

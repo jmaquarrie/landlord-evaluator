@@ -128,7 +128,7 @@ async function readLedger(client, from, to) {
  */
 export async function mirrorExplanations(db, client, entityId, { accounts, from, to, fetchImpl, cfg, actor = 'owner', oneDay = false }) {
   let cats = (await db.query('SELECT url, description, kind FROM freeagent_categories WHERE entity_id = $1', [entityId])).rows;
-  if (!cats.length && cfg) {
+  if (cfg && (!oneDay || !cats.length)) {
     try {
       await syncCategories(db, cfg, entityId, { fetchImpl });
       cats = (await db.query('SELECT url, description, kind FROM freeagent_categories WHERE entity_id = $1', [entityId])).rows;
@@ -150,7 +150,7 @@ export async function mirrorExplanations(db, client, entityId, { accounts, from,
       }
       sources.set(x.url, x);
       const line = explanationToLine(x, categories);
-      if (line) fromBank.push(line);
+      if (line) fromBank.push({...line,fa_category_url:x.category});
     }
   }
   let lines = fromBank;
@@ -162,20 +162,23 @@ export async function mirrorExplanations(db, client, entityId, { accounts, from,
     for (const kind of ['bills', 'expenses']) {
       if (entries.some((t) => String(t.source_item_url).includes(`/${kind}/`))) for (const x of await client.all(`/v2/${kind}`, kind, { from_date: from, to_date: to })) sources.set(x.url, x);
     }
-    lines = [...ledgerToLines(entries, categories, sources), ...fromBank.filter((l) => l.capital_or_revenue === 'capital')];
+    const categoryByEntry = new Map(entries.map(t=>[t.url,t.category]));
+    lines = [...ledgerToLines(entries, categories, sources).map(l=>({...l,fa_category_url:categoryByEntry.get(l.external_ref)})),
+      ...fromBank.filter(l=>l.capital_or_revenue==='capital')];
   } catch (err) {
     if (oneDay && !(await db.query('SELECT books_note FROM freeagent_connections WHERE entity_id = $1', [entityId])).rows[0]?.books_note) throw err;
     note = `Bank lines only, so bills and out-of-pocket costs are missing: ${err.message}`;
   }
   for (const line of lines) {
+    const source = sources.get(line.external_ref.split('#')[0]);
     seen.add(line.external_ref);
     const r = await db.query(
-      `INSERT INTO ledger_lines (id, entity_id, date, amount, category, capital_or_revenue, source, external_ref, description, external_target, flow)
-       VALUES ($1, $2, $3, $4, $5, $6, 'freeagent', $7, $8, $9, $10)
+      `INSERT INTO ledger_lines (id, entity_id, date, amount, category, capital_or_revenue, source, external_ref, description, external_target, flow, fa_category_url, fa_transaction_url)
+       VALUES ($1, $2, $3, $4, $5, $6, 'freeagent', $7, $8, $9, $10, $11, $12)
        ON CONFLICT (source, external_ref) WHERE external_ref IS NOT NULL AND source = 'freeagent'
-       DO UPDATE SET date = $3, amount = $4, category = $5, capital_or_revenue = $6, description = $8, external_target = $9, flow = $10, entity_id = $2, updated_at = now()
+       DO UPDATE SET date = $3, amount = $4, category = $5, capital_or_revenue = $6, description = $8, external_target = $9, flow = $10, fa_category_url=$11, fa_transaction_url=$12, entity_id = $2, updated_at = now()
        RETURNING (xmax = 0) AS inserted`,
-      [newId(), entityId, line.date, line.amount, line.category, line.capital_or_revenue, line.external_ref, line.description, line.external_target, line.flow],
+      [newId(), entityId, line.date, line.amount, line.category, line.capital_or_revenue, line.external_ref, line.description, line.external_target, line.flow, line.fa_category_url || source?.category || null, source?.bank_transaction || null],
     );
     if (r.rows[0]?.inserted) added++;
     else updated++;

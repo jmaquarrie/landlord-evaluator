@@ -183,6 +183,8 @@ describe('per-entity access', () => {
     expect((await call('GET', '/api/config/lists', null, 'spouse')).status).toBe(200);
     expect((await call('POST', `/api/properties/${ids.houseA}/transfer`, { entity_id: ids.company, date: '2026-06-01' }, 'spouse')).status).toBe(403);
     // Invoices, FreeAgent P&L, email maintenance and field stars are owner-only too.
+    expect((await call('GET','/api/freeagent/expense-rules',null,'spouse')).status).toBe(403);
+    expect((await call('DELETE','/api/freeagent/expense-rules/test',null,'spouse')).status).toBe(403);
     expect((await call('GET', `/api/freeagent/invoices?property_id=${ids.houseA}`, null, 'spouse')).status).toBe(403);
     expect((await call('POST', '/api/freeagent/invoices', { property_id: ids.houseA, items: [] }, 'spouse')).status).toBe(403);
     expect((await call('GET', `/api/freeagent/pnl?entity_id=${ids.company}`, null, 'spouse')).status).toBe(403);

@@ -4,7 +4,7 @@ export const isIncome = (l) => (l.flow ? l.flow === 'income' : Number(l.amount) 
 
 // Signed rent postings include refunds. A linked rent schedule is not a second receipt.
 export const isRentPosting = l => l.capital_or_revenue !== 'capital' && isIncome(l)
-  && /\brent(?:al|s)?\b/i.test(l.category || '');
+  && (l.rent_category ?? /\brent(?:al|s)?\b/i.test(l.category || ''));
 
 /** Money borrowed or paid back. FreeAgent has it beside what was spent on a property, but it is not spending. */
 export const isBorrowing = (l) => /\b(loan|mortgage)s?\b/i.test(l.category || '');

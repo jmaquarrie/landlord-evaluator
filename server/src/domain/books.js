@@ -2,16 +2,25 @@ import { round2 } from '../../../src/lib/finance/payments.js';
 // The books, as FreeAgent has them: lines by month, category and property, bank balances and
 // what is still to explain in FreeAgent. Feeds Finance > Overview, Finance > Transactions and
 // Dashboards. For entities not connected to FreeAgent, the app's own ledger lines are used.
+import { setting } from './settings.js';
 import { booksEntities, booksLines, isBorrowing, isIncome, isRentPosting, performanceLine } from './ledgerPolicy.js';
 
 export async function bookLines(db, { ids, from, to, connected }) {
   connected ??= await booksEntities(db);
-  return ids.length ? booksLines((await db.query(
-    `SELECT l.id, l.entity_id, l.property_id, l.date, l.amount, l.category, l.capital_or_revenue, l.source, l.description, l.flow, l.property_by, p.name AS property_name
-       FROM ledger_lines l LEFT JOIN properties p ON p.id = l.property_id
+  const mappings = (await setting(db,'freeagent_categories'))?.map || {};
+  const lines = ids.length ? booksLines((await db.query(
+    `SELECT l.id, l.entity_id, l.property_id, l.date, l.amount, l.category, l.capital_or_revenue, l.source, l.description, l.flow, l.property_by, l.fa_category_url, fc.nominal_code, t.id AS bank_id, p.name AS property_name
+       FROM ledger_lines l LEFT JOIN properties p ON p.id = l.property_id AND p.entity_id=l.entity_id
+       LEFT JOIN freeagent_categories fc ON fc.entity_id=l.entity_id AND fc.url=l.fa_category_url
+       LEFT JOIN bank_transactions t ON t.entity_id=l.entity_id AND t.external_url=l.fa_transaction_url
       WHERE l.date >= $1 AND l.date <= $2 AND l.entity_id = ANY($3) ORDER BY l.date DESC`,
     [from, to, ids],
   )).rows, connected) : [];
+  for (const line of lines) {
+    const codes = Object.entries(mappings[line.entity_id] || {}).filter(([key])=>/^rent(?:al)?(?: income)?$/i.test(key)).map(([,code])=>code);
+    if (line.fa_category_url && codes.length) line.rent_category = codes.includes(line.fa_category_url) || codes.includes(line.nominal_code);
+  }
+  return lines;
 }
 
 export async function booksReport(db, { from, to, entityIds, detail, propertyId }) {
@@ -61,8 +70,9 @@ export async function booksReport(db, { from, to, entityIds, detail, propertyId 
        FROM bank_accounts a WHERE a.entity_id = ANY($1) ORDER BY a.name`, [ids],
   )).rows : [];
   const unexplained = ids.length ? (await db.query(
-    `SELECT count(*)::int AS n, coalesce(sum(abs(unexplained_amount)), 0) AS total FROM bank_transactions
-      WHERE entity_id = ANY($1) AND coalesce(unexplained_amount, 0) <> 0`, [ids],
+    `SELECT count(*)::int AS n, coalesce(sum(abs(unexplained_amount)), 0) AS total,
+      (SELECT sum(amount) FROM bank_transactions WHERE entity_id=ANY($1) AND dated_on BETWEEN $2 AND $3) AS movement
+      FROM bank_transactions WHERE entity_id = ANY($1) AND coalesce(unexplained_amount, 0) <> 0`, [ids,from,to],
   )).rows[0] : { n: 0, total: 0 };
   const sync = ids.length ? (await db.query(
     'SELECT entity_id, company_name, last_sync_at, last_error, books_note, subdomain FROM freeagent_connections WHERE entity_id = ANY($1)', [ids],
@@ -71,6 +81,7 @@ export async function booksReport(db, { from, to, entityIds, detail, propertyId 
     from,
     to,
     connected: sync,
+    bankMovement: propertyId || unexplained.movement==null ? null : Number(unexplained.movement),
     notConnected: ids.filter((id) => !connected.has(id)),
     totals: { income: round2(income), costs: round2(costs), net: round2(income - costs), capital: round2(capital) },
     months: [...months.values()].map((m) => ({ ...m, income: round2(m.income), costs: round2(m.costs), capital: round2(m.capital), net: round2(m.income - m.costs) })),
@@ -112,10 +123,13 @@ export async function bankLines(db, { entityIds, from = null, to = null, q = nul
     where.push(`(t.description ILIKE $${p} OR t.category ILIKE $${p})`);
   }
   if (status === 'unexplained') where.push('coalesce(t.unexplained_amount, 0) <> 0');
-  if (status === 'explained') where.push('coalesce(t.unexplained_amount, 0) = 0');
+  if (status === 'explained') where.push('t.unexplained_amount = 0');
   return (await db.query(
     `SELECT t.id, t.entity_id, t.dated_on, t.amount, t.description, t.category, t.unexplained_amount, t.external_url,
-            a.name AS account_name, c.subdomain
+            a.name AS account_name, c.subdomain,
+            (SELECT string_agg(DISTINCT p.name, ', ' ORDER BY p.name) FROM ledger_lines l
+             JOIN properties p ON p.id=l.property_id AND p.entity_id=l.entity_id
+             WHERE l.entity_id=t.entity_id AND l.fa_transaction_url=t.external_url) AS property_name
        FROM bank_transactions t JOIN bank_accounts a ON a.id = t.bank_account_id
        LEFT JOIN freeagent_connections c ON c.entity_id = t.entity_id
       WHERE ${where.join(' AND ')} ORDER BY t.dated_on DESC, t.id LIMIT ${Math.min(Number(limit) || 500, 5000)}`,

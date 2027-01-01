@@ -38,8 +38,8 @@ const ACCOUNTS = {
     company: { name: 'Company B Ltd', type: 'UkLimitedCompany' },
     bank_accounts: [{ url: `${BASE}/v2/bank_accounts/2`, name: 'Company current', currency: 'GBP', current_balance: '9000.0' }],
     tx: [
-      { url: `${BASE}/v2/bank_transactions/21`, dated_on: '2026-12-04', amount: '609.8', description: 'SAMPLE LETTINGS' },
-      { url: `${BASE}/v2/bank_transactions/22`, dated_on: '2026-12-04', amount: '609.8', description: 'Other payer, same amount, outside window?' },
+      { url: `${BASE}/v2/bank_transactions/21`, dated_on: '2026-12-04', amount: '609.8', unexplained_amount: '609.8', description: 'SAMPLE LETTINGS' },
+      { url: `${BASE}/v2/bank_transactions/22`, dated_on: '2026-12-04', amount: '609.8', unexplained_amount: '609.8', description: 'Other payer, same amount, outside window?' },
     ],
   },
 };
@@ -352,6 +352,8 @@ describe('FreeAgent', () => {
 
     // Any other line: one category, chosen by you.
     const phone = (await db.query("SELECT id FROM bank_transactions WHERE description = 'Phone'")).rows[0];
+    expect((await call('POST', `/api/freeagent/transactions/${phone.id}/explain`, { category: 'Repairs' })).body.error).toMatch(/Already explained/);
+    await db.query("UPDATE bank_transactions SET fa_explained=false, unexplained_amount=amount WHERE id=$1",[phone.id]);
     expect((await call('POST', `/api/freeagent/transactions/${phone.id}/explain`, {})).body.error).toMatch(/Pick a category/);
     const b = await call('POST', `/api/freeagent/transactions/${phone.id}/explain`, { category: 'Repairs' });
     expect(b.body.payload.explanations[0]).toMatchObject({ gross_value: -40, appCategory: 'Repairs' });

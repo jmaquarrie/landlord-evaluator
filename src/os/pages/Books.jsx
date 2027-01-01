@@ -195,7 +195,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const datesIn = (query) => ({ from: DAY.test(query.from || '') ? query.from : '', to: DAY.test(query.to || '') ? query.to : '' });
 
 /** Finance > Transactions: every bank line FreeAgent has. An owner can change how each is explained; it is saved in FreeAgent. */
-export function Transactions({ picker, filter, period }) {
+export function Transactions({ picker, filter, period, review }) {
   const initialQuery = hashQuery();
   const session = useSession();
   // Dates typed here, or a month picked on the Overview chart, win over the page's own period (F-388).
@@ -206,7 +206,7 @@ export function Transactions({ picker, filter, period }) {
   const [problem, setProblem] = useState(null);
   const chart = useLoad(() => (session.isOwner ? api.get('/api/freeagent/categories') : []), `fa-cats-${session.isOwner}`);
   const categoriesOf = (id) => chart.data?.find((e) => e.id === id)?.categories;
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState(review || initialQuery.review ? 'unexplained' : '');
   const [dir, setDir] = useState(() => (initialQuery.dir === 'out' || initialQuery.dir === 'in' ? initialQuery.dir : ''));
   const [category, setCategory] = useState(() => initialQuery.category || '');
   const [q, setQ] = useState(() => initialQuery.q || '');
@@ -215,6 +215,7 @@ export function Transactions({ picker, filter, period }) {
   useEffect(() => {
     const sync = () => {
       const next = hashQuery();
+      setStatus(next.review ? 'unexplained' : '');
       setDir(next.dir === 'out' || next.dir === 'in' ? next.dir : '');
       setCategory(next.category || '');
       setDates(datesIn(next));
@@ -223,8 +224,9 @@ export function Transactions({ picker, filter, period }) {
     return () => window.removeEventListener('hashchange', sync);
   }, []);
 
-  const key = `${JSON.stringify(filter)}-${from}-${to}-${status}-${term}`;
-  const lines = useLoad(() => api.get('/api/reports/bank-lines', { ...filter, from, to, status: status || undefined, q: term || undefined, limit: 5000 }), `bank-${key}`);
+  const allDates=status==='unexplained' && !dates.from && !dates.to;
+  const key = JSON.stringify([filter,from,to,status,term,allDates]);
+  const lines = useLoad(() => api.get('/api/reports/bank-lines', { ...filter, from:allDates?undefined:from, to:allDates?undefined:to, status: status || undefined, q: term || undefined, limit: 5000 }), `bank-${key}`);
   const books = useBooks(filter, period);
   const rawRows = lines.data || [];
   const rows = rawRows.filter((r) => {
@@ -237,8 +239,7 @@ export function Transactions({ picker, filter, period }) {
   const outSum = rows.filter((r) => r.amount < 0).reduce((t, r) => t - Number(r.amount), 0);
   const recategorised = (line, result, error) => {
     setProblem(error || (result?.warning ? { message: result.warning } : null));
-    if (result?.line) lines.setData((all) => all.map((r) => (r.id === line.id ? { ...r, ...result.line } : r)));
-    else lines.reload();
+    lines.reload();
     books.reload();
   };
   const dateLabel = dates.from && dates.to
@@ -250,7 +251,12 @@ export function Transactions({ picker, filter, period }) {
         : '';
   return (
     <div className="space-y-3 sm:space-y-4">
-      {books.data ? <SyncBar books={books.data} onSynced={() => { books.reload(); lines.reload(); }}>{picker}</SyncBar> : picker}
+      {books.data ? <SyncBar books={books.data} onSynced={() => { books.reload(); lines.reload(); chart.reload(); }}>{allDates ? 'All dates · outstanding items' : picker}</SyncBar> : picker}
+      <div className="flex flex-wrap gap-2">
+        {['All','Money in','Money out','Needs review'].map((label,i)=><Button key={label} variant={(i===3?status==='unexplained':!status && dir===['','in','out'][i])?'primary':'secondary'}
+          onClick={()=>{setStatus(i===3?'unexplained':''); setDir(['','in','out',''][i]);setCategory('');if(i===3){setDates({from:'',to:''});setQ('');}}}>
+          {label}{i===3 && books.data ? ' · '+books.data.unexplained.count : ''}</Button>)}
+      </div>
       <ListFrame>
         <ListBar first={false}
           filters={[
@@ -298,11 +304,12 @@ export function Transactions({ picker, filter, period }) {
             columns={[
               { key: 'dated_on', label: 'Date', render: (t) => <span className="whitespace-nowrap">{dayMonth(t.dated_on)}</span> },
               { wrap: true, className: 'min-w-[200px]', key: 'description', label: 'Description', render: (t) => <div className="min-w-[180px]"><div>{t.description || '—'}</div><div className="text-xs text-muted">{t.account_name}</div></div> },
+              { key:'property_name', label:'Property', render:t=>t.property_name || '—' },
               { key: 'category', label: 'Category', render: (t) => <CategoryCell line={t} categories={categoriesOf(t.entity_id)} onSaved={recategorised} onOpen={(l) => setOpen(l.id)} /> },
               { key: 'entity', label: 'Entity', render: (t) => <EntityChip id={t.entity_id} /> },
               { key: 'status', label: 'In FreeAgent', render: (t) => (Number(t.unexplained_amount) ? (
-                <a href={t.subdomain ? `https://${t.subdomain}.freeagent.com/bank_accounts` : 'https://login.freeagent.com'} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}><Tag tone="warning">To explain ↗</Tag></a>
-              ) : <Tag tone="success">Explained</Tag>) },
+                session.isOwner ? <Button onClick={e=>{e.stopPropagation();setOpen(t.id);}}>Explain {gbp2(Math.abs(t.unexplained_amount))}</Button> : <a href={t.subdomain ? `https://${t.subdomain}.freeagent.com/bank_accounts` : 'https://login.freeagent.com'} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}><Tag tone="warning">To explain ↗</Tag></a>
+              ) : t.unexplained_amount==null ? <Tag>Unknown</Tag> : <Tag tone="success">Explained</Tag>) },
               { key: 'amount', label: 'Amount', align: 'right', format: 'money', total: 'sum', value: (t) => Number(t.amount) || 0, render: (t) => <span className={cx('tabular-nums', t.amount > 0 ? 'text-emerald-700' : 'text-ink')}>{t.amount > 0 && '+'}{gbp2(t.amount)}</span> },
             ]} />
         )}

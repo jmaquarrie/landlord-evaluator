@@ -50,7 +50,7 @@ export default async function freeagentRoutes(app, { db, cfg: serverCfg = freeag
   app.get('/api/freeagent/status', async () => {
     const rows = (await db.query(
       `SELECT c.entity_id, c.environment, c.company_name, c.company_type, c.connected_at, c.last_sync_at, c.last_error, c.books_note,
-              (SELECT count(*)::int FROM bank_transactions t WHERE t.entity_id = c.entity_id AND t.match_status = 'unmatched' AND t.amount > 0) AS unmatched_in
+              (SELECT count(*)::int FROM bank_transactions t WHERE t.entity_id = c.entity_id AND t.unexplained_amount <> 0 AND t.amount > 0) AS unmatched_in
          FROM freeagent_connections c`,
     )).rows;
     return { configured: Boolean(cfg), environment: cfg?.environment || null, redirectUri: cfg?.redirectUri || null, connections: rows };
@@ -161,6 +161,17 @@ export default async function freeagentRoutes(app, { db, cfg: serverCfg = freeag
 
   // Invoices and explaining a line by hand are the owner's own action, so the automation token can't.
   const person = (req, what = 'Invoices') => { if (accessOf(req).automation) throw forbidden(`${what} need a person`); };
+  app.get('/api/freeagent/expense-rules', async req => {
+    person(req,'Expense rules');
+    return (await db.query(`SELECT r.id,r.entity_id,r.description,r.amount,c.description AS category,a.name AS account
+      FROM freeagent_expense_rules r JOIN bank_accounts a ON a.id=r.bank_account_id
+      LEFT JOIN freeagent_categories c ON c.entity_id=r.entity_id AND c.url=r.category_url ORDER BY r.created_at DESC`)).rows;
+  });
+  app.delete('/api/freeagent/expense-rules/:id', async req => {
+    person(req,'Expense rules');
+    await db.query('DELETE FROM freeagent_expense_rules WHERE id=$1',[req.params.id]);
+    return {ok:true};
+  });
   app.get('/api/freeagent/bank-lines/:id', async (req) => openBankLine(db, cfg, req.params.id, { fetchImpl }));
   app.patch('/api/freeagent/bank-lines/:id', async (req) => {
     person(req, 'Changes to the books');

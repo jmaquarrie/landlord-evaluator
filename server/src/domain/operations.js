@@ -135,7 +135,7 @@ export async function operations(db, id, day = today()) {
   for (const t of promises) t.excerpt = excerpts.get(t.data.promiseKey);
   const rents =
     await rows(`SELECT due_on,status,expected_amount,received_amount,discrepancy_flags FROM rent_ledger_entries
-    WHERE property_id=$1 AND due_on<=CURRENT_DATE ORDER BY due_on DESC LIMIT 12`);
+    WHERE NOT EXISTS(SELECT 1 FROM freeagent_connections fc WHERE fc.entity_id=rent_ledger_entries.entity_id) AND property_id=$1 AND due_on<=CURRENT_DATE ORDER BY due_on DESC LIMIT 12`);
   const tenancy = (
     await rows(
       "SELECT rent,rent_due_day,rent_frequency FROM tenancies WHERE property_id=$1 AND status IN ('current','periodic') ORDER BY start_on DESC LIMIT 1",
