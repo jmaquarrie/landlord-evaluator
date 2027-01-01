@@ -47,7 +47,22 @@ export default async function invoicingRoutes(app, { db, storage, cfg: serverCfg
   app.post(`${one}/unpaid`, (req) => setPaid(db, req.params.id, { paid: false }, by(req)));
   app.post(`${one}/void`, (req) => makeVoid(db, req.params.id, { reason: req.body?.reason, freeagent: ['delete', 'cancel', 'draft'].includes(req.body?.freeagent) ? req.body.freeagent : null }, by(req)));
   app.post(`${one}/freeagent-undo`, (req) => undoInFreeagent(db, req.params.id, { expect: req.body?.expect || null }, by(req)));
-  app.post(`${one}/freeagent`, (req) => toFreeagent(db, req.params.id, by(req)));
+  app.post(`${one}/freeagent`, (req) => toFreeagent(db, req.params.id, {...by(req), accountId:req.body?.accountId}));
+  app.post(`${one}/stop-repeat`, async req=>{
+    await db.query('UPDATE sales_invoices SET next_repeat=NULL,repeat_months=0,repeat_error=NULL WHERE id=$1',[req.params.id]);
+    return getSale(db,req.params.id);
+  });
+  app.get('/api/invoicing/review', async req=>{
+    const params=[req.query.entity_id || null,req.query.property_id || null];
+    const drafts = await db.query(`SELECT s.id,s.to_name,s.repeat_error,s.dated_on FROM sales_invoices s JOIN invoice_senders n ON s.sender_id=n.id
+      WHERE ((s.status='draft' AND s.occurrence IS NOT NULL) OR (s.repeat_error IS NOT NULL AND s.status IN ('issued','paid')))
+      AND ($1::text IS NULL OR n.entity_id=$1 OR n.freeagent_entity_id=$1) AND ($2::text IS NULL OR s.property_id=$2) ORDER BY s.dated_on`, params);
+    const bank = params[1] ? [] : (await db.query(`SELECT id,description,dated_on,amount FROM bank_transactions
+      WHERE external_url IS NOT NULL AND NOT fa_explained AND unexplained_amount<>0 AND ($1::text IS NULL OR entity_id=$1)
+      AND NOT EXISTS (SELECT 1 FROM approvals WHERE dedupe_key='freeagent_explain:'||bank_transactions.id AND status IN ('pending','approved'))
+      ORDER BY dated_on DESC,id LIMIT 10`,[params[0]])).rows;
+    return {drafts:drafts.rows,bank};
+  });
   app.post(`${one}/copy`, async (req, reply) => {
     const row = await copySale(db, req.params.id, by(req));
     reply.code(201);

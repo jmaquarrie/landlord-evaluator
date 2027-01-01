@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { addDays, invoiceDoc, invoiceNeeds, invoiceNumber, invoiceOwed, invoiceState, invoiceTotals, lineNet, numberInRun, pdfName, suggestPrefix, taxYearStart, undoStep } from './invoiceDoc.js';
 
 const sender = { id: 's', name: 'Sample Homes Ltd', address: '1 Sample Road\nSampleton', sort_code: '00-00-00', account_number: '12345678', company_number: '01234567' };
+it('keeps purpose private and replaces default bank instructions on this invoice only',()=>{
+  const paper=invoiceDoc({number:'Q1',purpose:'Internal only',pay_note:'Pay by cheque',lines:[],dated_on:'2026-01-01',due_on:'2026-02-01'},sender);
+  expect(JSON.stringify(paper)).not.toContain('Internal only');
+  expect(paper.pay).toEqual([['Instructions','Pay by cheque'],['Reference','Q1']]);
+  expect(sender.account_number).toBe('12345678');
+});
 
 describe('an invoice', () => {
   it('adds up to the penny', () => {

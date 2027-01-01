@@ -29,7 +29,7 @@ import ReportMenu, { useReport } from '../components/ReportMenu.jsx';
 import { CHART } from '../../lib/chartColours.js';
 
 const named = (load, key) => lazy(() => load().then((m) => ({ default: m[key] })));
-const AgentWatch = lazy(() => import('../components/AgentWatch.jsx'));
+
 const StatementsList = named(() => import('./StatementsPage.jsx'), 'StatementsList');
 
 const ProfitAndLoss = named(() => import('./ReportsPage.jsx'), 'ProfitAndLoss');
@@ -123,7 +123,7 @@ function Finance({ address }) {
     capital: () => <CapitalPlanner filter={filter} />,
     incorporation: () => <Incorporation />,
     statements: () => <StatementsList />,
-    agents: () => <>{session.isOwner && <AgentWatch />}<LettingAgentsByCompany properties={props.data || []} /></>,
+    agents: () => <><LettingAgentsByCompany properties={props.data || []} /></>,
   };
   const headerInfo = ['transactions', 'reports', 'bank', 'statements'].includes(tab.id) ? 'Mirrored from FreeAgent' : undefined;
   return (
@@ -326,7 +326,7 @@ function FinanceOverview({ filter, period, picker, onDefaultDates }) {
   };
 
   return (
-    <div ref={report.area} className="space-y-3 sm:space-y-4">
+    <div ref={report.area} className="space-y-4 sm:space-y-5">
       {header}
       <SyncBar books={b} onSynced={() => { books.reload(); vacancies.reload(); position.reload(); }}>{picker}</SyncBar>
       {noBooks ? (

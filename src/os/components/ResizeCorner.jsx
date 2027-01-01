@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { GAP, ROW, gridStyle, reportSize, snapSize } from '../../lib/reportWidths.js';
+import { arrangeReports, GAP, ROW, gridStyle, reportSize, snapSize } from '../../lib/reportWidths.js';
 
 const describe = size => size.columns + '/12 wide · ' + (size.rows ? size.rows + ' rows' : 'Auto height');
 
@@ -9,27 +9,108 @@ export function FocusReport({ id, title, columns, cards, children }) {
   const box = useRef(null);
   const size = reportSize(cards.widths[id] || { columns, rows: 0 });
   useEffect(() => {
-    const node = box.current;
-    const observer = new ResizeObserver(() => {
-      node.style.gridRowEnd = 'span ' + (Math.ceil(node.getBoundingClientRect().height) + GAP);
+    const node=box.current;
+    const observer=new ResizeObserver(()=>{
+      if (!node.parentElement.hasAttribute('data-positioned'))
+        node.style.gridRowEnd='span '+(Math.ceil(node.getBoundingClientRect().height)+GAP);
     });
     observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
+    return ()=>observer.disconnect();
+  },[]);
   return <div ref={box} style={gridStyle(size)} className="report-slot group/card relative min-w-0">
     <div className="report-content">{children}</div>
     <ResizeCorner box={box} size={size} title={title} onWide={next => cards.setWidth(id, next)} />
   </div>;
 }
 
+const watches = new WeakMap();
+function watchGrid(grid) {
+  if (!grid) return;
+  if (!watches.has(grid)) {
+    const cards=()=>Array.from(grid.children).filter(el=>el.matches('.report-slot'));
+    const layout=()=>{
+      const nodes=cards().filter(el=>el.offsetWidth);
+      if(!nodes.some(el=>el.style.getPropertyValue('--slot-time'))) {
+        if(grid.hasAttribute('data-positioned')) {
+          grid.removeAttribute('data-positioned');
+          for(const node of cards()) {
+            node.style.gridColumnStart='';
+            node.style.gridRowStart='';
+            node.style.gridRowEnd=grid.classList.contains('report-focus')?'span '+(node.offsetHeight+GAP):'';
+          }
+        }
+        return;
+      }
+      grid.setAttribute('data-positioned','');
+      const slots=nodes.map(node=>{
+        const read=k=>Number(node.style.getPropertyValue('--'+k))||0;
+        return {columns:read('report-columns')||12,height:node.offsetHeight+GAP,
+          x:read('slot-x'),y:read('slot-y'),moved:read('slot-time')};
+      });
+      arrangeReports(slots).forEach(({x,top},i)=>{
+        const style=nodes[i].style;
+        style.gridColumnStart=String(x+1);
+        style.gridRowStart=String(top+1);
+        style.gridRowEnd='span '+slots[i].height;
+      });
+    };
+    const observer=new ResizeObserver(layout);
+    const refresh=()=>{
+      observer.disconnect();
+      cards().forEach(n=>observer.observe(n));
+      layout();
+    };
+    const changes=new MutationObserver(refresh);
+    changes.observe(grid,{childList:true});
+    refresh();
+    watches.set(grid,{count:0,layout,observer,changes});
+  }
+  const state=watches.get(grid);
+  state.count++;
+  state.layout();
+  return ()=>{
+    if (--state.count===0) {
+      state.observer.disconnect();
+      state.changes.disconnect();
+      watches.delete(grid);
+    }
+  };
+}
+
 export default function ResizeCorner({ box, title, size, onWide }) {
+  useEffect(()=>watchGrid(box.current?.closest('.report-grid')),[box,size.x,size.y,size.moved,size.columns,size.rows]);
+  const place=(x,y)=>onWide({...size,x:Math.min(12-size.columns,Math.max(0,x)),y:Math.min(500,Math.max(0,y)),moved:Date.now()});
+  function position() {
+    const node=box.current;
+    const grid=node.closest('.report-grid').getBoundingClientRect();
+    const rect=node.getBoundingClientRect();
+    const step=(grid.width+GAP)/12;
+    return {x:Math.round((rect.left-grid.left)/step),y:Math.round((rect.top-grid.top)/ROW),step};
+  }
+  function grab(e) {
+    if(e.button || !e.isPrimary) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const start=position();
+    const node=e.currentTarget;
+    node.setPointerCapture(e.pointerId);
+    const update=ev=>{
+      const dx=ev.clientX-e.clientX, dy=ev.clientY-e.clientY;
+      node.style.transform='translate('+dx+'px,'+dy+'px)';
+    };
+    node.onpointermove=update;
+    node.onlostpointercapture=()=>{node.style.transform='';node.onpointermove=node.onpointerup=node.onlostpointercapture=null;};
+    node.onpointerup=ev=>{
+      place(start.x+Math.round((ev.clientX-e.clientX)/start.step),start.y+Math.round((ev.clientY-e.clientY)/ROW));
+    };
+  }
   const [drag, setDrag] = useState(null);
   const [said, setSaid] = useState('');
   const cleanup = useRef(null);
   useEffect(() => () => cleanup.current?.(), []);
   const save = next => {
     if (next.columns === size.columns && next.rows === size.rows) return;
-    onWide(next);
+    onWide(size.moved ? {...next,x:Math.min(size.x,12-next.columns),y:size.y,moved:Date.now()} : next);
     setSaid(title + ' · ' + describe(next));
   };
   const begin = event => {
@@ -80,6 +161,15 @@ export default function ResizeCorner({ box, title, size, onWide }) {
     };
   };
   return <>
+    <button type="button" className="report-move no-print absolute bottom-0 right-7 z-10 cursor-grab touch-none rounded bg-surface px-2 text-lg text-muted" title="Drag or use arrow keys to move. Double-click to reset." aria-label={'Move '+title}
+      onPointerDown={grab} onDoubleClick={()=>onWide({columns:size.columns,rows:size.rows})}
+      onKeyDown={event=>{
+        const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
+        if(!d)return;
+        event.preventDefault();
+        const {x,y}=position();
+        place(x+d[0],y+d[1]);
+      }}>⠿</button>
     <button type="button" aria-label={'Resize ' + title + '. Drag it, or use the arrow keys. Enter for auto height.'}
       title="Drag to resize · Double-click for auto height" onPointerDown={begin}
       onDoubleClick={() => save({...size, rows:0})}
@@ -100,7 +190,7 @@ export default function ResizeCorner({ box, title, size, onWide }) {
     </button>
     {drag && createPortal(<div aria-hidden="true" className="pointer-events-none fixed inset-0 z-50">
       <div className="report-guide" style={{left:drag.x,width:drag.gridWidth,backgroundSize:drag.step+'px '+ROW+'px',backgroundPosition:'0 '+drag.top+'px'}}/>
-      <div className="absolute rounded-xl border-2 border-brand bg-brand/20" style={{left:drag.left,top:drag.top,width:drag.width,height:drag.height}}/>
+      <div className="absolute rounded-xl border-2 border-slate-400 bg-slate-200/20" style={{left:drag.left,top:drag.top,width:drag.width,height:drag.height}}/>
       <span className="absolute rounded-lg bg-solid px-3 py-1 text-sm font-semibold text-white" style={{left:drag.badgeX,top:drag.badgeY}}>
         {drag.stacked ? (drag.size.rows ? drag.size.rows+' rows' : 'Auto height') : describe(drag.size)}
       </span>

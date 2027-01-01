@@ -12,6 +12,28 @@ import { createInvoice, markRemoved, refreshCopy, syncInvoices } from './invoice
 import { ownerOn } from './records.js';
 
 const TYPE = 'sales_invoices';
+
+// Advance only after creating the draft. The original issue date anchors month ends.
+export async function repeatDue(db) {
+  const due = await db.query("SELECT id FROM sales_invoices WHERE next_repeat <= $1 AND status IN ('issued','paid') ORDER BY next_repeat LIMIT 100",[today()]);
+  for (const {id} of due.rows) {
+    try {
+      await db.transaction(async tx=>{
+        const row = (await tx.query("SELECT * FROM sales_invoices WHERE id=$1 AND next_repeat <= $2 AND status IN ('issued','paid') FOR UPDATE SKIP LOCKED",[id,today()])).rows[0];
+        if (!row) return;
+        const actor = row.created_by;
+        const draft = await createDraft(tx,{...row,number:null,dated_on:row.next_repeat,supplied_on:null,repeat_months:0},{actor});
+        await tx.query('UPDATE sales_invoices SET series_id=$2, occurrence=$3 WHERE id=$1',[draft.id,id,row.next_repeat]);
+        await tx.query(`UPDATE sales_invoices SET repeat_error=NULL, next_repeat=(dated_on + make_interval(months =>
+          (extract(year from next_repeat)::int-extract(year from dated_on)::int)*12
+          + extract(month from next_repeat)::int-extract(month from dated_on)::int + repeat_months))::date WHERE id=$1`,[id]);
+      });
+    } catch {
+      await db.query("UPDATE sales_invoices SET repeat_error='Check sender and invoice details before repeating' WHERE id=$1 AND next_repeat <= $2",[id,today()]);
+    }
+  }
+}
+
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const clean = (v, n = 200) => String(v ?? '').replace(/\r\n?/g, '\n').trim().slice(0, n);
 const oneLine = (v, n = 200) => clean(v, n).replace(/\s+/g, ' ');
@@ -180,7 +202,9 @@ async function draftFrom(db, input) {
   return {
     sender_id: sender.id, number: orNull(number), contact_id: orNull(input.contact_id), company_id: orNull(input.company_id), to_entity_id: orNull(input.to_entity_id),
     to_name: oneLine(input.to_name), to_address: clean(input.to_address, 500), to_email: orNull(oneLine(input.to_email)), property_id: orNull(input.property_id),
+    repeat_months: [1,3,12].includes(input.repeat_months) && !input.series_id ? input.repeat_months : 0,
     dated_on: dated, supplied_on: orNull(input.supplied_on), terms_days: terms, due_on: addDays(dated, terms), lines: JSON.stringify(lines), message: orNull(clean(input.message, 2000)), net, vat, total,
+    purpose: orNull(clean(input.purpose, 2000)), pay_note: orNull(clean(input.pay_note, 1000)),
   };
 }
 
@@ -239,7 +263,9 @@ export async function issue(db, id, { freeagent = false } = {}, { actor, storage
     const { net, vat, total } = invoiceTotals(lines, sender.vat_registered);
     const { id: _id, entity_id: _e, person_id: _p, prefix: _x, next_number: _n, terms_days: _t, created_at: _c, updated_at: _u, freeagent_entity_id: _f, ...details } = sender;
     const after = (await tx.query(
-      `UPDATE sales_invoices SET status = 'issued', number = $2, sender = $3, issued_at = now(), supplied_on = coalesce(supplied_on, dated_on), lines = $4, net = $5, vat = $6, total = $7, updated_at = now()
+      `UPDATE sales_invoices SET status = 'issued',
+          next_repeat = CASE WHEN repeat_months>0 THEN (dated_on + make_interval(months=>repeat_months))::date END,
+          series_id = CASE WHEN repeat_months>0 THEN id ELSE series_id END, number = $2, sender = $3, issued_at = now(), supplied_on = coalesce(supplied_on, dated_on), lines = $4, net = $5, vat = $6, total = $7, updated_at = now()
         WHERE id = $1 RETURNING *`, [id, number, JSON.stringify(details), JSON.stringify(lines), net, vat, total])).rows[0];
     await audit(tx, { actor, action: 'issue', recordType: TYPE, recordId: id, before, after });
   });
@@ -311,7 +337,7 @@ export async function makeVoid(db, id, { reason, freeagent = null } = {}, { acto
 /** A new draft with the same people and lines, dated today. */
 export async function copySale(db, id, { actor }) {
   const { number: _n, dated_on: _d, supplied_on: _s, ...row } = await getSale(db, id);
-  return createDraft(db, row, { actor });
+  return createDraft(db, { ...row, repeat_months:0 }, { actor });
 }
 
 /** Creates a new versioned draft from an issued invoice, keeping the previous version in history (F-730). */
@@ -343,19 +369,21 @@ export async function reviseSale(db, id, { actor }) {
 // ----- FreeAgent -----
 
 /** Puts an issued invoice in the sender's FreeAgent account as a draft with the same number. A refusal is kept on the invoice to try again. */
-export async function toFreeagent(db, id, { actor, cfg, fetchImpl }) {
+export async function toFreeagent(db, id, { actor, cfg, fetchImpl, accountId }) {
   // Two presses, or two tabs, can't make two.
   const key = `sales-invoice:${id}`;
   if (making.has(key)) throw conflict('It is already on its way to FreeAgent');
-  const work = pushOne(db, id, { actor, cfg, fetchImpl });
+  const work = pushOne(db, id, { actor, cfg, fetchImpl, accountId });
   making.set(key, work);
   try { return await work; } finally { making.delete(key); }
 }
-async function pushOne(db, id, { actor, cfg, fetchImpl }) {
+async function pushOne(db, id, { actor, cfg, fetchImpl, accountId }) {
   const sale = await getSale(db, id);
   if (sale.status !== 'issued') throw conflict('Only an issued invoice can go to FreeAgent');
   if (sale.freeagent_invoice_id && !sale.freeagent_removed) throw conflict('This invoice is already in FreeAgent');
-  const account = sale.freeagent_entity_id;
+  const account = accountId || sale.target_account || sale.freeagent_entity_id;
+  if (accountId && !(await accountsFor(db,{entity_id:sale.sender_entity_id,person_id:sale.sender_person_id})).some(a=>a.id===accountId)) throw badRequest(NO_ACCOUNT);
+  if (account && !(await db.query('UPDATE sales_invoices SET target_account=$2 WHERE id=$1 AND (target_account IS NULL OR target_account=$2) RETURNING id',[id,account])).rows.length) throw conflict('Check the original FreeAgent account before retrying.');
   if (!account) throw badRequest(NO_ACCOUNT);
   const link = async (invoiceId) => {
     await db.query('UPDATE sales_invoices SET freeagent_invoice_id = $2, freeagent_contact = (SELECT freeagent_contact FROM invoices WHERE id = $2), freeagent_error = NULL, updated_at = now() WHERE id = $1', [id, invoiceId]);

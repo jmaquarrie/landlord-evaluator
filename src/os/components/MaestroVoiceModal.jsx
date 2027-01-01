@@ -350,7 +350,7 @@ export default function MaestroVoiceModal({ open, onClose }) {
 
   const startListeningRef = useRef(null);
 
-  const speakWithBrowser = useCallback((text, onDone) => {
+  const speakWithBrowser = useCallback((text, onDone, reveal) => {
     const clean = cleanForSpeech(text);
     if (!clean || typeof window === 'undefined' || !window.speechSynthesis) {
       onDone?.();
@@ -361,12 +361,13 @@ export default function MaestroVoiceModal({ open, onClose }) {
     const voice = pickUkVoice();
     if (voice) utt.voice = voice;
     utt.rate = Number(briefRef.current?.settings?.voiceRate) || 1.0;
+    utt.onstart = reveal;
     utt.onend = () => onDone?.();
     utt.onerror = () => onDone?.();
     window.speechSynthesis.speak(utt);
   }, []);
 
-  const speakWithServerTts = useCallback(async (text, onDone, signal) => {
+  const speakWithServerTts = useCallback(async (text, onDone, signal, reveal) => {
     const clean = cleanForSpeech(text);
     if (!clean) { onDone?.(); return; }
     try {
@@ -418,6 +419,7 @@ export default function MaestroVoiceModal({ open, onClose }) {
         stopAll();
         setError('Could not play the selected voice. Check the voice server or choose another voice.');
       };
+      audio.onplaying = reveal;
       await audio.play();
     } catch (error) {
       if (signal.aborted) return;
@@ -445,7 +447,7 @@ export default function MaestroVoiceModal({ open, onClose }) {
       finishSpeakingIfIdle();
       return;
     }
-    speakWithBrowser(next, () => pumpBrowserQueue());
+    speakWithBrowser(next.cleaned, () => pumpBrowserQueue(), next.reveal);
   }, [finishSpeakingIfIdle, speakWithBrowser]);
 
   const sendMessage = useCallback(async (message) => {
@@ -474,11 +476,19 @@ export default function MaestroVoiceModal({ open, onClose }) {
     const enqueueLocal = chunk => queue.add(cleanForSpeech(chunk));
     let fullText = '';
     let spokenOffset = 0;
+    let started = false;
+    function reveal() {
+      if (ctrl.signal.aborted || !mountedRef.current) return;
+      started = true;
+      const reply = {id:assistantId, role:'assistant', text:fullText};
+      setTurns(prev => prev.some(t=>t.id===assistantId)
+        ? prev.map(t=>t.id===assistantId ? reply : t) : [...prev,reply]);
+    }
 
     const queueBrowserChunk = (chunk) => {
       const cleaned = cleanForSpeech(chunk);
       if (!cleaned) return;
-      speakQueueRef.current.push(cleaned);
+      speakQueueRef.current.push({cleaned,reveal});
       if (!speakingRef.current) {
         speakingRef.current = true;
         setPhase('speaking');
@@ -488,12 +498,12 @@ export default function MaestroVoiceModal({ open, onClose }) {
 
     try {
       if (local) {
-        queue = speechQueue(voiceContext(localContext), ctrl.signal, analyserRef, settings.localVoice, () => setPhase('speaking'));
+        queue = speechQueue(voiceContext(localContext), ctrl.signal, analyserRef, settings.localVoice, () => { reveal(); setPhase('speaking'); });
       }
       if (!useServerTts) {
         const answer = briefAnswer(text, briefRef.current?.snapshot);
         if (answer) {
-          setTurns(prev=>[...prev,{id:assistantId,role:'assistant',text:answer}]);
+          fullText = answer;
           if (!local) {
             queueBrowserChunk(answer);
             return;
@@ -546,14 +556,7 @@ export default function MaestroVoiceModal({ open, onClose }) {
             if (mountedRef.current) setConvoId(data.conversationId);
           } else if (event === 'delta' && data.text) {
             fullText += data.text;
-            if (mountedRef.current) {
-              setTurns((prev) => {
-                const exists = prev.some((t) => t.id === assistantId);
-                return exists
-                  ? prev.map((t) => (t.id === assistantId ? { ...t, text: fullText } : t))
-                  : [...prev, { id: assistantId, role: 'assistant', text: fullText }];
-              });
-            }
+            if (started) reveal();
             if (!useServerTts) {
               // A single stream event may contain several complete sentences.
               for (;;) {
@@ -565,14 +568,7 @@ export default function MaestroVoiceModal({ open, onClose }) {
             }
           } else if (event === 'done' && data.message?.content) {
             fullText = data.message.content;
-            if (mountedRef.current) {
-              setTurns((prev) => {
-                const exists = prev.some((t) => t.id === assistantId);
-                return exists
-                  ? prev.map((t) => (t.id === assistantId ? { ...t, text: fullText } : t))
-                  : [...prev, { id: assistantId, role: 'assistant', text: fullText }];
-              });
-            }
+            if (started) reveal();
           } else if (event === 'error') {
             streamError = new Error(data.error || 'Could not reach Property Maestro.');
           }
@@ -589,7 +585,7 @@ export default function MaestroVoiceModal({ open, onClose }) {
       } else if (useServerTts && fullText.trim()) {
         speakingRef.current = true;
         setPhase('speaking');
-        await speakWithServerTts(fullText, finishSpeakingIfIdle, ctrl.signal);
+        await speakWithServerTts(fullText, finishSpeakingIfIdle, ctrl.signal, reveal);
       } else if (!useServerTts) {
         const tail = fullText.slice(spokenOffset).trim();
         if (tail) queueBrowserChunk(tail);

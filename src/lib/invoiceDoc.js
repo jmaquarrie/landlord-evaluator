@@ -87,7 +87,7 @@ export function invoiceDoc(invoice, sender = {}, { number = invoice.number } = {
     sums: vat ? [['Subtotal', pounds(totals.net)], ...totals.rates.map((r) => [`VAT at ${r.rate}%`, pounds(r.vat)])] : [],
     total: ['Total due', pounds(totals.total)],
     message: String(invoice.message || '').trim(),
-    pay: sender.sort_code && sender.account_number ? [...bank, ['Reference', number || '']] : [],
+    pay: invoice.pay_note ? [['Instructions', invoice.pay_note], ['Reference', number || '']] : sender.sort_code && sender.account_number ? [...bank, ['Reference', number || '']] : [],
     foot: [
       sender.company_number && `${sender.name}. Registered company number ${sender.company_number}.`,
       vat && sender.vat_number && `VAT number ${sender.vat_number}.`,

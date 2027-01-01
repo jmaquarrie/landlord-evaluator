@@ -343,7 +343,14 @@ describe('FreeAgent', () => {
     expect((await call('POST', `/api/freeagent/transactions/${tx.id}/explain`, {})).status).toBe(409);
     expect(explained).toHaveLength(0);
 
-    const done = (await call('POST', `/api/approvals/${a.body.id}/decide`, { decision: 'approve' })).body;
+    // This case starts with a genuinely open bank line in both systems.
+    const account=ACCOUNTS['tok-joint'];
+    const previous=account.explanations;
+    account.explanations=previous.filter(part=>!part.bank_transaction?.endsWith('/11'));
+    let done;
+    try {
+      done = (await call('POST', `/api/approvals/${a.body.id}/decide`, { decision: 'approve' })).body;
+    } finally { account.explanations=previous; }
     expect(done.status).toBe('done');
     expect(explained).toHaveLength(3);
     expect(explained.map((e) => e.category).sort()).toEqual([`${BASE}/v2/categories/001`, `${BASE}/v2/categories/285`, `${BASE}/v2/categories/366`]);
@@ -360,6 +367,12 @@ describe('FreeAgent', () => {
     await call('POST', `/api/approvals/${b.body.id}/decide`, { decision: 'reject' });
     expect(explained).toHaveLength(3);
     expect((await db.query('SELECT explanation_status FROM bank_transactions WHERE id = $1', [phone.id])).rows[0].explanation_status).toBe('none');
+    // The local copy is stale. The phone expense is already explained remotely.
+    const stale = await call('POST', `/api/freeagent/transactions/${phone.id}/explain`, {category:'Repairs'});
+    const result = await call('POST', `/api/approvals/${stale.body.id}/decide`, {decision:'approve'});
+    expect(result.body.status).toBe('done');
+    expect(explained).toHaveLength(3);
+    expect((await db.query('SELECT fa_explained FROM bank_transactions WHERE id=$1',[phone.id])).rows[0].fa_explained).toBe(true);
     // A sync proposes matched lines on its own once categories are mapped (this one is already explained).
     expect((await call('POST', `/api/freeagent/${joint.id}/sync`, {})).body.proposed).toEqual({ proposed: 0, skipped: 0 });
   });

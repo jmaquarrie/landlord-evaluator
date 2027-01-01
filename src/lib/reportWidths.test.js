@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { reportSize, isGridSize, snapSize, gridStyle } from './reportWidths.js';
+import { arrangeReports, reportSize, isGridSize, snapSize, gridStyle } from './reportWidths.js';
+it('reserves the moved position and shifts collisions sideways then down',()=>{
+  const size={columns:6,rows:4,x:6,y:0,moved:20};
+  expect(reportSize(JSON.parse(JSON.stringify(size)))).toEqual(size);
+  expect(isGridSize({...size,x:7})).toBe(false);
+  const old={...size,moved:1,height:192};
+  const slots=arrangeReports([old,{...old,moved:2},{...size,height:192}]);
+  expect(slots.map(r=>[r.x,r.top])).toEqual([[6,192],[0,0],[6,0]]);
+});
 
 describe('report grid', () => {
   it('preserves legacy half and full layouts and automatic height', () => {

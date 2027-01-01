@@ -204,7 +204,7 @@ export default function BusinessBriefing({ Card, day, briefing, focus }) {
           ) : entities.length > 1 ? (
             <div className="space-y-1.5">
               <Heading size="label" as="h3">Entity runway</Heading>
-              <div className="overflow-x-auto border-y border-line">
+              <div className="overflow-x-auto px-3 py-2 sm:px-4 border-y border-line">
                 <DataTable flush label="Entity runway">
                   <thead>
                     <tr className="text-xs font-medium text-muted">
@@ -290,7 +290,7 @@ export default function BusinessBriefing({ Card, day, briefing, focus }) {
           {properties.length === 0 ? (
             <p className="py-2 text-sm text-muted">No properties on file yet.</p>
           ) : (
-            <div className="overflow-x-auto border-y border-line">
+            <div className="overflow-x-auto px-3 py-2 sm:px-4 border-y border-line">
               <DataTable flush label="Properties breakdown">
                 <thead>
                   <tr className="text-xs font-medium text-muted">

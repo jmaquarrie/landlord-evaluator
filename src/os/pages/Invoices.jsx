@@ -119,6 +119,7 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
           columns={[
             { key: 'number', label: 'Number', render: (r) => <span className="font-medium">{r.number || '—'}</span> },
             { key: 'to', label: 'To', value: (r) => r.to, render: (r) => r.to || '—' },
+            { key:'purpose', label:'Purpose', render:r=><span className="block max-w-40 truncate" title={r.purpose}>{r.purpose || '—'}</span> },
             ...(propertyId ? [] : [{ key: 'property_name', label: 'Property', render: (r) => r.property_name || '—' }]),
             { key: 'dated_on', label: 'Date', render: (r) => dayMonth(r.dated_on) },
             { key: 'due_on', label: 'Due', render: (r) => (r.due_on && r.word !== 'Paid' ? <span className={r.word === 'Overdue' ? 'text-rose-700' : undefined}>{dayMonth(r.due_on)}</span> : '—') },

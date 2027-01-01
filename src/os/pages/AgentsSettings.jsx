@@ -276,6 +276,8 @@ export default function AgentsSettings() {
             </>} />
           </Card>
           <div className="grid gap-4 lg:grid-cols-2">
+
+            {!archived && <Card><h3 className="font-semibold">Property Maestro</h3><p className="mb-3 text-sm text-muted">Default agent</p><a className="text-brand" href="#/settings/ai">Edit settings</a></Card>}
             {rows
               .filter((r) => r.archived === archived)
               .map((row) => (

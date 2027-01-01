@@ -41,15 +41,13 @@ export function TodaySettings({ focus }) {
   );
 }
 
-export function FocusHeader({ date }) {
+export function FocusHeader({ date, welcome }) {
   const s = useSession();
   const properties = s.properties.filter((p) => !s.entity || p.entity_id === s.entity.id);
   return (
     <div className="mx-auto max-w-[1180px] mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
       <div className="flex flex-wrap items-baseline gap-x-3">
-        <Heading as="h1" size="page" className="sr-only">
-          Today
-        </Heading>
+        <Heading as="h1" size="page">{welcome}</Heading>
         <span className="text-sm text-muted">{date}</span>
       </div>
       <div className="order-last grid w-full grid-cols-2 gap-2 md:order-none md:ml-auto md:w-auto md:max-w-[55%]">
@@ -90,7 +88,7 @@ export function FocusFigures({ tiles, work, scoped, previous, added, cards }) {
   const order = cards.figures;
   const key = (t) => t.id || t.label;
   const rank = (t) => (order.includes(key(t)) ? order.indexOf(key(t)) : order.length);
-  const ordered = [...tiles]
+  const ordered = tiles.filter(t => t.id || !cards.removed.includes(t.label))
     .sort((a, b) => Number(b.page === 'finance') - Number(a.page === 'finance'))
     .sort((a, b) => rank(a) - rank(b));
   function move(from, to) {
@@ -174,8 +172,9 @@ export function FocusFigures({ tiles, work, scoped, previous, added, cards }) {
                 disabled={i === ordered.length - 1}
                 onClick={() => move(i, i + 1)}
               />
-              {t.id && <IconButton icon="close" label={'Remove '+t.label} onClick={()=>cards.dropBox(t.id)} />}
+
             </div>
+            <div className="absolute right-0 top-0 rounded-full bg-surface [@media(hover:hover)]:opacity-0 group-hover/tile:opacity-100 focus-within:opacity-100"><IconButton icon="close" label={'Remove '+t.label} onClick={()=>t.id ? cards.dropBox(t.id) : cards.remove(t.label)} /></div>
           </div>
         );
       })}
@@ -226,7 +225,7 @@ function EntityBar({ rows, field, label, inspect, value, target }) {
   return (
     <div className="mb-3 text-sm">
       <div className="flex justify-between gap-2">
-        <strong>{label}{target != null && " / expected"}</strong>
+        <strong>{label}</strong>
         <span className="tabular-nums">
           {money(total)}{target != null && ' / ' + money(target)}
           {field === 'rent' && <span className="text-xs text-muted"> · FreeAgent</span>}
@@ -435,7 +434,7 @@ export function ScheduleList({ entries, day, dots }) {
         {list.map((v, index) => (
           <li key={v.id} className="group">
             {index === next && <div className="my-2 text-xs text-muted">
-              <svg aria-hidden="true" className="mb-1 h-2 w-full" preserveAspectRatio="none" viewBox="0 0 240 8">
+              <svg aria-hidden="true" className="mb-1 h-2 w-full text-line" preserveAspectRatio="none" viewBox="0 0 240 8">
                 <path d={'M0 4 ' + 'q3 -6 6 0 t6 0 '.repeat(20)} fill="none" stroke="currentColor" />
               </svg>
               {next === 0 ? 'Nothing else today · ' : ''}Next 7 days

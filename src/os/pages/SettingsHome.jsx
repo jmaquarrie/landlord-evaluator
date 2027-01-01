@@ -64,7 +64,7 @@ export default function SettingsHome() {
           <Stat
             label="Recipes"
             value={safety.data ? (safety.data.enabled ? 'Paused' : 'Available') : '—'}
-            hint="Global pause"
+            hint={safety.data ? 'Global pause ' + (safety.data.enabled ? 'active' : 'inactive') : 'Checking global pause…'}
             href="#/settings/sending"
           />
         </FigureRow>

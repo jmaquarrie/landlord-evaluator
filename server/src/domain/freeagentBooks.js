@@ -21,9 +21,9 @@ export async function syncCategories(db, cfg, entityId, { fetchImpl = fetch } = 
   const body = await client.get('/v2/categories');
   // Refresh atomically. A failed or empty response must not erase the last usable chart.
   const rows = new Map();
-  for (const kind of KINDS) {
+  for (const kind of new Set([...KINDS,...Object.keys(body).filter(k=>k.endsWith('_categories') && Array.isArray(body[k]))])) {
     for (const c of body[kind] || []) {
-      if (c?.url && c.description) rows.set(c.url, { ...c, kind: KIND_LABEL[kind] });
+      if (c?.url && c.description) rows.set(c.url, { ...c, kind: KIND_LABEL[kind] || 'general' });
     }
   }
   if (!rows.size) throw badRequest('FreeAgent returned no categories. Kept the previous list.');
@@ -190,7 +190,15 @@ export async function explainApproved(db, cfg, approval, { fetchImpl = fetch } =
   if (t.fa_explained || t.explanation_status === 'explained') return { ok: true, result: { skipped: 'already explained' } };
   const client = await clientFor(db, cfg, entityId, { fetchImpl });
   const done = [];
+  async function alreadyDone() {
+    if (!t.external_url) return false;
+    const live = (await client.get(t.external_url)).bank_transaction;
+    if (live?.unexplained_amount == null || live.unexplained_amount === '' || Number(live.unexplained_amount) !== 0) return false;
+    await db.query("UPDATE bank_transactions SET explanation_status='explained', fa_explained=true, unexplained_amount=0 WHERE id=$1",[t.id]);
+    return true;
+  }
   try {
+    if (await alreadyDone()) return {ok:true,result:{skipped:'already explained'}};
     for (const e of explanations) {
       const r = await client.post('/v2/bank_transaction_explanations', {
         bank_transaction_explanation: {
@@ -200,9 +208,10 @@ export async function explainApproved(db, cfg, approval, { fetchImpl = fetch } =
       });
       done.push(r.location || r.body?.bank_transaction_explanation?.url || null);
     }
-    await db.query("UPDATE bank_transactions SET explanation_status = 'explained', explanation_result = $2 WHERE id = $1", [t.id, JSON.stringify({ explanations: done })]);
+    await db.query("UPDATE bank_transactions SET unexplained_amount=0, fa_explained=true, explanation_status = 'explained', explanation_result = $2 WHERE id = $1", [t.id, JSON.stringify({ explanations: done })]);
     return { ok: true, result: { explanations: done } };
   } catch (err) {
+    if (/already been fully explained/i.test(err.message) && await alreadyDone().catch(()=>false)) return {ok:true,result:{skipped:'already explained'}};
     await db.query("UPDATE bank_transactions SET explanation_status = 'failed', explanation_result = $2 WHERE id = $1", [t.id, JSON.stringify({ error: err.message, done })]);
     return { ok: false, result: { error: err.message, done } };
   }

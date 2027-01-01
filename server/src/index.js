@@ -54,6 +54,10 @@ setInterval(purge, 12 * 3600 * 1000).unref();
 const keepFigures = () => keepMonth(db).catch((e) => app.log.error(e));
 keepFigures();
 setInterval(keepFigures, 12 * 3600 * 1000).unref();
+import { repeatDue } from './domain/salesInvoices.js';
+const repeatInvoices = () => repeatDue(db).catch(error=>app.log.error(error));
+repeatInvoices();
+setInterval(repeatInvoices, 3600000).unref();
 
 await app.listen({ host: env.HOST || '0.0.0.0', port: Number(env.PORT) || 8787 });
 

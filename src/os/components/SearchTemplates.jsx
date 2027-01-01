@@ -119,11 +119,21 @@ function Editor({ initial, usage, close, saved, config }) {
 
 export default function SearchTemplates({ jobs, library, config, update, reload }) {
   const [editing, setEditing] = useState(null);
+  const [problem, setProblem] = useState('');
+  async function remove(t) {
+    if (!window.confirm('Delete '+t.name+'?')) return;
+    try {
+      setProblem('');
+      await api.post('/api/research/templates', {...t, remove:true});
+      await reload();
+    } catch (err) { setProblem(err.message); }
+  }
   const ids = config?.templateIds || [];
   const usage = (id) => jobs.filter((j) => j.config.templateIds?.includes(id)).length;
   const selected = library.filter((t) => ids.includes(t.id));
   return (
     <div className="space-y-3">
+      {problem && <p role="alert">{problem}</p>}
       {config && (
         <div className="flex flex-wrap gap-2">
           {library.map((t) => (
@@ -161,13 +171,14 @@ export default function SearchTemplates({ jobs, library, config, update, reload 
               key={t.id}
               title={t.name}
               actions={
-                <Button disabled={!!editing} onClick={() => setEditing(t)}>
+                <><Button disabled={!!editing} onClick={() => setEditing(t)}>
                   Edit
-                </Button>
+                </Button><Button disabled={!!editing || !!usage(t.id)} onClick={()=>remove(t)}>Delete</Button></>
               }
             >
               <p className="break-all text-sm">{t.pattern}</p>
               <p className="text-xs text-muted">Linked searches · {usage(t.id)}</p>
+              {!!usage(t.id) && <p className="text-xs text-muted">Unlink this template before deleting it.</p>}
             </Card>
           ))}
     </div>
