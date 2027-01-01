@@ -1942,7 +1942,7 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl, steps =
   const tableIds = tablesIn(rawConfig);
   if (tableIds.length) ctx.tables = await tablesForStep(db, tableIds, { run, steps: ctx.steps });
   const cfg = resolveTemplates(rawConfig, ctx);
-  await requireActiveContacts(db, [run.record_type==='contact' && run.record_id, ctx.inputs.contactId, ctx.inputs.contact_id, cfg.contactId, cfg.contact_id, sr.item_value?.id]);
+  await requireActiveContacts(db, [run.record_type==='contact' && run.record_id, ctx.inputs.contactId, ctx.inputs.contact_id, cfg.contactId, cfg.contact_id, ctx.contact?.id, ctx.item?.id]);
   sr.resolved_config = cfg;
   await db.query(
     'UPDATE recipe_step_runs SET resolved_config = $2, updated_at = now() WHERE id = $1',

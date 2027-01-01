@@ -383,7 +383,8 @@ function Dashboard({ focus }) {
   const noticePanel = entries => entries.length > 0 && <section aria-label="Automation notices" className="rounded-xl border-2 border-brand bg-brand-soft p-3">
     <RecipeRuns prominent runs={[]} notices={entries.map(n => ({ ...n, next: recent.find(r => r.id === n.run_id)?.next }))} onCleared={id => data.setData(d => ({ ...d, notices: d.notices.filter(n => n.id !== id) }))} />
   </section>;
-  const alerts=noticePanel(notices.filter(n=>!n.as_priority));
+  const prioritiesVisible=focus || (!cards.hidden.includes(BRIEF) && !cards.removed.includes(BRIEF));
+  const alerts=noticePanel(notices.filter(n=>!n.as_priority || !prioritiesVisible));
   const priorities=noticePanel(notices.filter(n=>n.as_priority));
   const activeDeals = deals.filter((d) => !isInactiveDeal(d, settings)).length;
   const newListingsCount = researchSummary.data?.newCount || 0;

@@ -308,6 +308,8 @@ describe('Today notices (F-302)', () => {
     const fresh=await begin(await oneShot(recipe.steps),NIGHT);
     const priority=(await listTodayNotices(db)).find(n=>n.run_id===fresh.id);
     expect(priority?.as_priority).toBe(true);
+    const today=await api('GET','/api/today?view=focus');
+    expect(today.body.notices.find(n=>n.id===priority.id)?.as_priority).toBe(true);
     await dismissTodayNotice(db,priority.id);
   });
 
