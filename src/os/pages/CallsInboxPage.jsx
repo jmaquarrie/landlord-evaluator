@@ -379,14 +379,13 @@ function CallsInboxView({ routeCallId }) {
                   const attr = callerAttribution(c);
 
                   return (
-                    <li key={c.id} className="flex items-center">
-                      <input className="ml-3 shrink-0 accent-brand" type="checkbox" aria-label={'Select '+title} disabled={batchBusy} checked={checked.includes(c.id)} onChange={e=>check(e.target.checked?[...checked,c.id]:checked.filter(id=>id!==c.id))}/>
+                    <li key={c.id} className={cx('flex items-start transition', isSelected ? 'bg-brand-soft/45 shadow-[inset_2px_0_0_rgb(var(--brand))]' : checked.includes(c.id) ? 'bg-brand-soft/45' : 'hover:bg-paper/60')}>
+                      <input className="ml-3 mt-3 h-4 w-4 shrink-0 accent-brand" type="checkbox" aria-label={'Select '+title} disabled={batchBusy} checked={checked.includes(c.id)} onChange={e=>check(e.target.checked?[...checked,c.id]:checked.filter(id=>id!==c.id))}/>
                       <button
                         type="button"
                         onClick={() => selectCall(c.id)}
                         className={cx(
                           'flex min-w-0 flex-1 flex-col gap-1 px-3 py-2.5 text-left transition sm:px-4',
-                          isSelected ? 'bg-brand-soft/45 shadow-[inset_2px_0_0_rgb(var(--brand))]' : 'hover:bg-paper/60',
                         )}
                       >
                         <div className="flex items-start gap-2">

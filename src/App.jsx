@@ -533,9 +533,8 @@ function SidebarIcon({ label, href, on, onClick, children }) {
   );
 }
 
-/** Swaps light and dark, and saves it to your account like Settings › Appearance does. */
+/** Swaps light and dark, on this device. */
 function DarkModeIcon() {
-  const session = useSession();
   const isDark = () => document.documentElement.dataset.theme === 'dark';
   const [dark, setDark] = useState(isDark);
   useEffect(() => {
@@ -545,9 +544,7 @@ function DarkModeIcon() {
     return () => window.removeEventListener('nectar:appearance', sync);
   }, []);
   const swap = () => {
-    const appearance = applyAppearance({ ...savedAppearance(), mode: dark ? 'light' : 'dark' });
-    // If it can't be saved to the account, it still applies on this device.
-    if (session.status === 'ready') session.updatePreferences({ appearance }).catch(() => {});
+    applyAppearance({ ...savedAppearance(), mode: dark ? 'light' : 'dark' });
   };
   return (
     <SidebarIcon label={dark ? 'Light mode' : 'Dark mode'} onClick={swap}>
@@ -1026,8 +1023,7 @@ function MobileMenu({unused, active: here, close, onOpenHelp, onOpenSearch}) {
     return () => window.removeEventListener('nectar:appearance', sync);
   }, []);
   const swapMode = () => {
-    const appearance = applyAppearance({ ...savedAppearance(), mode: dark ? 'light' : 'dark' });
-    if (session.status === 'ready') session.updatePreferences({ appearance }).catch(() => {});
+    applyAppearance({ ...savedAppearance(), mode: dark ? 'light' : 'dark' });
   };
   const quickCreate = QUICK_CREATE_ITEMS.filter((it) => ['scan', 'deal', 'task', 'viewing', 'contact'].includes(it.id) && offers(session, it));
   // On the page itself, not inside the app's own layer, so it covers the bottom bar and Ask (F-395).
@@ -1213,7 +1209,7 @@ function Shell() {
   const [taken, setTaken] = useState(false); // the page's own menu is in the phone's top bar
   // Signed in, your account's look wins over the one last used on this device.
   const look = session.status === 'ready' ? JSON.stringify(session.preferences?.appearance || null) : undefined;
-  useEffect(() => { if (look !== undefined) applyAppearance(JSON.parse(look)); }, [look]);
+  useEffect(() => { if (look !== undefined) applyAppearance({ ...JSON.parse(look), mode: savedAppearance().mode }); }, [look]);
   useEffect(() => {
     let chordTimer = null;
     let awaitingGo = false;

@@ -24,7 +24,7 @@ describe('views of Contacts', () => {
   });
   it('counts who is in the standard ones', () => {
     countViews([{ kind: 'Broker', core_team: true }, { kind: 'Tradesperson' }, { kind: 'Tenant' }]);
-    expect(viewCounts()).toEqual({ All: 3, 'Core team': 1, Trades: 1, Professionals: 1, 'Estate agents': 0 });
+    expect(viewCounts()).toEqual({ All: 3, 'Core team': 1, Tenants: 1, Trades: 1, Professionals: 1, 'Estate agents': 0 });
     expect(inView({ kind: 'Broker' }, viewNamed('Professionals'))).toBe(true);
   });
   it('survives a broken save', () => {

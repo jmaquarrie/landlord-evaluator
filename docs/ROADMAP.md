@@ -5,6 +5,7 @@ Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 - [x] Start portal searches near the requested postcode, explain filtered listings and allow longer retries for timed-out sites.
 - [x] Shared Today profit and line items, live refresh with slower fallback, common inbox actions and signed Telnyx SMS intake.
 - [x] Today counts only synced FreeAgent rent postings, net of refunds, in both layouts.
+- [x] [January amendments](JANUARY-AMENDS.md) with Today priorities, rent comparisons, contact archiving, admin UAT and mobile controls.
 - [x] Searchable changelog by UK merge date, automatically updated with each release.
 - [x] December 31 feedback F-772–F-791. Invoice revisions, property files and messages, task links and notes, scheduled waits, finance and Today.
 - [x] Today shows calendar entries without task due dates in both layouts and in the seven-day count.

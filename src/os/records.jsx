@@ -25,16 +25,27 @@ const TenantContactModal=lazy(()=>import('./pages/ContactsPage.jsx').then(m=>({d
 function TenantPicker({value,onChange,picked,onPick}) {
   const [adding,add]=useState(false);
   const contacts=useLoad(()=>api.get('/api/contacts',{limit:5000,sort:'name'}),'tenant-contacts');
+  const [query,search]=useState('');
+  const names=value || [];
   const choose=c=>{
-    if (!c) return;
-    const names=value.split(',').map(n=>n.trim()).filter(Boolean);
-    onChange([...new Set([...names,c.name])].join(', '));
+    if (!names.includes(c.name)) onChange([...names,c.name]);
     onPick([...picked.filter(x=>x.id!==c.id),c]);
   };
-  return <div className="sm:col-span-2">
-    <TextInput label="Tenants" value={value} onChange={onChange} placeholder="Separate names with commas"/>
-    <Select label="Add from contacts" value="" onChange={id=>choose(contacts.data?.find(c=>c.id===id))}
-      options={[{value:'',label:'Choose contact'},...(contacts.data||[]).map(c=>({value:c.id,label:[c.name,c.email||c.phone].filter(Boolean).join(' · ')}))]}/>
+  const remove=name=>{
+    onChange(names.filter(n=>n!==name));
+    onPick(picked.filter(c=>c.name!==name));
+  };
+  const matches=(contacts.data||[]).filter(c=>[c.name,c.email,c.phone].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+  return <div className="space-y-2 sm:col-span-2">
+    <TextInput label="Search contacts" value={query} onChange={search} placeholder="Name, phone or email"/>
+    <div className="flex flex-wrap gap-1">{names.map(name=><Button key={name} onClick={()=>remove(name)}>{name} ×</Button>)}</div>
+    <div className="max-h-44 overflow-y-auto">
+      {matches.map(c=><label key={c.id} className="flex items-center gap-2 py-1 text-sm">
+        <input type="checkbox" checked={names.includes(c.name)} onChange={e=>e.target.checked?choose(c):remove(c.name)}/>
+        {[c.name,c.email||c.phone].filter(Boolean).join(' · ')}
+      </label>)}
+      {!matches.length && <p>{contacts.error?.message || (contacts.data?'No matching contacts':'Loading contacts…')}</p>}
+    </div>
     <Button onClick={()=>add(true)}>New tenant contact</Button>
     {adding && <Suspense fallback={null}><TenantContactModal contact={{kind:'Tenant'}} onClose={()=>add(false)} onSaved={c=>{choose(c);add(false);contacts.reload();}}/></Suspense>}
   </div>;
@@ -51,7 +62,7 @@ export function RecordModal({ title, path, record, fields, defaults = {}, custom
       // A new record keeps the choice its list opens on, or it would show one and save none.
       const first = fd.type === 'select' && !record?.id ? fd.options?.[0]?.value : undefined;
       const v = record?.[fd.key] ?? defaults[fd.key] ?? first;
-      f[fd.key] = fd.type === 'list' ? (v || []).join(', ') : v ?? '';
+      f[fd.key] = path==='tenancies' && fd.key==='tenants' && mayLink ? (v||[]) : fd.type === 'list' ? (v || []).join(', ') : v ?? '';
     }
     return { ...f, custom: record?.custom || {} };
   });
@@ -66,7 +77,8 @@ export function RecordModal({ title, path, record, fields, defaults = {}, custom
     const body = record?.id ? {} : { ...defaults };
     for (const fd of fields) {
       const v = form[fd.key];
-      if (fd.type === 'list') body[fd.key] = String(v).split(',').map((x) => x.trim()).filter(Boolean);
+      if (Array.isArray(v)) body[fd.key]=v;
+      else if (fd.type === 'list') body[fd.key] = String(v).split(',').map((x) => x.trim()).filter(Boolean);
       else if (['number', 'money', 'percent'].includes(fd.type)) body[fd.key] = v === '' || v === null ? null : Number(String(v).replace(/[^0-9.-]/g, ''));
       else body[fd.key] = v === '' ? null : v;
     }
@@ -132,6 +144,7 @@ export function RecordModal({ title, path, record, fields, defaults = {}, custom
       if (fd.clears && v !== form[fd.key]) set(fd.clears, '');
       set(fd.key, v);
     };
+    if(path==='tenancies' && fd.key==='tenants' && !mayLink && !record?.id) return <p key={fd.key}>Contact access is needed to select tenants.</p>;
     if(path==='tenancies' && fd.key==='tenants' && mayLink) return <TenantPicker key={fd.key} value={form.tenants||''} onChange={change} picked={picked} onPick={onPick}/>;
     return <RecordField key={fd.key} field={field} value={form[fd.key]} onChange={change} />;
   });

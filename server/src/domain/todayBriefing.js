@@ -117,7 +117,7 @@ export async function todayBriefing(
         ltv: null,
         propertyCount: 0,
       },
-      rent: { byEntity: [], expected: 0, received: 0, arrears: 0, arrearsCount: 0, entryCount: 0, collectedPct: null },
+      rent: { planned: 0, byEntity: [], expected: 0, received: 0, arrears: 0, arrearsCount: 0, entryCount: 0, collectedPct: null },
       entities: [],
       properties: [],
       watchlist: [],
@@ -280,6 +280,8 @@ export async function todayBriefing(
   }));
   const rent = {
     byEntity, finance, contributions,
+    planned: round2(liveOn(tenancies, on).filter(t => t.status !== 'upcoming' || t.start_on)
+      .reduce((sum, t) => sum + (monthlyRent(t) || 0), 0)),
     expected: rentExpected,
     received: rentReceived,
     arrears: rentArrears,

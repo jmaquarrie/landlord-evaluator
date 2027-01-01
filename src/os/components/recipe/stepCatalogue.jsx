@@ -76,6 +76,14 @@ export const STEP_TYPES = [
     defaultConfig: { where: 'today', title: '', message: '' },
   },
   {
+    type: 'notify',
+    group: 'me',
+    label: "Add to Today’s priorities",
+    description: 'Stays on your Today page until you clear it.',
+    icon: stepSvg(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M3 9h18M8 2v4M16 2v4M8 14h8" /></>),
+    defaultConfig: { where: 'today', asPriority:true, title: '', message: '' },
+  },
+  {
     type: 'wait.duration',
     group: 'wait',
     label: 'Wait a while',

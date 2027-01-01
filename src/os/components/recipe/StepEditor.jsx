@@ -335,6 +335,7 @@ export default function StepEditor({ step, allSteps, inputsList = [], recordType
               <DetailField label="Message" rows={3} value={cfg.message || ''} onChange={(v) => setCfg('message', v)} />
               <Select label="Where should it show?" value={cfg.where || 'push'} onChange={(v) => setCfg('where', v)}
                 options={[{ value: 'push', label: 'On my phone' }, { value: 'today', label: 'On Today' }, { value: 'both', label: 'Both' }]} />
+              {cfg.where==='today' && <label className="flex gap-2 text-sm"><input type="checkbox" checked={!!cfg.asPriority} onChange={e=>setCfg('asPriority',e.target.checked)}/>Add to Today’s priorities</label>}
             </>
           )}
 

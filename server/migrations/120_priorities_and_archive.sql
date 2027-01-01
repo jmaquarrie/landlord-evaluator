@@ -1,0 +1,10 @@
+ALTER TABLE contacts ADD COLUMN keep_archived boolean NOT NULL DEFAULT false;
+ALTER TABLE today_notices ADD COLUMN as_priority boolean NOT NULL DEFAULT false;
+ALTER TABLE contacts ADD COLUMN priority text NOT NULL DEFAULT 'normal' CHECK (priority IN ('urgent','high','normal','low'));
+ALTER TABLE companies ADD COLUMN priority text NOT NULL DEFAULT 'normal' CHECK (priority IN ('urgent','high','normal','low'));
+ALTER TABLE properties ADD COLUMN priority text NOT NULL DEFAULT 'normal' CHECK (priority IN ('urgent','high','normal','low'));
+ALTER TABLE deals ADD COLUMN priority text NOT NULL DEFAULT 'normal' CHECK (priority IN ('urgent','high','normal','low'));
+ALTER TABLE projects ADD COLUMN priority text NOT NULL DEFAULT 'normal' CHECK (priority IN ('urgent','high','normal','low'));
+ALTER TABLE tenancies ADD COLUMN priority text NOT NULL DEFAULT 'normal' CHECK (priority IN ('urgent','high','normal','low'));
+ALTER TABLE viewings ADD COLUMN priority text NOT NULL DEFAULT 'normal' CHECK (priority IN ('urgent','high','normal','low'));
+ALTER TABLE compliance_items ADD COLUMN priority text NOT NULL DEFAULT 'normal' CHECK (priority IN ('urgent','high','normal','low'));

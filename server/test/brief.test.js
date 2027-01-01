@@ -12,7 +12,7 @@ import { portfolioAdvice } from '../src/domain/advice.js';
 import { createApproval } from '../src/domain/approvals.js';
 import { answerItem, answerProject, briefConfig, buildBrief, learned, pickTop, scoreItem, takeBack } from '../src/domain/brief.js';
 import { addDevice, editDevice, isQuiet, listDevices, removeDevice, runAlerts, testDevice, ukTime } from '../src/domain/push.js';
-import { createRecord } from '../src/domain/records.js';
+import { createRecord, listRecords, restoreRecord, deleteRecord, purgeArchived, updateRecord } from '../src/domain/records.js';
 import { latestSettings } from '../src/domain/settings.js';
 
 const NOW = new Date('2026-06-15T09:00:00Z'); // 10:00 in the UK
@@ -37,6 +37,31 @@ const email = (id, level, subject = `Subject ${id}`) => db.query(
 const brief = (opts = {}) => buildBrief(db, { ...me, now: NOW, ...opts });
 
 describe('daily brief', () => {
+  it('keeps only urgent and high tasks in Today priorities and recommends reconciliation on rent day', async () => {
+    const project = await add('projects', { name:'Repair', entity_id:co.id, property_id:house.id });
+    for(const priority of ['normal','high']) await add('tasks',{project_id:project.id,name:priority,priority,due_on:inDays(0)});
+    await add('tenancies',{property_id:house.id,status:'periodic',rent:750,rent_due_day:15,start_on:inDays(-80)});
+    const b=await brief({priorities:true});
+    expect(b.items.filter(i=>i.kind==='task').map(i=>i.title)).toEqual(['high']);
+    expect(b.items.some(i=>i.key.startsWith('rent-review:'))).toBe(true);
+    const tomorrow=await brief({priorities:true,now:at('09:00',inDays(1))});
+    expect(tomorrow.items.some(i=>i.key.startsWith('rent-review:'))).toBe(false);
+  });
+
+  it('scopes Works on and preserves archived contacts until restored', async () => {
+    const c=await add('contacts',{name:'Pat',kind:'Tenant'});
+    await db.query("INSERT INTO record_links (id,contact_id,record_type,record_id,role) VALUES ('l',$1,'property',$2,'Tenant')",[c.id,house.id]);
+    const list=access=>listRecords(db,'contacts',{works_on:'true'},{access});
+    expect((await list(FULL_ACCESS))[0].works_on).toBe(house.name);
+    expect((await list({...FULL_ACCESS,isOwner:false,read:new Set([other.id])}))[0].works_on).toBeFalsy();
+    await deleteRecord(db,'contacts',c.id,{keep:true});
+    expect(await list(FULL_ACCESS)).toHaveLength(0);
+    await expect(updateRecord(db,'contacts',c.id,{name:'Other'})).rejects.toThrow(/Restore/);
+    await purgeArchived(db,{now:new Date('2040-01-01')});
+    await restoreRecord(db,'contacts',c.id);
+    expect((await list(FULL_ACCESS))[0].keep_archived).toBe(false);
+  });
+
   it('puts legal, late and expensive things first, and says why', async () => {
     await cert('gas_safety', inDays(-12));
     await cert('eicr', null, 'missing');

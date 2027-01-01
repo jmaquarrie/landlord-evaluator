@@ -1,3 +1,4 @@
+import { useComputer } from '../../lib/phone.js';
 // The page of one record (a property, a deal, a contact, a company, a project, an owner): its name, buttons, details and people down the left; its tabs, if it
 // needs any, and what matters now on the right. On a phone the name is in the top bar and the details follow the page.
 import { useEffect, useState } from 'react';
@@ -22,6 +23,7 @@ function routeRecord() {
 export default function RecordPage({ name, icon = 'home', avatar, photo, tags, subtitle, actions, note, steps, tabs, active, onTab, details, sequenceType, recordId, children }) {
   useRecordName(name, true);
   const [railHidden, setRailHidden] = useKept('record:rail-hidden', false);
+  const computer=useComputer();
   const current = sequenceType && recordId ? { type: sequenceType, id: recordId } : routeRecord();
   const neighbors = current ? sequenceNeighbors(current.type, current.id) : { prevId: null, nextId: null };
   const goTo = (id) => {
@@ -73,9 +75,12 @@ export default function RecordPage({ name, icon = 'home', avatar, photo, tags, s
   return (
     <div className={cx('record-page lg:-mx-5 lg:-my-4 lg:grid lg:min-h-[calc(100dvh-49px)]',
       railHidden ? 'lg:grid-cols-[minmax(0,1fr)]' : 'lg:grid-cols-[300px_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr] xl:grid-cols-[320px_minmax(0,1fr)]')}>
-      {header}
+      {!computer && current?.type==='deal' ? <details className="rounded-xl border border-line bg-surface p-3">
+        <summary className="cursor-pointer font-medium">Details</summary>
+        {header}{steps}{details}
+      </details> : header}
       {actions && <TopActions className="no-print mt-2.5 flex flex-wrap items-center gap-1.5">{actions}</TopActions>}
-      {!railHidden && steps && <div className="record-rail no-print mt-2 lg:col-start-1 lg:row-start-2 lg:mt-0 lg:px-5">{steps}</div>}
+      {(computer || current?.type!=='deal') && !railHidden && steps && <div className="record-rail no-print mt-2 lg:col-start-1 lg:row-start-2 lg:mt-0 lg:px-5">{steps}</div>}
       <div className={cx('min-w-0', !railHidden && 'lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:border-l lg:border-line')}>
         <div className={cx('mt-3 flex items-center justify-between gap-2 lg:mt-0 lg:px-5 lg:pt-1.5', !tabs && 'max-lg:hidden border-b border-line lg:pb-2')}>
           <div className="min-w-0 flex-1">{tabs && <Tabs tabs={tabs} active={active} onChange={onTab} />}</div>
@@ -85,7 +90,7 @@ export default function RecordPage({ name, icon = 'home', avatar, photo, tags, s
         </div>
         <div className="space-y-3 pt-3 sm:space-y-4 sm:pt-4 lg:p-5 lg:pb-16">{children}</div>
       </div>
-      {!railHidden && (
+      {(computer || current?.type!=='deal') && !railHidden && (
         <aside aria-label="Details" className={cx('record-rail no-print mt-5 lg:col-start-1 lg:row-start-3 lg:mt-0 lg:px-5 lg:pb-16', !first && 'max-lg:hidden')}>
           {details}
         </aside>

@@ -47,10 +47,10 @@ it('says how far off a day is (F-587)', () => {
   expect(['2026-12-27', '2026-12-28', '2027-01-02'].map((d) => daysAway('2026-12-27', d))).toEqual(['Today', 'Tomorrow', '6 days']);
 });
 
-it('keeps viewings, synced and manual events in Today without task dates', () => {
+it('keeps viewings, synced and manual events in Today with open task dates', () => {
   const day = '2026-12-31';
   const rows = todaySchedule({
-    tasks: [{ id: 'task', due_on: day }],
+    tasks: [{ id: 'task', due_on: day }, {id:'finished',due_on:day,done_at:day}],
     viewings: [
       { id: 'later', scheduled_for: '2027-01-08' },
       { id: 'last', scheduled_for: '2027-01-07' },
@@ -61,5 +61,5 @@ it('keeps viewings, synced and manual events in Today without task dates', () =>
       { id: 'task-event', scheduled_for: day, event_type: 'task' },
     ],
   }, day);
-  expect(rows.map(row=>row.category)).toEqual(['Viewings','Synced','Manual','Viewings']);
+  expect(rows.map(row=>row.category)).toEqual(['Viewings','Tasks','Synced','Manual','Viewings']);
 });

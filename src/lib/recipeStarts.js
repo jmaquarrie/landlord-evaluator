@@ -44,7 +44,7 @@ const tags = (key, label) => ({ key, label, type: 'tags' });
 const pick = (key, label, options) => ({ key, label, type: 'select', options });
 /** The only details an "Update the record" step can change. Money, owners and certificate dates are left out. */
 export const CHANGEABLE = {
-  contact: [
+  contact: [pick('priority', 'Priority', ['urgent', 'high', 'normal', 'low']),
     text('kind', 'Kind'),
     text('company', 'Company'),
     pick('preferred_channel', 'Preferred channel', ['email', 'sms', 'call']),
@@ -55,7 +55,7 @@ export const CHANGEABLE = {
     bool('core_team', 'Core team'),
     text('notes', 'Notes'),
   ],
-  company: [
+  company: [pick('priority', 'Priority', ['urgent', 'high', 'normal', 'low']),
     text('kind', 'Kind'),
     text('website', 'Website'),
     text('email', 'Email'),
@@ -64,7 +64,7 @@ export const CHANGEABLE = {
     tags('tags', 'Tags'),
     text('notes', 'Notes'),
   ],
-  property: [
+  property: [pick('priority', 'Priority', ['urgent', 'high', 'normal', 'low']),
     text('status', 'Status'),
     text('strategy', 'Strategy'),
     text('furnishing', 'Furnishing'),
@@ -73,8 +73,8 @@ export const CHANGEABLE = {
     text('council_tax_band', 'Council tax band'),
     text('calendar_target', 'Calendar target'),
   ],
-  deal: [text('stage', 'Stage')],
-  project: [text('stage', 'Stage'), text('name', 'Name')],
+  deal: [pick('priority', 'Priority', ['urgent', 'high', 'normal', 'low']), text('stage', 'Stage')],
+  project: [pick('priority', 'Priority', ['urgent', 'high', 'normal', 'low']), text('stage', 'Stage'), text('name', 'Name')],
   task: [
     pick('work_state', 'Status', ['todo', 'active', 'waiting']),
     pick('priority', 'Priority', ['urgent', 'high', 'normal', 'low']),
@@ -83,18 +83,18 @@ export const CHANGEABLE = {
     tags('tags', 'Tags'),
     text('description', 'Description'),
   ],
-  tenancy: [
+  tenancy: [pick('priority', 'Priority', ['urgent', 'high', 'normal', 'low']),
     pick('status', 'Status', ['upcoming', 'current', 'periodic', 'ended']),
     date('fixed_term_end', 'Fixed term end'),
     date('ended_on', 'End date'),
     text('notes', 'Notes'),
   ],
-  viewing: [
+  viewing: [pick('priority', 'Priority', ['urgent', 'high', 'normal', 'low']),
     text('status', 'Status'),
     text('event_type', 'Event type'),
     text('notes', 'Notes'),
   ],
-  compliance: [
+  compliance: [pick('priority', 'Priority', ['urgent', 'high', 'normal', 'low']),
     text('status', 'Status'),
     text('notes', 'Notes'),
   ],

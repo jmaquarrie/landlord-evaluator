@@ -7,6 +7,7 @@ export const DEFAULT_VIEW = { name: 'All', columns: ['kind', 'trades', 'company'
 export const PRESET_VIEWS = [
   DEFAULT_VIEW,
   { ...DEFAULT_VIEW, name: 'Core team', filter: { core: true } },
+  { ...DEFAULT_VIEW, name: 'Tenants', filter: { kinds: ['Tenant'] } },
   { ...DEFAULT_VIEW, name: 'Trades', filter: { kinds: ['Tradesperson'] } },
   { ...DEFAULT_VIEW, name: 'Professionals', filter: { kinds: PROFESSIONALS } },
   { ...DEFAULT_VIEW, name: 'Estate agents', filter: { kinds: ['Estate agent', 'Letting agent'] } },

@@ -1,3 +1,6 @@
+import { OwnerOnly } from '../session.jsx';
+import { api, useLoad } from '../api.js';
+import { FeedbackItem } from '../Feedback.jsx';
 import { useState } from 'react';
 import { Input } from '../../components/ui.jsx';
 import { PageHeader } from '../components.jsx';
@@ -8,6 +11,17 @@ import changes from '../../lib/changelog.json';
 const dates = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'Europe/London' });
 const rows = changes.map(change => ({ ...change, day: calendarDay(change.mergedAt) }));
 
+function ReadyForTest() {
+  const feedback = useLoad(() => api.get('/api/feedback', { status:'uat', limit:5000, sort:'created_at', dir:'desc' }), 'changelog-uat');
+  const items = (feedback.data || []).filter(item => item.status === 'uat');
+  return <details className="rounded-xl border border-line bg-surface p-4">
+    <summary className="cursor-pointer text-sm font-semibold">Ready for UAT · {items.length}</summary>
+    {feedback.error && <p role="alert">{feedback.error.message}</p>}
+    <ul>{items.map(item => <FeedbackItem key={item.id+item.updated_at} item={item} showPage
+      onSaved={()=>feedback.reload()} onDeleted={()=>feedback.reload()}/>)}</ul>
+  </details>;
+}
+
 export default function ChangelogPage() {
   const [search, setSearch] = useState('');
   const query = search.trim().toLowerCase();
@@ -15,6 +29,7 @@ export default function ChangelogPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <PageHeader title="Changelog" subtitle="NectarOS updates by merge date, in UK time." />
+      <OwnerOnly><ReadyForTest /></OwnerOnly>
       <Input type="search" aria-label="Search changes" placeholder="Search changes, dates or PR numbers" value={search} onChange={e => setSearch(e.target.value)} />
       <p className="text-sm text-muted" role="status">
         {matches.length ? matches.length + (matches.length === 1 ? ' change' : ' changes') : 'No changes found. Try another search.'}

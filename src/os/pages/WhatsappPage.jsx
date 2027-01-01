@@ -346,10 +346,10 @@ function WhatsappInner({ phoneParam }) {
                       key={t.thread_phone}
                       className={cx(
                         'flex items-start transition',
-                        isActive ? 'bg-brand-soft/45 shadow-[inset_2px_0_0_rgb(var(--brand))]' : 'hover:bg-paper/60',
+                        isActive ? 'bg-brand-soft/45 shadow-[inset_2px_0_0_rgb(var(--brand))]' : checked.includes(t.thread_phone) ? 'bg-brand-soft/45' : 'hover:bg-paper/60',
                       )}
                     >
-                      <input disabled={updating} type="checkbox" aria-label={'Select ' + title} checked={checked.includes(t.thread_phone)} className="ml-3 mt-3 h-6 w-6 shrink-0 accent-brand"
+                      <input disabled={updating} type="checkbox" aria-label={'Select ' + title} checked={checked.includes(t.thread_phone)} className="ml-3 mt-3 h-4 w-4 shrink-0 accent-brand"
                         onChange={(e) => setChecked(e.target.checked ? [...checked, t.thread_phone] : checked.filter((id) => id !== t.thread_phone))} />
                       <button
                         type="button"

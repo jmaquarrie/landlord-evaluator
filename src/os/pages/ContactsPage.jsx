@@ -35,6 +35,7 @@ const collator = new Intl.Collator('en-GB', { numeric:true });
 const PAGE_SIZE = 50;
 
 const BUILT_IN_COLUMNS = [
+  ...Object.entries({id:'Contact ID',company_id:'Company ID',priority:'Priority',works_on:'Works on',core_team:'Core team',follow_up_days:'Follow-up days',next_follow_up_on:'Next follow-up',do_not_call:'Do not call',preferred_channel:'Preferred channel',notes:'Notes'}).map(([key,label])=>({key,label})),
   { key: 'kind', label: 'Type' },
   { key: 'trades', label: 'Trades' },
   { key: 'company', label: 'Company' },
@@ -74,7 +75,7 @@ export function companyHref(company) {
 function Contacts({ initialTab = 'contacts' }) {
   const isCompanies = initialTab === 'companies';
   const session = useSession();
-  const contacts = useLoad(() => api.get('/api/contacts', { limit: 5000 }), 'contacts');
+  const contacts = useLoad(() => api.get('/api/contacts', { limit: 5000, works_on:'true' }), 'contacts');
   const companies = useLoad(() => api.get('/api/companies', { sort: 'name', limit: 5000 }), 'companies');
   const defs = useFieldDefs('contact');
   const companyDefs = useFieldDefs('company');
@@ -420,7 +421,7 @@ function Contacts({ initialTab = 'contacts' }) {
       case 'created_at':
         return dayMonth(c[key]?.slice(0, 10));
       default:
-        return c[key] || '—';
+        return typeof c[key]==='boolean' ? (c[key]?'Yes':'No') : c[key] ?? '—';
     }
   };
 
@@ -829,7 +830,7 @@ function ArchivedContacts({ kind = 'contacts', canWrite, onChanged }) {
     <Card padded={false}>
       <div className="border-b border-line px-3 py-2.5">
         <Heading as="h2">Archive</Heading>
-        <p className="text-xs text-muted">Deleted {isCo ? 'companies' : 'contacts'} stay here for {days} days, then go for good.</p>
+        <p className="text-xs text-muted">Deleted {isCo ? 'companies' : 'contacts'} stay here for {days} days, then go for good. {!isCo && 'Archived contacts stay until restored or permanently deleted.'}</p>
       </div>
       <div className="px-2.5"><ErrorNotice error={error || list.error} /></div>
       {list.loading ? <div className="p-3 sm:p-4"><SkeletonTable rows={4} cols={4} /></div> : (list.data || []).length === 0 ? <EmptyState icon="archive" title="The archive is empty." /> : (
@@ -851,7 +852,7 @@ function ArchivedContacts({ kind = 'contacts', canWrite, onChanged }) {
                     <div className="text-xs text-muted">{[c.kind, !isCo && c.company].filter(Boolean).join(' · ')}</div>
                   </td>
                   <td className="whitespace-nowrap">{dayMonth(c.deleted_at.slice(0, 10))}</td>
-                  <td className="whitespace-nowrap">{dayMonth(goesOn(c))}</td>
+                  <td className="whitespace-nowrap">{c.keep_archived?'Until restored':dayMonth(goesOn(c))}</td>
                   <td className="text-right">
                     {canWrite && (
                       <span className="flex justify-end gap-1.5">
