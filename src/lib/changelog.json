@@ -1,5 +1,10 @@
 [
   {
+    "number": 225,
+    "mergedAt": "2027-01-01T12:58:38Z",
+    "title": "Property searches now suggest postcode results pages, explain rejected listings in copied logs and offer extra time when retrying failed sites."
+  },
+  {
     "number": 224,
     "mergedAt": "2027-01-01T08:29:18Z",
     "title": "Receive Telnyx texts, inspect rent and profit by entity, browse dated updates and manage inboxes with shared bulk actions."
