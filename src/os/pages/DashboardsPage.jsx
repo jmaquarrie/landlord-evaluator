@@ -2,7 +2,7 @@ import {closedByDefault} from '../../lib/dealRetention.js';
 // Dashboards: the ones you make from saved reports, and Sales. The money is on Finance › Overview.
 import { Fragment, useCallback, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Notice, Select, Tabs, Tag, cx, TextButton, IconButton, DataTable, Input, Caret, CardCorner, FigureRow, Stat } from '../../components/ui.jsx';
+import { Modal, Button, Card, Notice, Select, Tabs, Tag, cx, TextButton, IconButton, DataTable, Input, Caret, CardCorner, FigureRow, Stat } from '../../components/ui.jsx';
 import { ChartTooltip } from '../../components/ChartTooltip.jsx';
 import { dealStages } from '../../lib/defaults.js';
 import { useStore } from '../../state/store.jsx';
@@ -11,6 +11,7 @@ import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonCards, SkeletonStats } from '../components.jsx';
 import { gbp, taxYears } from './Books.jsx';
+import { reportSize } from '../../lib/reportWidths.js';
 import { CashflowReport, FreeAgentReport, useReportWidths } from '../components/MoneyReports.jsx';
 import { DefaultDatesModal } from '../components/FinancePeriod.jsx';
 import { DealList, ReportWithRecords } from '../components/Behind.jsx';
@@ -253,7 +254,7 @@ function SalesDashboardView() {
   return (
     <div ref={report.area}>
       <PageHeader title="Sales dashboard" menu={report.items} />
-      <div className="grid gap-3 sm:gap-4 xl:grid-cols-2">
+      <div className="report-grid report-xl">
         <OnToday editable {...sized('dashboard:pipeline', true)}><SalesPipelineCard dealStageMeta={meta} /></OnToday>
         <OnToday editable {...sized('dashboard:deals', true)}><MonthlySales meta={meta} /></OnToday>
       </div>
@@ -447,6 +448,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
         items: nextReports.map((r, idx) => ({
           report_id: r.id,
           position: idx,
+          grid_size: r.grid_size,
           width: Number(r.width) === 2 ? 2 : 1,
         })),
       });
@@ -467,8 +469,8 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
     await persistLayout(next);
   };
 
-  const setTileWidth = async (index, wide) => {
-    const next = reports.map((r, i) => (i === index ? { ...r, width: wide ? 2 : 1 } : r));
+  const setTileWidth = async (index, size) => {
+    const next = reports.map((r, i) => i === index ? { ...r, width: size.columns === 12 ? 2 : 1, grid_size: size } : r);
     dashLoad.setData((d) => ({ ...d, reports: next })); // at once; saved behind
     await persistLayout(next);
   };
@@ -566,7 +568,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
 
       {editingLayout && reports.length > 0 && (
         <Notice tone="info">
-          Move reports with the arrows, make them half or full width, or take them off. The report itself is kept.
+          Drag a bottom corner to resize. Use arrow keys on the corner for precise changes or press Enter for automatic height.
         </Notice>
       )}
 
@@ -590,7 +592,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
           </div>
         </Card>
       ) : (
-        <div ref={report.area} className="grid gap-3 xl:grid-cols-2">
+        <div ref={report.area} className="report-grid report-xl">
           {reports.map((rep, idx) => (
             <CustomDashboardTile
               key={rep.id}
@@ -630,17 +632,30 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
 
 /** A tile of a dashboard: one of your own reports, or one the app comes with. */
 function CustomDashboardTile(props) {
-  return props.report.ready_made ? <ReadyMadeTile {...props} /> : <OwnTile {...props} />;
+  const [draft, setDraft] = useState(null);
+  const Tile = props.report.ready_made ? ReadyMadeTile : OwnTile;
+  const labels = {3:'Quarter',4:'One third',6:'Half',8:'Two thirds',9:'Three quarters',12:'Full'};
+  return <>
+    <Tile {...props} onResize={() => setDraft(reportSize(props.report.grid_size || props.report.width))} />
+    {draft && <Modal open title="Resize report" onClose={() => setDraft(null)}>
+      <div className="space-y-3">
+        <Select label="Width" value={String(draft.columns)} onChange={v=>setDraft({...draft,columns:Number(v)})}
+          options={Array.from({length:10},(_,i)=>({value:String(i+3),label:(labels[i+3] ? labels[i+3]+' · ' : '')+(i+3)+' of 12 columns'}))}/>
+        <Select label="Height" value={String(draft.rows)} onChange={v=>setDraft({...draft,rows:Number(v)})}
+          options={[{value:'0',label:'Fit content'},...Array.from({length:58},(_,i)=>({value:String(i+3),label:(i+3)+' rows'}))]}/>
+        <Button disabled={props.busy} onClick={()=>{props.onWide(draft);setDraft(null);}}>Apply size</Button>
+      </div>
+    </Modal>}
+  </>;
 }
 
 /** The arrows and buttons on a tile while the layout is being changed, or its menu. */
-function TileControls({ report, open, editingLayout, isOwner, isFirst, isLast, busy, onMoveLeft, onMoveRight, onWide, onRemove }) {
-  const isFull = Number(report.width) === 2;
+function TileControls({ report, open, editingLayout, isOwner, isFirst, isLast, busy, onMoveLeft, onMoveRight, onResize, onRemove }) {
   if (editingLayout) return (
     <div className="flex flex-wrap items-center gap-1">
       <IconButton icon="left" label="Move earlier" disabled={busy || isFirst} onClick={onMoveLeft} />
       <IconButton icon="right" label="Move later" disabled={busy || isLast} onClick={onMoveRight} />
-      <Button variant="secondary" disabled={busy} onClick={() => onWide(!isFull)}>{isFull ? 'Half' : 'Full'}</Button>
+      <Button variant="secondary" disabled={busy} onClick={onResize}>Resize</Button>
       <Button variant="danger" disabled={busy} onClick={onRemove}>Remove</Button>
     </div>
   );
@@ -649,7 +664,7 @@ function TileControls({ report, open, editingLayout, isOwner, isFirst, isLast, b
     <ActionsMenu icon="more" label={`Actions for ${report.name}`} items={[
       { label: open.label, onClick: () => navigate(open.path) },
       ...(open.more || []),
-      { label: isFull ? 'Half width' : 'Full width', onClick: () => onWide(!isFull) },
+      { label: 'Resize report', onClick: onResize },
       ...(!isFirst ? [{ label: 'Move earlier', onClick: onMoveLeft }] : []),
       ...(!isLast ? [{ label: 'Move later', onClick: onMoveRight }] : []),
       { label: 'Remove from dashboard', danger: true, onClick: onRemove },
@@ -669,7 +684,7 @@ function ReadyMadeTile({ refreshNonce, ...props }) {
     </div>
   );
   return (
-    <OnToday id={report.id} title={report.name} wide={Number(report.width) === 2} onWide={isOwner ? onWide : undefined}>
+    <OnToday id={report.id} title={report.name} size={reportSize(report.grid_size || report.width)} wide={Number(report.width) === 2} onWide={isOwner ? onWide : undefined}>
       <PageDates.Provider value={page}>
         <CardCorner.Provider value={controls}>
           <NoReportMenu.Provider value><TodayReport key={refreshNonce} card={card} /></NoReportMenu.Provider>
@@ -693,7 +708,7 @@ function OwnTile({ report, dates, refreshNonce, isOwner, onWide, ...controls }) 
   const result = runLoad.data?.result;
 
   return (
-    <OnToday id={`custom:${report.id}`} title={report.name} wide={isFull} onWide={isOwner ? onWide : undefined}>
+    <OnToday id={`custom:${report.id}`} title={report.name} size={reportSize(report.grid_size || report.width)} wide={isFull} onWide={isOwner ? onWide : undefined}>
       <Card
         title={report.name}
         subtitle={result ? `${result.objectLabel} · ${(result.totals?.totalRecords ?? 0).toLocaleString('en-GB')} ${result.totals?.totalRecords === 1 ? 'record' : 'records'}` : undefined}

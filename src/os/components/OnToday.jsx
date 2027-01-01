@@ -6,6 +6,7 @@ import { ErrorNotice } from '../components.jsx';
 import { reportCard } from '../../lib/todayCards.js';
 import { useTodayCards } from '../useTodayCards.js';
 import ReportEdit from './ReportEdit.jsx';
+import { gridStyle, reportSize } from '../../lib/reportWidths.js';
 import ResizeCorner from './ResizeCorner.jsx';
 
 const TodayReport = lazy(() => import('./TodayReport.jsx'));
@@ -42,8 +43,8 @@ export function ShowOnToday({ id }) {
   return <><Button onClick={onClick}>{label}</Button>{error && <ErrorNotice error={error} />}</>;
 }
 
-/** `onWide` makes it half or full width by its corner (F-590), with `wide` saying which it is now. `editable` adds the pencil (F-455). Once the report has filters of its own it is drawn with those, not the page's. */
-export default function OnToday({ id, title, className, editable, wide = false, onWide, children }) {
+/** `onWide` saves the grid size selected at the corner. `editable` adds the pencil (F-455). Once the report has filters of its own it is drawn with those, not the page's. */
+export default function OnToday({ id, title, className, editable, wide = false, size, onWide, children }) {
   const cards = useTodayCards();
   const box = useRef(null);
   const tapped = useTapped(box);
@@ -58,13 +59,15 @@ export default function OnToday({ id, title, className, editable, wide = false, 
     </TextButton>
   );
   return (
-    <div ref={box} className={cx('group/card relative min-w-0 [&>section]:h-full', wide && 'xl:col-span-2', className)}>
+    <div ref={box} style={size && gridStyle(size)} className={cx('group/card relative min-w-0', size ? 'report-slot' : wide && 'xl:col-span-2', className)}>
+      <div className={size ? 'report-content' : 'contents'}>
       <CardLink.Provider value={link}>
         <CardCorner.Provider value={definition ? <ReportEdit id={id} title={title || definition.title} /> : null}>
           {definition && (editable || id.includes('/')) && cards.filters[id] ? <Suspense fallback={children}><TodayReport card={definition} /></Suspense> : children}
         </CardCorner.Provider>
       </CardLink.Provider>
-      {onWide && <ResizeCorner box={box} from="xl" title={title || definition?.title || 'Report'} wide={wide} onWide={onWide} />}
+      </div>
+      {onWide && <ResizeCorner box={box} title={title || definition?.title || 'Report'} size={size || reportSize(null, wide)} onWide={onWide} />}
       <ErrorNotice error={cards.error} />
     </div>
   );

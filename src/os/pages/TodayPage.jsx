@@ -2,7 +2,8 @@ import { watchFallback } from '../refreshFallback.js';
 import { AskMaestro, Automations, FocusFigures, FocusHeader, Health, Schedule, ScheduleList, TodaySettings } from '../components/TodayFocus.jsx';
 import HiddenReports from '../components/HiddenReports.jsx';
 import { calendarDay, todaySchedule } from '../../lib/calendar.js';
-import { isWide } from '../../lib/reportWidths.js';
+import { FocusReport } from '../components/ResizeCorner.jsx';
+import { reportSize } from '../../lib/reportWidths.js';
 import { NoReportMenu } from '../components/ReportMenu.jsx';
 import LinkedText from '../components/LinkedText.jsx';
 import { createContext,lazy,Suspense,useContext,useEffect,useState } from 'react';
@@ -441,7 +442,7 @@ function Dashboard({ focus }) {
       : <Suspense fallback={<SkeletonCards count={1} />}><BusinessBriefing key={`${session.entityId}:${session.propertyId}`} Card={Card} day={day} briefing={briefing} /></Suspense>,
   };
   const all = cardsInOrder(cards, session);
-  const visible = all.filter((c) => c.added || !cards.removed.includes(c.id)).map((c) => ({ ...c, closed: cards.hidden.includes(c.id), wide: isWide(cards.widths, c.id, c.wide) }));
+  const visible = all.filter((c) => c.added || !cards.removed.includes(c.id)).map((c) => ({ ...c, closed: cards.hidden.includes(c.id), size: reportSize(cards.widths[c.id], c.wide) }));
   const hiddenCards = [...cardsFor(session).map((c) => ({ id: c.id, title: c.title })), ...tiles.map((t) => ({ id: t.label, title: t.label }))]
     .filter((c) => cards.removed.includes(c.id));
 
@@ -463,23 +464,27 @@ function Dashboard({ focus }) {
       <ErrorNotice error={data.error} />
       {alerts}
       <FocusFigures added={boxIds} cards={cards} previous={briefing.data?.cashflow?.months?.at(-2)} tiles={[...tiles, ...boxIds.map(addedTile)]} work={work} scoped={!!session.entity} />
-      <div className={cx('grid items-start gap-3 sm:gap-4', scheduled && 'lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]')}>
-        <div className="space-y-3 sm:space-y-4">
+      <div className="report-grid report-focus">
+        <FocusReport id="focus:priorities" title="Priorities" columns={scheduled || automation ? 8 : 12} cards={cards}>
           <section className="panel min-w-0 p-3 sm:p-4">
             {session.isOwner && <Suspense fallback={<Loading />}><PendingApprovalsStrip focus onChanged={data.reload} /></Suspense>}
             <DailyBrief notices={priorities} focus Card={BaseCard} title="Priorities" filter={filter} count={attention.length}>{briefRows}</DailyBrief>
           </section>
-          {health && <Health result={briefing} expanded={expanded} toggle={() => setExpanded(v => !v)} />}
-        </div>
-        <div className="space-y-3 sm:space-y-4">
-          {scheduled && <Schedule entries={coming} day={day} dots={CAL_DOT} />}
-          {automation && <Automations summary={automation} day={day} notices={notices} runs={recent.length || notices.length ? parts['From your recipes']() : <p className="text-xs text-muted">No recent runs.</p>} />}
-        </div>
+        </FocusReport>
+        {scheduled && <FocusReport id="focus:schedule" title="Schedule" columns={4} cards={cards}>
+          <Schedule entries={coming} day={day} dots={CAL_DOT} />
+        </FocusReport>}
+        {health && <FocusReport id="focus:health" title="Portfolio health" columns={scheduled || automation ? 8 : 12} cards={cards}>
+          <Health result={briefing} expanded={expanded} toggle={() => setExpanded(v => !v)} />
+        </FocusReport>}
+        {automation && <FocusReport id="focus:automations" title="Automations" columns={4} cards={cards}>
+          <Automations summary={automation} day={day} notices={notices} runs={recent.length || notices.length ? parts['From your recipes']() : <p className="text-xs text-muted">No recent runs.</p>} />
+        </FocusReport>}
       </div>
       {health && expanded && <Suspense fallback={<SkeletonCards count={1} />}>
         <BusinessBriefing focus key={JSON.stringify(filter)} Card={BaseCard} day={day} briefing={briefing} />
       </Suspense>}
-      {session.isOwner && session.canOpen('chat') && <div className={cx('grid gap-3 sm:gap-4', health && automation && 'lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]')}><AskMaestro /></div>}
+      {session.isOwner && session.canOpen('chat') && <div className={cx('grid gap-3 sm:gap-4', health && automation && 'lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]')}><AskMaestro /></div>}
       {!!shownCards.length && grid}
     </div>;
   }

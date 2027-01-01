@@ -1,23 +1,19 @@
-// Half or full width for a report on Today and on dashboards (F-590). Saved by the report's id: 1 is half, 2 is full.
-
-const SWAP = 0.25; // how far towards the other size before letting go changes it
-
-/** Whether a report is full width: what you chose, or else how it starts. */
-export const isWide = (widths, id, start = false) => (widths?.[id] ? widths[id] === 2 : start);
-
-/**
- * Where the outline is while the corner is dragged, and the size it would become. `box` and `row` are the places of the
- * report and of the row it sits in. A full report can only get smaller. A half one can only get bigger, and the one on
- * the right grows to the left, whichever way it is dragged, as there is no room on its right.
- */
-export function widthAfterDrag({ box, row, wide, by }) {
-  const other = row.width / 2;
-  if (wide) {
-    const width = Math.min(box.width, Math.max(other, box.width + by));
-    return { left: box.left, width, wide: box.width - width < (box.width - other) * SWAP };
-  }
-  const spare = row.width - box.width;
-  const onRight = box.left - row.left > row.width / 4;
-  const grown = Math.min(spare, Math.max(0, onRight ? Math.abs(by) : by));
-  return { left: onRight ? box.left - grown : box.left, width: box.width + grown, wide: grown >= spare * SWAP };
+// Existing layouts used 1 for half width and 2 for full width.
+export const ROW = 48;
+export const GAP = 16;
+export const isGridSize = s => !!s && Number.isInteger(s.columns) && s.columns >= 3 && s.columns <= 12 &&
+  Number.isInteger(s.rows) && (s.rows === 0 || (s.rows >= 3 && s.rows <= 60)) && Object.keys(s).length === 2;
+export const reportSize = (value, wide = false) => isGridSize(value) ? value :
+  { columns: (value === 2 || (!value && wide)) ? 12 : 6, rows: 0 };
+export const isWide = (widths, id, start) => reportSize(widths?.[id], start).columns === 12;
+export const gridStyle = ({columns,rows}) => ({
+  '--report-columns': columns,
+  '--report-height': rows ? (rows * ROW - GAP) + 'px' : undefined,
+});
+export const rowCount = height => Math.round((height + GAP) / ROW);
+export function snapSize(size, height, across, down) {
+  return {
+    columns: Math.max(3, Math.min(12, size.columns + across)),
+    rows: down ? Math.max(3, Math.min(60, (size.rows || rowCount(height)) + down)) : size.rows,
+  };
 }

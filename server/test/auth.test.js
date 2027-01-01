@@ -474,7 +474,7 @@ describe('per-entity access', () => {
     expect((await call('GET','/api/auth/me',null,'spouse')).body.preferences.todayCards).toBeUndefined();
     expect((await call('PATCH','/api/auth/preferences',{todayCards:{...todayCards,hidden:[{}]}},'owner')).status).toBe(400);
     // How wide each report is, on Today and on the built-in dashboards (F-590).
-    const widths={todayCards:{...todayCards,widths:{'finance:costs':1}},reportWidths:{'finance:months':2}};
+    const widths={todayCards:{...todayCards,widths:{'finance:costs':1,'focus:health':{columns:8,rows:4}}},reportWidths:{'finance:months':2,'dashboard:pipeline':{columns:4,rows:0}}};
     expect((await call('PATCH','/api/auth/preferences',widths,'owner')).status).toBe(200);
     expect((await call('GET','/api/auth/me',null,'owner')).body.preferences).toMatchObject(widths);
     for (const bad of [{'finance:months':3},'wide']) expect((await call('PATCH','/api/auth/preferences',{reportWidths:bad},'owner')).status).toBe(400);

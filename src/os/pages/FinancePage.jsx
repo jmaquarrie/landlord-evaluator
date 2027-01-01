@@ -19,6 +19,7 @@ import { RecordModal, RecordSection } from '../records.jsx';
 import { INSURANCE_FIELDS, LOAN_FIELDS, money } from '../fields.js';
 import { dayMonth, dueTone } from '../format.js';
 import { DefaultDates, useFinancePeriod } from '../components/FinancePeriod.jsx';
+import { gridStyle } from '../../lib/reportWidths.js';
 import { CashflowReport, FreeAgentPnl, useReportWidths } from '../components/MoneyReports.jsx';
 import { OVERVIEW_REPORTS, hiddenReports, toggleReport } from '../../lib/financeOverview.js';
 import { Behind } from '../components/Behind.jsx';
@@ -334,7 +335,7 @@ function FinanceOverview({ filter, period, picker, onDefaultDates }) {
         )}
       </>}
       {orderedCards.length > 0 && (
-        <div className="grid gap-3 sm:gap-4 xl:grid-cols-2">
+        <div className="report-grid report-xl">
           {orderedCards.map((c) => {
             const sz = sized(c.id, c.wide);
             return (
@@ -345,12 +346,13 @@ function FinanceOverview({ filter, period, picker, onDefaultDates }) {
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={() => { moveCard(dragKey, c.key); setDragKey(null); }}
                 onDragEnd={() => setDragKey(null)}
-                className={cx('group relative min-w-0', sz.wide && 'xl:col-span-2', dragKey === c.key && 'opacity-60')}
+                style={gridStyle(sz.size)}
+                className={cx('report-slot group relative min-w-0', dragKey === c.key && 'opacity-60')}
                 title="Drag to reorder report"
               >
                 {c.key === 'performance' ? (
                   <Suspense fallback={<SkeletonStats count={4} />}>
-                    <PortfolioReturns booked={noBooks ? null : b.totals} period={period.label} filter={filter} wide={sz.wide} onWide={sz.onWide} />
+                    <PortfolioReturns booked={noBooks ? null : b.totals} period={period.label} filter={filter} size={sz.size} wide={sz.wide} onWide={sz.onWide} />
                   </Suspense>
                 ) : <OnToday editable {...sz}>{c.node}</OnToday>}
               </div>

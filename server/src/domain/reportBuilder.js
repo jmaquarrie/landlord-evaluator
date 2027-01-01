@@ -1,3 +1,4 @@
+import { isGridSize } from '../../../src/lib/reportWidths.js';
 // HubSpot-style cross-object Custom Report Builder engine.
 // Supports every NectarOS object type, dynamic custom fields (field_definitions),
 // safe LEFT JOIN associations, typed filtering, date bucketing, multi-metric
@@ -2041,7 +2042,7 @@ export async function getCustomDashboard(db, id, { access = FULL_ACCESS } = {}) 
   }
 
   const { rows: linked } = await db.query(
-    `SELECT r.*, cdr.report_id, cdr.position, cdr.width, cdr.added_at
+    `SELECT r.*, cdr.report_id, cdr.position, cdr.width, cdr.grid_size, cdr.added_at
        FROM custom_dashboard_reports cdr
        LEFT JOIN custom_reports r ON r.id = cdr.custom_id
       WHERE cdr.dashboard_id = $1
@@ -2049,7 +2050,7 @@ export async function getCustomDashboard(db, id, { access = FULL_ACCESS } = {}) 
     [id],
   );
   const reports = linked.filter((r) => canSeeOnDashboard(r, access)).map(({ report_id: reportId, custom_id: _, ...r }) => (
-    r.id ? r : { id: reportId, name: readyMade(reportId).title, ready_made: true, position: r.position, width: r.width, added_at: r.added_at }));
+    r.id ? r : { id: reportId, name: readyMade(reportId).title, ready_made: true, position: r.position, width: r.width, grid_size: r.grid_size, added_at: r.added_at }));
 
   return {
     ...dashboard,
@@ -2170,10 +2171,10 @@ export async function duplicateCustomDashboard(db, id, { access = FULL_ACCESS } 
     for (let i = 0; i < src.reports.length; i += 1) {
       const r = src.reports[i];
       await tx.query(
-        `INSERT INTO custom_dashboard_reports (dashboard_id, report_id, position, width)
-         VALUES ($1, $2, $3, $4)
+        `INSERT INTO custom_dashboard_reports (dashboard_id, report_id, position, width, grid_size)
+         VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (dashboard_id, report_id) DO NOTHING`,
-        [newDashId, r.id, r.position ?? i, Number(r.width) === 2 ? 2 : 1],
+        [newDashId, r.id, r.position ?? i, Number(r.width) === 2 ? 2 : 1, r.grid_size ? JSON.stringify(r.grid_size) : null],
       );
     }
     await audit(tx, {
@@ -2273,12 +2274,14 @@ export async function updateDashboardLayout(db, dashboardId, body, { access = FU
         const rid = String(item?.report_id || '').trim();
         if (!rid) continue;
         const pos = Number.isFinite(Number(item?.position)) ? Math.max(0, Math.round(Number(item.position))) : i;
+        const size = item?.grid_size;
+        if (size != null && !isGridSize(size)) throw badRequest('Invalid report size');
         const width = Number(item?.width) === 2 ? 2 : 1;
         await tx.query(
           `UPDATE custom_dashboard_reports
-              SET position = $3, width = $4
+              SET position = $3, width = $4, grid_size = $5
             WHERE dashboard_id = $1 AND report_id = $2`,
-          [dashboardId, rid, pos, width],
+          [dashboardId, rid, pos, width, size ? JSON.stringify(size) : null],
         );
       }
     } else if (Array.isArray(body?.report_ids)) {

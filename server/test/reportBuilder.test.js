@@ -345,7 +345,7 @@ describe('Custom Report Builder', () => {
     const layoutRes = await inject('PATCH', `/api/report-builder/dashboards/${dB.id}/layout`, {
       items: [
         { report_id: repDeals.id, position: 0, width: 2 },
-        { report_id: repProps.id, position: 1, width: 1 },
+        { report_id: repProps.id, position: 1, width: 1, grid_size: {columns:4,rows:5} },
       ],
     });
     expect(layoutRes.statusCode).toBe(200);
@@ -353,6 +353,7 @@ describe('Custom Report Builder', () => {
     expect(laidOut.reports.map((r) => r.id)).toEqual([repDeals.id, repProps.id]);
     expect(laidOut.reports[0].width).toBe(2);
     expect(laidOut.reports[1].width).toBe(1);
+    expect(laidOut.reports[1].grid_size).toEqual({columns:4,rows:5});
 
     // Run report with dateRangeOverride (must preserve original dateRange.field)
     const runOverride = await inject('POST', `/api/report-builder/reports/${repProps.id}/run`, {

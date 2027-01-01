@@ -1,3 +1,4 @@
+import { isGridSize } from '../../../src/lib/reportWidths.js';
 // Passwords, sessions and loading a signed-in person's access.
 import { MOBILE_NAV_CATALOG } from '../../../src/lib/mobileNav.js';
 import { DEFAULT_DATES } from '../../../src/lib/financePeriods.js';
@@ -177,10 +178,10 @@ export const MOBILE_NAV_IDS = MOBILE_NAV_CATALOG.map((item) => item.id);
 const MOBILE_NAV_SET = new Set(MOBILE_NAV_IDS);
 export const MAX_MOBILE_NAV = 5;
 
-/** Half (1) or full (2) width for each report, by its id. */
+/** Accept legacy half and full widths alongside validated grid sizes. */
 function cleanWidths(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).length > 200 ||
-    Object.entries(raw).some(([id, w]) => !id || id.length > 100 || ![1, 2].includes(w))) throw badRequest('Invalid report sizes');
+    Object.entries(raw).some(([id, w]) => !id || id.length > 100 || (![1, 2].includes(w) && !isGridSize(w)))) throw badRequest('Invalid report sizes');
   return { ...raw };
 }
 

@@ -1,32 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { isWide, widthAfterDrag } from './reportWidths.js';
+import { reportSize, isGridSize, snapSize, gridStyle } from './reportWidths.js';
 
-const row = { left: 100, width: 1000 };
-const left = { left: 100, width: 492 };
-const right = { left: 608, width: 492 };
-const full = { left: 100, width: 1000 };
-
-describe('making a report half or full width (F-590)', () => {
-  it('keeps what you chose, or how the report starts', () => {
-    expect(isWide({ a: 2 }, 'a')).toBe(true);
-    expect(isWide({ a: 1 }, 'a', true)).toBe(false);
-    expect(isWide(undefined, 'a', true)).toBe(true);
-    expect(isWide({}, 'a')).toBe(false);
+describe('report grid', () => {
+  it('preserves legacy half and full layouts and automatic height', () => {
+    expect(reportSize(1,true)).toEqual({columns:6,rows:0});
+    expect(reportSize(2)).toEqual({columns:12,rows:0});
+    expect(reportSize(undefined,true)).toEqual(reportSize(2));
   });
-  it('needs more than a nudge, then follows the pointer', () => {
-    expect(widthAfterDrag({ box: left, row, wide: false, by: 40 })).toEqual({ left: 100, width: 532, wide: false });
-    expect(widthAfterDrag({ box: left, row, wide: false, by: 200 })).toEqual({ left: 100, width: 692, wide: true });
-    expect(widthAfterDrag({ box: full, row, wide: true, by: -60 }).wide).toBe(true);
-    expect(widthAfterDrag({ box: full, row, wide: true, by: -300 })).toEqual({ left: 100, width: 700, wide: false });
+  it('snaps each axis independently and accounts for the gutter', () => {
+    const size = snapSize(reportSize(1),224,2,0);
+    expect(size).toEqual({columns:8,rows:0});
+    expect(snapSize(size,224,-4,1)).toEqual({columns:4,rows:6});
+    expect(gridStyle(snapSize(size,224,0,-1))['--report-height']).toBe('176px');
+    expect(snapSize(size,224,-100,-100)).toEqual({columns:3,rows:3});
+    expect(snapSize(size,224,100,100)).toEqual({columns:12,rows:60});
   });
-  it('never leaves its row', () => {
-    expect(widthAfterDrag({ box: left, row, wide: false, by: 5000 }).width).toBe(1000);
-    expect(widthAfterDrag({ box: left, row, wide: false, by: -300 })).toEqual({ left: 100, width: 492, wide: false });
-    expect(widthAfterDrag({ box: full, row, wide: true, by: -5000 }).width).toBe(500);
-    expect(widthAfterDrag({ box: full, row, wide: true, by: 90 }).width).toBe(1000);
-  });
-  it('grows the one on the right to the left', () => {
-    expect(widthAfterDrag({ box: right, row, wide: false, by: 200 })).toEqual({ left: 408, width: 692, wide: true });
-    expect(widthAfterDrag({ box: right, row, wide: false, by: -200 })).toEqual({ left: 408, width: 692, wide: true });
+  it('validates saved sizes', () => {
+    expect(isGridSize({columns:4,rows:0})).toBe(true);
+    for (const columns of [null,1,5.5,13,'6']) expect(isGridSize({columns,rows:4})).toBe(false);
+    for (const rows of [-1,1,2,4.5,61]) expect(isGridSize({columns:8,rows})).toBe(false);
   });
 });
