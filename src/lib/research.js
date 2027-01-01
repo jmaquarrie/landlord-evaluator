@@ -117,3 +117,17 @@ export function summariseRules(rules) {
     return [label + ' ' + range + (unit && unit !== '£' ? ' ' + unit : '')];
   });
 }
+
+// A longer limit is opt-in, only for sites that timed out on the preceding attempt.
+export function retryMinutes(site, savedLimit) {
+  const timeout = site.diagnostic?.phase === 'timeout' || site.diagnostic?.name === 'TimeoutError';
+  return timeout ? Math.min(30, (savedLimit || 3) * 2) : savedLimit;
+}
+
+export function filterSummary(site) {
+  return Object.entries(site.reasons || {}).map(([key, count]) => {
+    const base = key.split(':').at(-1);
+    const label = base === 'excludedPostcode' ? 'Excluded postcode' : filterName(base);
+    return (key.startsWith('missing:') ? 'Missing ' : '') + label + ' · ' + count;
+  }).join(' / ');
+}

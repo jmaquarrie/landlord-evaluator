@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { connectMemory, connectPostgres, migrate } from '../src/db.js';
 import { buildApp } from '../src/app.js';
 import { followingRun, researchWorker } from '../src/domain/research.js';
-import { addressKey, listingKey, listingFrom, portalDistance, website } from '../src/domain/researchRules.js';
+import { addressKey, listingKey, listingFrom, portalDistance, portalStart, website } from '../src/domain/researchRules.js';
 import { today } from '../src/domain/ids.js';
 
 let db, app, token, answer, worker;
@@ -398,6 +398,37 @@ describe('regular searches and recoverable failures', () => {
     expect(res.deal_id).toBe(imported.deals[0].id);
     expect(await deals()).toEqual(before);
   });
+  it('starts portal homepages near the search postcode, preserving supplied results links', () => {
+    const start = site => portalStart(site, 'PR4 3FL', 4);
+    const rightmove = new URL(start('https://www.rightmove.co.uk/'));
+    expect(rightmove.searchParams.get('searchLocation')).toBe('PR4 3FL');
+    expect(rightmove.searchParams.get('radius')).toBe('5');
+    expect(start('https://www.zoopla.co.uk/')).toContain('/for-sale/property/pr4-3fl/');
+    expect(start('https://onthemarket.com/')).toContain('/for-sale/property/pr4-3fl/');
+    for (const url of ['https://www.rightmove.co.uk/?ref=custom','https://homes.test/','https://zoopla.co.uk/saved?q=3']) {
+      expect(start(url)).toBe(url);
+    }
+  });
+
+  it('extends just the timed-out site on request without changing the saved time limit', async () => {
+    const job = await save({websites:['rightmove.co.uk','agent.test','homes.test'],timeoutMinutes:5});
+    answer = ({website}) => {
+      if (website.includes('rightmove')) throw new DOMException('Timeout','TimeoutError');
+      return website.includes('agent.test') ? {status:'unavailable',reason:'Unavailable'} : results([]);
+    };
+    const first = await run(job);
+    const attempted = [];
+    answer = ({website,timeLimitSeconds,stopBrowsingAtUTC}) => {
+      attempted.push([website,timeLimitSeconds,Date.parse(stopBrowsingAtUTC)]);
+      return results([]);
+    };
+    await request('POST','/api/research/searches/'+job.id+'/run',{retryRun:first.id,extendTimeout:true},202);
+    await vi.waitFor(async () => expect((await current(job)).runs[0].status).toBe('complete'));
+    expect(attempted.map(row=>row.slice(0,2))).toEqual([['https://rightmove.co.uk/',600],['https://agent.test/',300]]);
+    expect(attempted[0][2]).toBeLessThan(Date.now()+600000);
+    expect((await current(job)).config.timeoutMinutes).toBe(5);
+  });
+
   it('checks all three portals independently and retries only failed sites for the current version', async () => {
     for (const timeoutMinutes of [0, 31, 1.5, '']) await save({ timeoutMinutes }, {}, 400);
     const job = await save({ websites: ['rightmove.co.uk', 'onthemarket.com', 'zoopla.co.uk'], timeoutMinutes: 12 });

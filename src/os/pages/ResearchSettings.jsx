@@ -19,7 +19,7 @@ import {
   RefreshButton,
 } from '../../components/ui.jsx';
 import { EPC_BANDS, PROPERTY_TYPES } from '../../lib/defaults.js';
-import { filters, filterName, propertyKind, summariseRules } from '../../lib/research.js';
+import { filters, filterSummary, retryMinutes, propertyKind, summariseRules } from '../../lib/research.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
 import { intervalParts, intervalText, intervalUnits, siteName, whenResearch } from '../research.js';
@@ -685,15 +685,10 @@ function SearchForm({ initial, defaults, recentWebsites = [], onClose, onSaved, 
   );
 }
 
-const needsLog = (run) => ['failed', 'partial', 'cancelled'].includes(run?.status);
+const needsLog = (run) => ['failed', 'partial', 'cancelled'].includes(run?.status) || run?.report?.sites?.some(s => s.filtered);
 
 function RunReport({ run, openLog }) {
   const { report: r } = run;
-  const reasonLabel = (k) => {
-    const base = k.split(':').at(-1);
-    const label = base === 'excludedPostcode' ? 'Excluded postcode' : filterName(base);
-    return (k.startsWith('missing:') ? 'Missing ' : '') + label;
-  };
   return (
     <div className="mt-2 space-y-2 border-t border-line py-2 text-xs">
       <div className="flex flex-wrap items-center gap-2">
@@ -717,13 +712,14 @@ function RunReport({ run, openLog }) {
       </div>
       {r.transport && (
         <p className="text-muted">
-          {r.transport} · {r.timeoutMinutes} min limit per site
+          {r.transport} · {r.timeoutMinutes} min saved limit per site
         </p>
       )}
       {r.error && <p className="font-medium text-rose-700">{r.error}</p>}
       {r.sites?.map((site) => (
         <div key={site.site} className="rounded-md bg-paper p-2">
           <span className="font-semibold">{siteName(site.site)}</span>
+          {site.timeoutMinutes > r.timeoutMinutes && <span className="ml-2 text-muted">Retry limit {site.timeoutMinutes} min</span>}
           {site.seconds != null && <span className="ml-2 text-muted">{site.seconds}s</span>}
           {site.startedAt && site.seconds == null && run.status === 'running' ? (
             <p>Checking listings…</p>
@@ -758,9 +754,7 @@ function RunReport({ run, openLog }) {
           {site.invalid > 0 && <p>{site.invalid} incomplete or off-site listings skipped</p>}
           {Object.keys(site.reasons).length > 0 && (
             <p className="text-muted">
-              {Object.entries(site.reasons)
-                .map(([k, n]) => reasonLabel(k) + ' · ' + n)
-                .join(' / ')}
+              {filterSummary(site)}
             </p>
           )}
         </div>
@@ -781,7 +775,7 @@ function SearchCard({ job, edit, reload }) {
     const url = '/api/research/searches/' + job.id;
     try {
       if (change === 'run' || change === 'retry')
-        await api.post(url + '/run', change === 'retry' ? { retryRun: last.id } : {});
+        await api.post(url + '/run', change === 'retry' ? { retryRun: last.id, extendTimeout: longer } : {});
       else await api.patch(url, { version: job.version, ...change });
       await reload();
     } catch (e) {
@@ -791,6 +785,8 @@ function SearchCard({ job, edit, reload }) {
     }
   };
   const failedSites = last?.report?.sites?.filter((s) => s.error) || [];
+  const maxRetry = Math.max(...failedSites.map(s => retryMinutes(s, c.timeoutMinutes)));
+  const longer = maxRetry > (c.timeoutMinutes ?? 3);
   return (
     <Card
       className="min-w-0 break-words"
@@ -851,6 +847,9 @@ function SearchCard({ job, edit, reload }) {
               failedSites.map((s) => `${siteName(s.site)}: ${s.error}`).join(' · ') ||
               'Some listings could not be checked.'}
           </div>
+          {last.report.sites?.filter(s => s.filtered > 0).map(s => (
+            <p key={s.site} className="mt-1 text-xs">{siteName(s.site)} · {s.filtered} filtered out · {filterSummary(s)}</p>
+          ))}
           {failedSites[0]?.diagnostic?.phase && (
             <div className="mt-1 text-xs opacity-80">
               Step: {failedSites[0].diagnostic.phase}
@@ -877,7 +876,7 @@ function SearchCard({ job, edit, reload }) {
               ['failed', 'partial'].includes(last.status) &&
               last.report.sites?.some((s) => s.error) && (
                 <Button disabled={busy} onClick={() => act('retry')}>
-                  Retry failed sites
+                  Retry failed sites{longer ? ' · allow ' + maxRetry + ' min for timed-out sites' : ''}
                 </Button>
               )}
             <Button disabled={busy} onClick={() => edit(job)}>
