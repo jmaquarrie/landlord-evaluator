@@ -275,8 +275,8 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
   for (const p of payments.filter((r) => r.status === 'missing')) {
     const due = p.period_end || p.received_on;
     add('payment_missing', 'statement', { id: p.statement_id, entity_id: p.entity_id }, {
-      key: `payment_missing:${p.statement_id}:${p.entity_id}`, due_on: due, title: `Agent payment missing · ${p.entity_name}`,
-      detail: `£${Number(p.amount).toFixed(2)} on the statement, not in the bank`, href: '#/finance/bank', tone: 'danger', alert: true, amount: Math.abs(Number(p.amount)) || 0,
+      key: `payment_missing:${p.statement_id}:${p.entity_id}`, due_on: due, title: `Check agent payout · ${p.entity_name}`,
+      detail: `£${Number(p.amount).toFixed(2)} on the statement. No bank link confirmed. Check the payout in FreeAgent.`, href: at('statement',p.statement_id), tone: 'danger', alert: true, amount: Math.abs(Number(p.amount)) || 0,
     });
   }
   const theirs = access?.manager ? items.filter((i) => getsAlert((area) => can(access, area), i.type, i.record_type)) : items;

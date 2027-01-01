@@ -1,3 +1,4 @@
+import { PositionSummary, usePosition } from '../components/FinancePosition.jsx';
 import OnToday, { ShowOnToday, useShowOnToday } from '../components/OnToday.jsx';
 import ReportPart, { OnePart, PartLayout, ReportFrame, WholeOnly, useOnlyPart } from '../components/ReportPart.jsx';
 import ReportEdit, { useReportFilter } from '../components/ReportEdit.jsx';
@@ -30,7 +31,7 @@ import { CHART } from '../../lib/chartColours.js';
 const named = (load, key) => lazy(() => load().then((m) => ({ default: m[key] })));
 const AgentWatch = lazy(() => import('../components/AgentWatch.jsx'));
 const StatementsList = named(() => import('./StatementsPage.jsx'), 'StatementsList');
-const BankReconciliation = named(() => import('./FreeAgentPage.jsx'), 'BankReconciliation');
+
 const ProfitAndLoss = named(() => import('./ReportsPage.jsx'), 'ProfitAndLoss');
 const Performance = lazy(() => import('./PerformancePage.jsx'));
 const PortfolioReturns = named(() => import('./PerformancePage.jsx'), 'PortfolioReturns');
@@ -85,7 +86,7 @@ function Finance({ address }) {
     goals: () => <Goals />,
     transactions: () => <Transactions period={period} filter={filter} picker={picker} />,
     'rent-ledger': () => <RentLedgerPanel entityId={filter.entity_id || null} canWrite={session.isOwner || Boolean(session.entity && session.canWrite(session.entity.id))} />,
-    bank: () => <BankReconciliation />,
+
     loans: () => <LoansAndGuarantees filter={filter} properties={props.data || []} propName={propName} />,
     insurance: () => (
         <div className="space-y-3">
@@ -130,6 +131,11 @@ function Finance({ address }) {
       {tab.id !== 'overview' && tab.id !== 'invoices' && <PageHeader title="Finance" info={headerInfo} />}
       <Suspense fallback={<FinanceFallback />}>
         {tab.id === 'reports' ? <FinanceReports reports={REPORT_PAGES} pages={tab.sections} active={section || tab.sections[0].id} period={period} picker={picker} />
+          : tab.id === 'transactions' ? <Transactions key={address} period={period} filter={filter} picker={picker} review={address==='bank'} />
+          : tab.id === 'suppliers' ? <>
+            <Tabs label="Rent" tabs={tab.sections} active={section || (address==='suppliers'?'statements':'rent-ledger')} onChange={id=>navigate('/finance/'+id)}/>
+            {parts[section || (address==='suppliers'?'statements':'rent-ledger')]()}
+          </>
           : tab.id === 'borrowing' ? <>
             <Tabs label="Borrowing" tabs={tab.sections} active={section || 'loans'} onChange={(id) => navigate('/finance/' + id)} />
             {parts[section || 'loans']()}
@@ -148,16 +154,17 @@ function FinanceFigures({ b, period, filter, show }) {
   const projects = useProjectCosts(filter).data?.totals;
   const loans = useLoad(() => api.get('/api/loans', filter), `loans-${JSON.stringify(filter)}`);
   const debt = (loans.data || []).reduce((t, l) => t + (Number(l.balance) || 0), 0);
-  const cash = b.bank.reduce((t, a) => t + (a.current_balance || 0), 0);
+  const cash = b.bank.some(a=>a.current_balance==null) ? null : b.bank.reduce((t,a)=>t+a.current_balance,0);
   const { income, costs, net } = b.totals;
   return (
     <>
-      <Answer label={`Profit ${period.label}`} info="Before tax, revenue only" tone={net < 0 ? 'danger' : income || costs ? 'success' : 'neutral'} figure={gbp(net)}
+      <Answer label={`Operating result · ${period.label}`} info="Before tax, revenue only" tone={net < 0 ? 'danger' : income || costs ? 'success' : 'neutral'} figure={gbp(net)}
         title={net < 0 ? 'Costs are more than the money in' : income > 0 ? `You keep ${Math.round((net / income) * 100)}p of every £1 that comes in` : 'Nothing booked yet'}
         figures={<>
           <Stat label="Money in" value={gbp(income)} onClick={() => show('income', { title: `Money in, ${period.label}` })} />
           <Stat label="Costs" value={gbp(costs)} onClick={() => show('costs', { title: `Costs, ${period.label}` })} />
-          <Stat label="Cash in bank" value={b.bank.length ? gbp(cash) : '—'} hint={b.bank.length ? `${b.bank.length} account${b.bank.length === 1 ? '' : 's'}` : 'No bank account yet'} />
+          {b.bankMovement!=null && <Stat label="Net bank movement" value={gbp(b.bankMovement)} hint="Synced deposits less withdrawals, including unexplained lines" href="#/finance/transactions" />}
+          <Stat label="Cash in bank" value={b.bank.length && cash!=null ? gbp(cash) : '—'} hint={b.bank.length ? `${b.bank.length} account${b.bank.length === 1 ? '' : 's'}` : 'No bank account yet'} />
           <Stat label="Borrowing" value={gbp(debt)} href="#/finance/loans" hint={`${(loans.data || []).length} loan${loans.data?.length === 1 ? '' : 's'}`} />
           <Stat label="Reserved by projects" value={projects ? gbp(projects.needed) : '—'} href="#/tasks"
             hint={projects && (projects.unpriced ? `${projects.unpriced} of ${plural(projects.count, 'project')} not priced` : plural(projects.count, 'open project'))} />
@@ -264,7 +271,8 @@ function FinanceOverview({ filter, period, picker, onDefaultDates }) {
   });
   const [dragKey, setDragKey] = useState(null);
   const report = useReport({ title: 'Finance overview', about: period.label, disabled: !books.data });
-  const saved = settings.data?.dashboards;
+  const position = usePosition(filter.entity_id);
+  const saved = settings.data?.dashboards || (books.data?.connected.length ? {hidden:['freeagent_pnl','performance','vacancies','project_costs','cashflow']} : undefined);
   const hidden = hiddenReports(saved);
   const toggle = async (id) => {
     await api.put('/api/config/settings/dashboards', { value: toggleReport(saved, id) });
@@ -320,19 +328,17 @@ function FinanceOverview({ filter, period, picker, onDefaultDates }) {
   return (
     <div ref={report.area} className="space-y-3 sm:space-y-4">
       {header}
-      <SyncBar books={b} onSynced={() => { books.reload(); vacancies.reload(); }}>{picker}</SyncBar>
+      <SyncBar books={b} onSynced={() => { books.reload(); vacancies.reload(); position.reload(); }}>{picker}</SyncBar>
       {noBooks ? (
         <Answer label="Your money" title="Connect FreeAgent to see your profit, costs and cash" body="Your books stay in FreeAgent and are read from there."
           actions={session.isOwner && <Button href="#/settings/freeagent">Connect FreeAgent</Button>} />
       ) : <>
-        {b.unexplained.count > 0 && (
-          <Notice tone="warning">{b.unexplained.count} bank line{b.unexplained.count === 1 ? '' : 's'} ({gbp2(b.unexplained.total)}) not yet explained in FreeAgent, so not in these figures. Explain them in FreeAgent, then press Refresh.</Notice>
-        )}
-        {session.isOwner && b.connected.length > 0 && (
-          <Suspense fallback={null}>
-            <UntiedLines key={filter.entity_id || 'all'} entityId={filter.entity_id || null} onSaved={() => { books.reload(); vacancies.reload(); }} />
-          </Suspense>
-        )}
+        {b.connected.length>0 && session.can('properties') && <PositionSummary books={b} position={position} filter={filter}/>}
+        {b.connected.length>0 && !session.can('properties') && b.unexplained.count>0 &&
+          <Button href="#/finance/transactions?review=1">Review {b.unexplained.count} unexplained transactions</Button>}
+        {!b.connected.length && session.isOwner && <Suspense fallback={null}>
+          <UntiedLines key={filter.entity_id || 'all'} entityId={filter.entity_id || null} onSaved={()=>{books.reload();vacancies.reload();}}/>
+        </Suspense>}
       </>}
       {orderedCards.length > 0 && (
         <div className="report-grid report-xl">

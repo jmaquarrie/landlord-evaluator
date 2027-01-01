@@ -7,7 +7,7 @@
 
 export const MAX_TABS = 6;
 // Insurance and borrowing have independent pages (F-691); Property has dedicated Projects and Signatures tabs (F-693, F-694).
-export const FINANCE_TAB_LIMIT = 7;
+export const FINANCE_TAB_LIMIT = 6;
 export const PROPERTY_TAB_LIMIT = 8;
 
 /** What is showing first, then the closed rows, each in the order written here (Josh, 27 December). */
@@ -106,28 +106,25 @@ export const FINANCE_TABS = ordered([
     { id: 'overview', label: 'Overview', main: true },
   ] },
   { id: 'transactions', nav: 'finance-transactions', label: 'Transactions', sections: [
-    { id: 'rent-ledger', label: 'Rent ledger', hint: 'Expected rent vs statements and bank' },
-    { id: 'bank', label: 'Bank', hint: 'Did each agent payment arrive?' },
     { id: 'transactions', label: 'Transactions', main: true },
+  ] },
+  { id: 'suppliers', nav: 'finance-suppliers', label: 'Rent', sections: [
+    { id: 'rent-ledger', label: 'Rent', main: true },
+    { id: 'agents', label: 'Letting agents', hint: 'Questions to ask them, fees and performance' },
+    { id: 'statements', label: 'Agent statements', hint: 'Upload and check', open: true },
+  ] },
+  { id: 'invoices', nav: 'finance-invoices', label: 'Invoices', sections: [{ id: 'invoices', label: 'Invoices', main: true }] },
+  { id: 'borrowing', nav: 'finance-borrowing', label: 'Borrowing', sections: [
+    { id: 'capital', label: 'Equity release', hint: 'What refinancing could free up' },
+    { id: 'incorporation', label: 'Incorporation', hint: 'Personal names against a company' },
+    { id: 'loans', label: 'Loans and guarantees', hint: 'Rates, end dates and who guarantees them', open: true },
+    { id: 'insurance', label: 'Insurance' },
   ] },
   // Each of these is a page of its own, not a row that opens (FinanceReports.jsx).
   { id: 'reports', nav: 'finance-reports', label: 'Reports', sections: [
     { id: 'pnl', label: 'Profit and loss', hint: 'By property, owner and person', main: true },
     { id: 'cashflow', label: 'Cashflow', hint: 'What is coming in and going out' },
     { id: 'balance-sheet', label: 'Balance sheet', hint: 'What you own and owe, and your net worth' },
-  ] },
-  { id: 'borrowing', nav: 'finance-borrowing', label: 'Borrowing', sections: [
-    { id: 'capital', label: 'Equity release', hint: 'What refinancing could free up' },
-    { id: 'incorporation', label: 'Incorporation', hint: 'Personal names against a company' },
-    { id: 'loans', label: 'Loans and guarantees', hint: 'Rates, end dates and who guarantees them', open: true },
-  ] },
-  { id: 'insurance', nav: 'finance-insurance', label: 'Insurance', sections: [
-    { id: 'insurance', label: 'Insurance', main: true },
-  ] },
-  { id: 'invoices', nav: 'finance-invoices', label: 'Invoices', sections: [{ id: 'invoices', label: 'Invoices', main: true }] },
-  { id: 'suppliers', nav: 'finance-suppliers', label: 'Agents', sections: [
-    { id: 'agents', label: 'Letting agents', hint: 'Questions to ask them, fees and performance' },
-    { id: 'statements', label: 'Agent statements', hint: 'Upload and check', open: true },
   ] },
 ]);
 
@@ -163,7 +160,7 @@ export function tabsFor(tabs, { isOwner, isAdmin, can }) {
  * itself, or a section that always shows). Anything unknown is the first tab.
  */
 export function findSection(tabs, id) {
-  const wanted = ALIASES[id] || id;
+  const wanted = tabs===FINANCE_TABS && id==='bank' ? 'transactions' : ALIASES[id] || id;
   const own = tabs.find((t) => t.id === wanted);
   if (own) return { tab: own, section: null };
   for (const tab of tabs) {

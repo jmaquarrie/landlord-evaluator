@@ -201,7 +201,7 @@ export async function collectMaestroFacts(db, { day = today() } = {}) {
               p.name AS property_name
          FROM rent_ledger_entries r
          LEFT JOIN properties p ON p.id = r.property_id
-        WHERE r.due_on <= $1
+        WHERE NOT EXISTS (SELECT 1 FROM freeagent_connections f WHERE f.entity_id=r.entity_id) AND r.due_on <= $1
           AND r.status IN ('due', 'part_paid', 'arrears')
         ORDER BY r.due_on ASC
         LIMIT 15`,
@@ -326,8 +326,8 @@ export async function collectMaestroFacts(db, { day = today() } = {}) {
       withLettingAgent: withAgent.length,
       trackingAgentPromises: trackedProperties.length,
       openProjects: openProjectsCountRows[0]?.count || 0,
-      cashAvailable: briefing?.cashAvailable ?? briefing?.cash?.available ?? null,
-      reserves: briefing?.reserves ?? briefing?.cash?.reserves ?? null,
+      cashAvailable: briefing?.totals?.available ?? null,
+      reserves: briefing?.totals?.reservedTotal ?? null,
       headline: briefing?.headline || null,
     },
     agentManagement: {
@@ -350,15 +350,18 @@ export async function collectMaestroFacts(db, { day = today() } = {}) {
       })),
     },
     rentLedger: {
-      issueCount: rentIssues[0]?.total ?? 0,
-      issues: rentIssues.map((r) => ({
+      recordedRent:briefing?.rent?.incomplete ? null : briefing?.rent?.finance?.received ?? null,
+      expectedRent:briefing?.rent?.planned ?? null,
+      incomplete:briefing?.rent?.incomplete ?? true,
+      issueCount: (rentIssues[0]?.total ?? 0)+(briefing?.rent?.checks?.length || 0),
+      issues: [...(briefing?.rent?.checks || []), ...rentIssues.map((r) => ({
         property: r.property_name || null,
         month: r.period_month,
         dueOn: r.due_on,
         status: r.status,
         expected: Number(r.expected_amount || 0),
         received: Number(r.received_amount || 0),
-      })),
+      }))],
     },
     compliance: {
       expiredCount: expiredCompliance.length,

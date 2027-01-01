@@ -153,6 +153,7 @@ async function planningCandidates(db, { ids, propertyId, day, cfg }) {
   const out = [];
   const due = await db.query(`SELECT t.id,p.id AS property_id,p.name,p.entity_id FROM tenancies t
     JOIN properties p ON p.id=t.property_id WHERE ${where.join(' AND ')} AND t.status IN ('current','periodic') AND t.rent>0
+    AND NOT EXISTS (SELECT 1 FROM freeagent_connections fc WHERE fc.entity_id=p.entity_id)
     AND (t.start_on IS NULL OR t.start_on <= $${params.length+1}::date)
     AND (t.ended_on IS NULL OR t.ended_on >= $${params.length+1}::date)
     AND least(coalesce(t.rent_due_day,1),extract(day from (date_trunc('month',$${params.length+1}::date)+interval '1 month - 1 day'))) = extract(day from $${params.length+1}::date)`, [...params,day]);

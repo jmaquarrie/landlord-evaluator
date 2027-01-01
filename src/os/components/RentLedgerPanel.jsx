@@ -1,4 +1,6 @@
 // Reusable monthly rent ledger and reconciliation panel (Finance › Transactions and Property › Tenancy).
+import { useSession } from '../session.jsx';
+import { RentMonitor, usePosition } from './FinancePosition.jsx';
 import { calendarDay } from '../../lib/calendar.js';
 import { addMonthsYm } from '../../lib/ukDate.js';
 import { useState } from 'react';
@@ -163,7 +165,24 @@ function RentReview({ scope, onClose, onApplied }) {
   </FormModal>;
 }
 
-export default function RentLedgerPanel({ entityId = null, propertyId = null, canWrite = true }) {
+export default function RentLedgerPanel(props) {
+  const session=useSession();
+  const [month,setMonth]=useState(()=>calendarDay(new Date()).slice(0,7));
+  const position=usePosition(props.entityId,props.propertyId,month);
+  if (!session.can('properties') || !session.can('finance')) return null;
+  if(position.error) return <ErrorNotice error={position.error} onRetry={position.reload}/>;
+  if(!position.data) return <Loading/>;
+  const {accounts}=position.data;
+  if(!accounts.length) return <ManualRent {...props}/>;
+  const other=props.propertyId || props.entityId ? [] : session.entities.filter(e=>!accounts.some(a=>a.id===e.id));
+  return <>
+    <RentMonitor data={position.data} reload={position.reload} month={month} setMonth={setMonth}/>
+    {other.map(e=><details key={e.id}><summary className="cursor-pointer text-sm">{e.name} · Local records</summary>
+      <ManualRent entityId={e.id} canWrite={session.canWrite(e.id)}/></details>)}
+  </>;
+}
+
+function ManualRent({ entityId = null, propertyId = null, canWrite = true }) {
   const [status, setStatus] = useState('');
   const [reviewing, setReviewing] = useState(false);
   const [noteEntry, setNoteEntry] = useState(null);

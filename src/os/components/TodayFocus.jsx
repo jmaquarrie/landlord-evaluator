@@ -289,6 +289,7 @@ export function Health({ result, expanded, toggle }) {
       {result.loading && !rent && <Loading />}
       {rent && (
         <>
+          {rent.incomplete && <p className="mb-2 text-sm text-muted">FreeAgent data incomplete · <a className="underline" href="#/finance/rent-ledger">Check sync</a></p>}
           <EntityBar rows={rent.contributions || []} field="rent" label="Rent collected" target={rent.planned ?? 0} inspect={inspect} value={rent.finance?.received} />
           {result.data.profit === null ? <p className="mb-3 text-sm">Profit this month · Nothing booked yet</p>
             : <EntityBar rows={rent.contributions || []} field="profit" label="Profit this month" inspect={inspect} value={profit} />}

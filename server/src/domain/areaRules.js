@@ -124,7 +124,7 @@ const RULES = [
   [null, /^\/api\/entities\/:id\/(companies-house|ownership)$/, 'owners'],
   ['POST', /^\/api\/investor\/(start|complete)$/, ['finance', 'deals']],
   [null, /^\/api\/investor\/history\/:id$/, 'owner'], // everything that happened at a property
-  ['GET', /^\/api\/reports\/vacancies$/, ['finance', 'properties']],
+  ['GET', /^\/api\/reports\/(vacancies|rent-position)$/, ['finance', 'properties']],
   // Whose bank details an invoice shows is the owner's to change.
   ['PUT', /^\/api\/invoicing\/senders$/, 'owner'],
   [null, /^\/api\/(invoicing|freeagent|reports|report-builder|review|statements|ledger|lender-pack|investor|goals\/progress|metrics|advice|agent-watch|strategy)(\/|$)/, 'finance'],

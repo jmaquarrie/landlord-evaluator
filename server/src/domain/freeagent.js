@@ -178,7 +178,8 @@ export async function syncEntity(db, cfg, entityId, { fetchImpl = fetch, fromDat
     const firstDay = `${taxYearOf(today()).startYear - 1}-04-06`;
     // First fetch: from the start of last tax year. Later: the last 60 days, as FreeAgent lines are
     // often explained (or re-explained) weeks after they arrive. "Fetch all" passes fromDate.
-    const from = fromDate || (conn.last_sync_at && conn.books_from ? addDays(new Date(conn.last_sync_at).toISOString().slice(0, 10), -60) : firstDay);
+    const deep = !conn.full_books_check || conn.full_books_check <= addDays(today(),-30);
+    const from = fromDate || (!deep && conn.last_sync_at && conn.books_from ? addDays(new Date(conn.last_sync_at).toISOString().slice(0, 10), -60) : firstDay);
     for (const a of accounts) {
       const acc = (await db.query(
         `INSERT INTO bank_accounts (id, entity_id, external_url, name, account_type, currency, current_balance)
@@ -220,13 +221,18 @@ export async function syncEntity(db, cfg, entityId, { fetchImpl = fetch, fromDat
     }
     const books = await mirrorExplanations(db, client, entityId, { accounts, from, to: today(), fetchImpl, cfg, actor });
     await db.query('UPDATE freeagent_connections SET last_sync_at = now(), last_error = NULL, books_note = $2::text, books_from = CASE WHEN $2::text IS NULL AND (books_from IS NOT NULL OR $4) THEN least(books_from, $3::date) ELSE books_from END WHERE entity_id = $1', [entityId, books.books_note, from, from <= firstDay]);
+    if (!books.books_note && from<=firstDay) await db.query('UPDATE freeagent_connections SET full_books_check=$2 WHERE entity_id=$1',[entityId,today()]);
     const matched = await autoMatch(db, entityId);
+    if (actor==='autopilot' && !books.books_note && insertedIds.length) {
+      const { applyExpenseRules }=await import('./expenseRules.js');
+      await applyExpenseRules(db,cfg,entityId,insertedIds,fetchImpl);
+    }
     // Ignore refreshed rows, explained lines and matches made by this very sync.
     if (insertedIds.length && (await db.query(`SELECT 1 FROM recipes WHERE enabled AND NOT is_example
       AND trigger->>'kind'='event' AND trigger->>'event'='freeagent.unmatched' LIMIT 1`)).rows.length) {
       const {emitRecipeEvent} = await import('./recipes/engine.js');
       const lines = await db.query(`SELECT id, amount, dated_on FROM bank_transactions
-        WHERE entity_id=$1 AND id=ANY($2) AND match_status='unmatched' AND NOT fa_explained`,[entityId,insertedIds]);
+        WHERE entity_id=$1 AND id=ANY($2) AND match_status='unmatched' AND unexplained_amount<>0 AND NOT fa_explained`,[entityId,insertedIds]);
       for (const line of lines.rows) {
         await emitRecipeEvent(db,'freeagent.unmatched',{
           recordId:line.id,entityId,amount:Math.abs(Number(line.amount)),

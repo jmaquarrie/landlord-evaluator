@@ -17,6 +17,7 @@ import { upcomingLoanRenewals, weekKeyOf } from './review.js';
 import { latestSettings } from './settings.js';
 import { ownerReserve } from '../../../src/lib/reserves.js';
 import { readState } from './state.js';
+import { rentPosition } from './financePosition.js';
 import { liveOn, monthlyRent } from './tenancies.js';
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -142,7 +143,7 @@ export async function todayBriefing(
     projects,
     settings,
     lines,
-    rentRows,
+    localRentRows,
     renewals,
     weeklyRow,
     propRowsForWatch,
@@ -239,6 +240,13 @@ export async function todayBriefing(
     }))
     .filter((p) => !propertyId || p.property_id === propertyId);
 
+  const linked = new Set(activeEntities.filter(e=>e.connected).map(e=>e.id));
+  const position = linked.size && canProperties ? await rentPosition(db,{ids:[...linked],day:on,propertyId,postings:lines}) : null;
+  const rentRows = [...localRentRows.filter(r=>!linked.has(r.entity_id)), ...(position?.rows || []).map(r=>({
+    id:r.property_id || r.entity_id,property_name:r.property_name,entity_id:r.entity_id,property_id:r.property_id,
+    period_month:curYm,due_on:r.due,expected_amount:r.expected,received_amount:r.received,
+    status:r.review && !r.reason && ['Overdue','Part paid'].includes(r.status) ? 'arrears' : 'paid',
+  }))];
   const nonWaivedRent = rentRows.filter((r) => r.period_month === curYm && r.status !== 'waived');
   // Group the very same ledger periods as the headline. A bank line can
   // represent several homes or an agent payout and must not be added again.
@@ -280,6 +288,8 @@ export async function todayBriefing(
   }));
   const rent = {
     byEntity, finance, contributions,
+    checks:position?.rows.filter(r=>r.review).map(r=>({property:r.property_name,status:r.status,why:r.reason,dueOn:r.due,expected:r.expected,received:r.received})) || [],
+    incomplete:Boolean(position?.accounts.some(a=>a.warning)),
     planned: round2(liveOn(tenancies, on).filter(t => t.status !== 'upcoming' || t.start_on)
       .reduce((sum, t) => sum + (monthlyRent(t) || 0), 0)),
     expected: rentExpected,
@@ -326,7 +336,7 @@ export async function todayBriefing(
       key: `arrears:${r.id}`,
       kind: 'arrears',
       tone: 'danger',
-      title: `${r.property_name} · Rent arrears`,
+      title: `${r.property_name} · Check outstanding rent`,
       detail: `${gbp(unpaid)} unpaid · ${timing}`,
       href: '#/finance/rent-ledger',
     });

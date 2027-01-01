@@ -15,6 +15,7 @@
 import { badRequest } from '../domain/errors.js';
 import { requireOwner } from '../domain/access.js';
 import { balanceSheet, mtdPack, profitAndLoss, taxYearOf, vacancyReport } from '../domain/reports.js';
+import { rentPosition } from '../domain/financePosition.js';
 import { today } from '../domain/ids.js';
 import { accessOf } from './records.js';
 import { forecastFor } from '../domain/cashflow.js';
@@ -68,6 +69,15 @@ export default async function reportRoutes(app, { db }) {
     return { ...(await booksReport(db, { from: range.from, to: range.to, entityIds: await readable(req),
       detail:req.query.detail,propertyId:req.query.property_id })), label: range.label };
   });
+  app.get('/api/reports/rent-position', async req => {
+    const month=req.query.month || today().slice(0,7);
+    if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month) || month>today().slice(0,7)) throw badRequest('Choose a current or previous month');
+    let ids=await readable(req);
+    const propertyId=req.query.property_id || null;
+    if (propertyId) ids=(await db.query('SELECT entity_id FROM properties WHERE id=$1 AND entity_id=ANY($2)',[propertyId,ids])).rows.map(r=>r.entity_id);
+    return rentPosition(db,{ids,month,propertyId});
+  });
+
   app.get('/api/reports/bank-lines', async (req) => {
     for (const k of ['from', 'to']) if (req.query[k] && !ISO.test(req.query[k])) throw badRequest(`${k} must be YYYY-MM-DD`);
     return bankLines(db, {

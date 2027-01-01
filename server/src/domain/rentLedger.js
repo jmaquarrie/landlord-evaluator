@@ -615,6 +615,8 @@ export async function reviewRent(db, options, context) {
 }
 
 export async function checkChase(db, row) {
+  if ((await db.query('SELECT 1 FROM freeagent_connections WHERE entity_id=$1',[row.entity_id])).rows.length)
+    throw conflict('Check FreeAgent rent receipts before contacting the tenant. Local rent reminders are disabled for connected accounts.');
   const result = await reviewRent(db, { propertyId: row.property_id, fromMonth: row.period_month, toMonth: row.period_month });
   const current = result.entries.find((e) => e.id === row.id);
   const cfg = await rentSettings(db);

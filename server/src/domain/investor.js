@@ -77,7 +77,7 @@ export async function propertyHistory(db, id) {
     UNION ALL SELECT received_at,'WhatsApp · '||left(body,120),'/whatsapp/'||id FROM whatsapp_messages WHERE property_id=$1
     UNION ALL SELECT created_at,'Promise · '||name,'/tasks/'||project_id||'/'||id FROM tasks WHERE project_id IN (SELECT id FROM linked) AND data ? 'promiseKey'
     UNION ALL SELECT due_on::timestamptz,'Rent · '||replace(status,'_',' ')||' · £'||received_amount||' of £'||expected_amount,'/property/'||$1||'/money'
-      FROM rent_ledger_entries WHERE property_id=$1 AND due_on<=current_date
+      FROM rent_ledger_entries WHERE NOT EXISTS(SELECT 1 FROM freeagent_connections fc WHERE fc.entity_id=rent_ledger_entries.entity_id) AND property_id=$1 AND due_on<=current_date
     UNION ALL SELECT received_at,subject,'/email/'||id FROM emails WHERE property_id=$1
     UNION ALL SELECT created_at,filename,'file/'||id FROM attachments WHERE (record_type='property' AND record_id=$1)
         OR (record_type='project' AND record_id IN (SELECT id FROM linked))

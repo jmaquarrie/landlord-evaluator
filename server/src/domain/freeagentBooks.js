@@ -19,19 +19,22 @@ const KIND_LABEL = { admin_expenses_categories: 'expense', cost_of_sales_categor
 export async function syncCategories(db, cfg, entityId, { fetchImpl = fetch } = {}) {
   const client = await clientFor(db, cfg, entityId, { fetchImpl });
   const body = await client.get('/v2/categories');
-  let count = 0;
-  await db.query('DELETE FROM freeagent_categories WHERE entity_id = $1', [entityId]);
+  // Refresh atomically. A failed or empty response must not erase the last usable chart.
+  const rows = new Map();
   for (const kind of KINDS) {
     for (const c of body[kind] || []) {
-      if (!c?.url || !c?.description) continue;
-      await db.query(
-        `INSERT INTO freeagent_categories (entity_id, url, nominal_code, description, kind, allowable_for_tax)
-         VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (entity_id, url) DO NOTHING`,
-        [entityId, c.url, c.nominal_code || null, c.description, KIND_LABEL[kind], typeof c.allowable_for_tax === 'boolean' ? c.allowable_for_tax : null],
-      );
-      count++;
+      if (c?.url && c.description) rows.set(c.url, { ...c, kind: KIND_LABEL[kind] });
     }
   }
+  if (!rows.size) throw badRequest('FreeAgent returned no categories. Kept the previous list.');
+  const count = rows.size;
+  await db.transaction(async tx => {
+    await tx.query('DELETE FROM freeagent_categories WHERE entity_id = $1', [entityId]);
+    await tx.query(`INSERT INTO freeagent_categories (entity_id,url,nominal_code,description,kind,allowable_for_tax)
+      SELECT $1,url,nominal_code,description,kind,allowable_for_tax FROM jsonb_to_recordset($2::jsonb)
+      AS c(url text,nominal_code text,description text,kind text,allowable_for_tax boolean)`,
+      [entityId,JSON.stringify([...rows.values()])]);
+  });
   return { entity_id: entityId, categories: count };
 }
 
@@ -117,7 +120,7 @@ export async function draftExplanation(db, bankTransactionId, { category = null,
   const t = (await db.query('SELECT * FROM bank_transactions WHERE id = $1', [bankTransactionId])).rows[0];
   if (!t) throw notFound('Bank line not found');
   if (!t.external_url) throw badRequest('This bank line did not come from FreeAgent');
-  if (t.explanation_status === 'explained') throw conflict('Already explained in FreeAgent');
+  if (t.fa_explained || t.explanation_status === 'explained') throw conflict('Already explained in FreeAgent');
   const cfg = (await setting(db, 'freeagent_categories')) || {};
   const parts = [];
   const missing = [];
@@ -184,7 +187,7 @@ export async function explainApproved(db, cfg, approval, { fetchImpl = fetch } =
   const { bankTransactionId, entityId, explanations } = approval.payload || {};
   const t = (await db.query('SELECT * FROM bank_transactions WHERE id = $1', [bankTransactionId])).rows[0];
   if (!t || t.entity_id !== entityId) throw badRequest('The bank line has gone or changed entity');
-  if (t.explanation_status === 'explained') return { ok: true, result: { skipped: 'already explained' } };
+  if (t.fa_explained || t.explanation_status === 'explained') return { ok: true, result: { skipped: 'already explained' } };
   const client = await clientFor(db, cfg, entityId, { fetchImpl });
   const done = [];
   try {
@@ -214,7 +217,7 @@ export async function proposeMatched(db, entityId, { actor = 'automation', notif
   const cfg = (await setting(db, 'freeagent_categories')) || {};
   if (cfg.explainAfterPosting === false || !cfg.map?.[entityId]) return { proposed: 0, skipped: 0 };
   const rows = (await db.query(
-    "SELECT id FROM bank_transactions WHERE entity_id = $1 AND match_status = 'matched' AND statement_id IS NOT NULL AND explanation_status = 'none'",
+    "SELECT id FROM bank_transactions WHERE entity_id = $1 AND NOT fa_explained AND match_status = 'matched' AND statement_id IS NOT NULL AND explanation_status = 'none'",
     [entityId],
   )).rows;
   let proposed = 0;

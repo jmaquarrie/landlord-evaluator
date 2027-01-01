@@ -61,13 +61,21 @@ export async function openBankLine(db, cfg, id, { fetchImpl = fetch } = {}) {
     await syncCategories(db, cfg, t.entity_id, { fetchImpl });
     categories = await categoriesOf(db, t.entity_id);
   }
+  const previous = !parts.length && t.description?.trim().length>=4 ? (await db.query(
+    `SELECT category FROM bank_transactions WHERE bank_account_id=$1 AND description=$2 AND sign(amount)=sign($3::numeric)
+       AND dated_on<$4 AND fa_explained AND unexplained_amount=0 ORDER BY dated_on DESC,id LIMIT 5`,
+    [t.bank_account_id,t.description,t.amount,t.dated_on])).rows : [];
+  const matches = previous.length>=2 && previous.every(p=>p.category===previous[0].category)
+    ? categories.filter(c=>c.description===previous[0].category) : [];
   const { targets } = await freeagentTargets(db, client, t.entity_id).catch(() => ({ targets: [] }));
   const { company = {} } = await client.get('/v2/company').catch(() => ({}));
   return {
     id: t.id, entity_id: t.entity_id, dated_on: t.dated_on, amount: Number(t.amount), description: tx.full_description || t.description,
     account_name: t.account_name, subdomain: t.subdomain, statement_id: t.statement_id,
     unexplained_amount: tx.unexplained_amount == null ? Number(t.unexplained_amount || 0) : Number(tx.unexplained_amount),
+    repeatable: company.sales_tax_registration_status==='Not Registered' && Number(t.amount)<0 && !parts.length && !t.statement_id && t.description?.trim().length>=4 && Number(tx.unexplained_amount)===Number(t.amount),
     vat: company.sales_tax_registration_status === 'Registered',
+    suggestion: matches.length===1 ? matches[0] : null,
     explanations: parts.map(tidy), categories, targets,
   };
 }
@@ -76,10 +84,14 @@ export async function openBankLine(db, cfg, id, { fetchImpl = fetch } = {}) {
  * Save one part of a bank line in FreeAgent. `explanation` is the address of the part to change; without
  * it, the line's only part is changed, or a new one is made for what is still unexplained.
  */
-export async function saveBankLine(db, cfg, id, body, { fetchImpl = fetch, actor = 'owner' } = {}) {
+export async function saveBankLine(db, cfg, id, body, { fetchImpl = fetch, actor = 'owner', ruleId = null } = {}) {
   const t = await lineOf(db, id);
   const client = await clientFor(db, cfg, t.entity_id, { fetchImpl });
   const { tx, parts } = await readLive(client, t);
+  if (ruleId || body.repeat===true) {
+    const { validateExpense }=await import('./expenseRules.js');
+    await validateExpense(db,client,t,tx,parts,body,ruleId);
+  }
   let part = null;
   if (body.explanation) {
     part = parts.find((x) => x.url === body.explanation);
@@ -133,7 +145,7 @@ export async function saveBankLine(db, cfg, id, body, { fetchImpl = fetch, actor
   await audit(db, { actor, action: 'freeagent-explain', recordType: 'bank_transaction', recordId: t.id,
     before: part ? Object.fromEntries(Object.keys(out).map((k) => [k, part[k] ?? null])) : null, after: out });
   // The owner has just answered it, so a suggestion still waiting for this line is no longer needed.
-  await db.query(
+  if (!ruleId) await db.query(
     `UPDATE approvals SET status = 'withdrawn', decision_note = 'Explained by hand', decided_by = $2, decided_at = now(), updated_at = now()
       WHERE dedupe_key = $1 AND status = 'pending'`, [`freeagent_explain:${t.id}`, actor],
   );
@@ -141,10 +153,14 @@ export async function saveBankLine(db, cfg, id, body, { fetchImpl = fetch, actor
   // FreeAgent has it. If reading it back fails, say so rather than report the save as failed.
   try {
     const now = await readLive(client, t);
-    const left = Number(now.tx.unexplained_amount ?? 0);
+    if (body.repeat===true && now.tx.unexplained_amount!=null && Number(now.tx.unexplained_amount)===0) {
+      const { rememberExpense }=await import('./expenseRules.js');
+      await rememberExpense(db,t,out,actor);
+    }
+    const left = now.tx.unexplained_amount==null ? null : Number(now.tx.unexplained_amount);
     await db.query(
       `UPDATE bank_transactions SET unexplained_amount = $2, fa_explained = $3, explanation_status = CASE WHEN $3 THEN 'explained' ELSE 'none' END WHERE id = $1`,
-      [t.id, left, Math.abs(left) < 0.005],
+      [t.id, left, left!=null && Math.abs(left) < 0.005],
     );
     const accounts = (await db.query('SELECT external_url AS url FROM bank_accounts WHERE entity_id = $1 AND external_url IS NOT NULL', [t.entity_id])).rows;
     await mirrorExplanations(db, client, t.entity_id, { accounts, from: t.dated_on, to: t.dated_on, fetchImpl, cfg, actor, oneDay: true });
