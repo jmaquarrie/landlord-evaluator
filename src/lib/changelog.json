@@ -1,5 +1,10 @@
 [
   {
+    "number": 224,
+    "mergedAt": "2027-01-01T08:29:18Z",
+    "title": "Receive Telnyx texts, inspect rent and profit by entity, browse dated updates and manage inboxes with shared bulk actions."
+  },
+  {
     "number": 221,
     "mergedAt": "2026-12-31T19:14:46Z",
     "title": "Review invoice changes, link tasks and files, and track scheduled work"
