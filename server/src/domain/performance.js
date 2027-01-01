@@ -262,6 +262,7 @@ export async function performance(db, { on = today(), entityIds = null } = {}) {
   const weakest = counted.filter((p) => p.now.totalReturn != null).sort((a, b) => a.now.totalReturn - b.now.totalReturn);
   return {
     on, required: num(cfg.requiredReturnPercent), growthPercent, years: num(plan.years), voidPercent: num(cfg.voidPercent),
+    renewals:[...new Set(fixes.filter(f=>f.days>=0).map(f=>f.fixedUntil.slice(0,7)))],
     totals, allLet, overheads, verdict: verdict(totals.totalReturn, cfg),
     properties: [...weakest, ...counted.filter((p) => !weakest.includes(p)), ...rows.filter((p) => !p.now)], checks, moves, missing,
     trust: !counted.length ? 'No' : missing.length ? 'Partly' : 'Yes', leftOut: rows.filter((p) => !p.now).map((p) => p.name), trend: await trendFor(db, ids),

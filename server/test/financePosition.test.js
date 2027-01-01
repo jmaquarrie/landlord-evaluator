@@ -1,3 +1,4 @@
+import {booksReport} from "../src/domain/books.js";
 import { exactExpense, applyExpenseRules } from "../src/domain/expenseRules.js";
 import { beforeAll, afterAll, it, expect } from 'vitest';
 import { connectMemory, migrate } from '../src/db.js';
@@ -60,4 +61,16 @@ it('skips duplicates and never retries a failed automatic write',async()=>{
   const offline=async()=>{throw new Error('offline')};
   for(let i=0;i<2;i++) await applyExpenseRules(db,{},entity.id,ids,offline);
   expect((await db.query('SELECT transaction_id,result FROM freeagent_rule_attempts')).rows).toEqual([{transaction_id:'one',result:'review'}]);
+});
+
+it('separates operating expenses from refunds and only shows confirmed balance history',async()=>{
+ const query={entityIds:[entity.id],from:'2027-01-01',to:day,detail:'overview'};
+ await db.query("INSERT INTO bank_accounts(id,entity_id,name) VALUES('bank-history',$1,'History')",[entity.id]);
+ const overview=await booksReport(db,query);
+ expect((await booksReport(db,{...query,propertyId:vacant.id})).spend).toEqual([]);
+ expect(overview.spend).toEqual([{category:'Fee',value:140}]);
+ expect(overview.history).toEqual([]);
+ await db.query("UPDATE bank_accounts SET currency='GBP',current_balance=CASE WHEN id='bank-history' THEN 2000 ELSE 0 END WHERE entity_id=$1",[entity.id]);
+ await db.query("UPDATE freeagent_connections SET books_from=current_date-365 WHERE entity_id=$1",[entity.id]);
+ expect((await booksReport(db,query)).history.at(-1)?.actual).toBe(2000);
 });

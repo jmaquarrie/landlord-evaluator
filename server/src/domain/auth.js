@@ -333,6 +333,12 @@ export function validatePreferencesPatch(body = {}) {
     }
     patch.portfolio = body.portfolio === null ? null : { columns: [...new Set(columns)] };
   }
+  if (Object.hasOwn(body,'financeVisual')) {
+    const v=body.financeVisual;
+    const valid=list=>Array.isArray(list) && list.length<=12 && list.every(k=>typeof k==='string' && /^[a-z]{1,24}$/.test(k));
+    if (!v || typeof v.enabled!=='boolean' || !valid(v.hidden) || !valid(v.order)) throw badRequest('Invalid Finance layout');
+    patch.financeVisual={enabled:v.enabled,hidden:[...new Set(v.hidden)],order:[...new Set(v.order)]};
+  }
   // The size of each report on the built-in dashboards (F-590).
   if (Object.prototype.hasOwnProperty.call(body, 'reportWidths')) patch.reportWidths = body.reportWidths === null ? null : cleanWidths(body.reportWidths);
   if (Object.prototype.hasOwnProperty.call(body, 'reportDates')) {

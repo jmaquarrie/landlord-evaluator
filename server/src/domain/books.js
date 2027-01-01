@@ -1,3 +1,5 @@
+import { balances } from '../../../src/lib/finance/overview.js';
+import { today } from './ids.js';
 import { round2 } from '../../../src/lib/finance/payments.js';
 // The books, as FreeAgent has them: lines by month, category and property, bank balances and
 // what is still to explain in FreeAgent. Feeds Finance > Overview, Finance > Transactions and
@@ -26,7 +28,8 @@ export async function bookLines(db, { ids, from, to, connected }) {
 export async function booksReport(db, { from, to, entityIds, detail, propertyId }) {
   const ids = entityIds || (await db.query('SELECT id FROM entities')).rows.map((r) => r.id);
   const connected = await booksEntities(db);
-  const lines = await bookLines(db, { ids, from, to, connected });
+  const postings = await bookLines(db, { ids, from, to, connected });
+  const lines=propertyId && ['overview','trend'].includes(detail) ? postings.filter(l=>l.property_id===propertyId) : postings;
   if (detail === 'rent' || detail === 'profit') {
     return { lines: lines.filter(l => (!propertyId || propertyId === l.property_id) && performanceLine(l, detail)) };
   }
@@ -34,6 +37,7 @@ export async function booksReport(db, { from, to, entityIds, detail, propertyId 
   for (let d = new Date(`${from.slice(0, 7)}-01T00:00:00Z`); d.toISOString().slice(0, 10) <= to; d.setUTCMonth(d.getUTCMonth() + 1)) {
     months.set(d.toISOString().slice(0, 7), { month: d.toISOString().slice(0, 7), income: 0, costs: 0, capital: 0 });
   }
+  const spend = new Map();
   const cats = new Map();
   const props = new Map();
   let income = 0;
@@ -58,6 +62,8 @@ export async function booksReport(db, { from, to, entityIds, detail, propertyId 
       if (isRentPosting(l)) p.rent += amt;
       if (m) m.income += amt;
     } else {
+      if(detail==='overview' && /\b(repairs?|maintenance)\b/i.test(l.category)) p.maintenance=round2((p.maintenance||0)-amt);
+      spend.set(l.category,(spend.get(l.category)||0)-amt);
       costs += -amt;
       p.costs += -amt;
       if (m) m.costs += -amt;
@@ -65,7 +71,7 @@ export async function booksReport(db, { from, to, entityIds, detail, propertyId 
     cats.set(l.category, (cats.get(l.category) || 0) + amt);
   }
   const bank = ids.length ? (await db.query(
-    `SELECT a.entity_id, a.name, a.current_balance, a.updated_at,
+    `SELECT a.entity_id, a.name, a.currency, a.current_balance, a.updated_at,
             (SELECT count(*)::int FROM bank_transactions t WHERE t.bank_account_id = a.id AND coalesce(t.unexplained_amount, 0) <> 0) AS unexplained
        FROM bank_accounts a WHERE a.entity_id = ANY($1) ORDER BY a.name`, [ids],
   )).rows : [];
@@ -75,9 +81,19 @@ export async function booksReport(db, { from, to, entityIds, detail, propertyId 
       FROM bank_transactions WHERE entity_id = ANY($1) AND coalesce(unexplained_amount, 0) <> 0`, [ids,from,to],
   )).rows[0] : { n: 0, total: 0 };
   const sync = ids.length ? (await db.query(
-    'SELECT entity_id, company_name, last_sync_at, last_error, books_note, subdomain FROM freeagent_connections WHERE entity_id = ANY($1)', [ids],
+    'SELECT entity_id, company_name, books_from, last_sync_at, last_error, books_note, subdomain FROM freeagent_connections WHERE entity_id = ANY($1)', [ids],
   )).rows : [];
+  let history=[];
+  if(detail==='overview' && !propertyId && sync.length && sync.length===ids.length &&
+    sync.every(c=>c.books_from && !c.last_error && bank.some(a=>a.entity_id===c.entity_id)) &&
+    bank.every(a=>a.current_balance!=null && a.currency==='GBP')) {
+    const on=today();
+    const changes=await db.query(`SELECT to_char(dated_on,'YYYY-MM') AS month,sum(amount) AS amount
+      FROM bank_transactions WHERE entity_id=ANY($1) AND dated_on BETWEEN $2::date-interval '6 months' AND $2::date GROUP BY 1`,[ids,on]);
+    history=balances(bank.reduce((s,a)=>s+Number(a.current_balance),0),changes.rows,on.slice(0,7),sync.map(c=>c.books_from).sort().at(-1));
+  }
   return {
+    ...(detail==='overview' && {history,spend:[...spend].map(([category,value])=>({category,value:round2(value)})).sort((a,b)=>b.value-a.value)}),
     from,
     to,
     connected: sync,

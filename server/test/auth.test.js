@@ -466,6 +466,11 @@ describe('per-entity access', () => {
   });
 
   it('isolates daily Today cards by account',async()=>{
+    const financeVisual={enabled:true,hidden:['wealth'],order:['flow','room']};
+    expect((await call('PATCH','/api/auth/preferences',{financeVisual},'owner')).status).toBe(200);
+    expect((await call('GET','/api/auth/me',null,'owner')).body.preferences.financeVisual).toEqual(financeVisual);
+    expect((await call('GET','/api/auth/me',null,'spouse')).body.preferences.financeVisual).toBeUndefined();
+    expect((await call('PATCH','/api/auth/preferences',{financeVisual:{enabled:'yes'}},'owner')).status).toBe(400);
     expect((await call('PATCH','/api/auth/preferences',{todayLayout:'original'},'owner')).status).toBe(200);
     expect((await call('PATCH','/api/auth/preferences',{todayLayout:'invalid'},'owner')).status).toBe(400);
     expect((await call('GET','/api/auth/me',null,'owner')).body.preferences.todayLayout).toBe('original');
