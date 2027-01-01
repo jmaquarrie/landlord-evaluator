@@ -1,0 +1,1062 @@
+[
+  {
+    "number": 221,
+    "mergedAt": "2026-12-31T19:14:46Z",
+    "title": "Review invoice changes, link tasks and files, and track scheduled work"
+  },
+  {
+    "number": 219,
+    "mergedAt": "2026-12-31T19:11:09Z",
+    "title": "Restore automation and record management improvements"
+  },
+  {
+    "number": 220,
+    "mergedAt": "2026-12-31T19:10:33Z",
+    "title": "Today – show calendar events without task due dates"
+  },
+  {
+    "number": 218,
+    "mergedAt": "2026-12-31T17:35:26Z",
+    "title": "Update Maestro, Today priorities and Calls & SMS"
+  },
+  {
+    "number": 216,
+    "mergedAt": "2026-12-31T13:40:48Z",
+    "title": "NectarOS 0.9.3 – simplify Settings, integrations, AI and automation safety"
+  },
+  {
+    "number": 215,
+    "mergedAt": "2026-12-31T08:49:01Z",
+    "title": "Opportunities – search builder modal, saved searches and reusable URL templates"
+  },
+  {
+    "number": 214,
+    "mergedAt": "2026-12-31T08:48:49Z",
+    "title": "Today on v0.8.8 – restore Focus, fix vacancy alerts and show rent by entity and property"
+  },
+  {
+    "number": 211,
+    "mergedAt": "2026-12-30T21:56:44Z",
+    "title": "Restore Finance and Goals after #208 and align Today tests with #207 and #209"
+  },
+  {
+    "number": 210,
+    "mergedAt": "2026-12-30T18:56:52Z",
+    "title": "Fix server startup and Queue permissions after #208"
+  },
+  {
+    "number": 209,
+    "mergedAt": "2026-12-30T18:56:39Z",
+    "title": "Simplify Today briefings and tidy navigation and settings"
+  },
+  {
+    "number": 208,
+    "mergedAt": "2026-12-30T18:52:41Z",
+    "title": "See scheduled emails, queued calls and upcoming actions in Queue"
+  },
+  {
+    "number": 204,
+    "mergedAt": "2026-12-30T18:51:32Z",
+    "title": "Chrome extension: authenticator code, and sign-in through your own domain"
+  },
+  {
+    "number": 207,
+    "mergedAt": "2026-12-30T18:50:43Z",
+    "title": "Open Projects and Signatures directly from a property"
+  },
+  {
+    "number": 206,
+    "mergedAt": "2026-12-30T18:50:22Z",
+    "title": "High-impact batch 2: Email replies & thread quotes, versioned invoices, docked Maestro Ask AI panel (F-716, F-726, F-730, F-739, F-741)"
+  },
+  {
+    "number": 205,
+    "mergedAt": "2026-12-30T18:50:07Z",
+    "title": "Fix borrowing reports and synced calendar issues"
+  },
+  {
+    "number": 203,
+    "mergedAt": "2026-12-30T15:23:34Z",
+    "title": "NectarOS v0.8.0 – align action menus and remove redundant code"
+  },
+  {
+    "number": 200,
+    "mergedAt": "2026-12-30T15:21:21Z",
+    "title": "Render Property Maestro as a live smooth 3D WebGL bust"
+  },
+  {
+    "number": 202,
+    "mergedAt": "2026-12-30T14:08:55Z",
+    "title": "NectarOS v0.7.0 – protect Vapi follow-ups and calendar delivery"
+  },
+  {
+    "number": 201,
+    "mergedAt": "2026-12-30T10:44:10Z",
+    "title": "Add native Proxmox LXC Debian setup for Property Maestro local speech"
+  },
+  {
+    "number": 199,
+    "mergedAt": "2026-12-30T09:11:33Z",
+    "title": "NectarOS v0.5.0 – review rent changes and reconcile agent payouts"
+  },
+  {
+    "number": 198,
+    "mergedAt": "2026-12-30T09:04:54Z",
+    "title": "Real-time topic-based live updates across pages and popups"
+  },
+  {
+    "number": 197,
+    "mergedAt": "2026-12-30T09:04:37Z",
+    "title": "NectarOS v0.4.0 – reduce Today and inbox loading work"
+  },
+  {
+    "number": 196,
+    "mergedAt": "2026-12-30T08:41:17Z",
+    "title": "NectarOS v0.3.0 – consolidate financial logic, ownership reads and Maestro Talk"
+  },
+  {
+    "number": 193,
+    "mergedAt": "2026-12-30T08:12:25Z",
+    "title": "Streamline UI consistency, unify Actions menus, and darken Maestro popup backdrop"
+  },
+  {
+    "number": 195,
+    "mergedAt": "2026-12-30T08:12:24Z",
+    "title": "UI unification pass 2: unified filters, mobile layout, explainer folding, and bundle splitting"
+  },
+  {
+    "number": 190,
+    "mergedAt": "2026-12-30T08:01:28Z",
+    "title": "Streamline NectarOS UX across navigation, settings, records, inbox and workspaces"
+  },
+  {
+    "number": 192,
+    "mergedAt": "2026-12-29T22:03:34Z",
+    "title": "NectarOS – December 29 amendments and calendar sync recovery"
+  },
+  {
+    "number": 191,
+    "mergedAt": "2026-12-29T19:36:58Z",
+    "title": "Upgrade Maestro voice stage to studio 3D bust with slow crossfade"
+  },
+  {
+    "number": 188,
+    "mergedAt": "2026-12-29T19:36:37Z",
+    "title": "Optimisation pass 1: lazy-load maps/tabs, paginate Tasks, recipe poller backoff, PG16 CI"
+  },
+  {
+    "number": 189,
+    "mergedAt": "2026-12-29T19:14:24Z",
+    "title": "Add optional local voice conversations to Property Maestro"
+  },
+  {
+    "number": 187,
+    "mergedAt": "2026-12-29T17:39:03Z",
+    "title": "Add frosted-glass 3D Maestro profile behind the voice waveform"
+  },
+  {
+    "number": 181,
+    "mergedAt": "2026-12-29T14:37:01Z",
+    "title": "One row for each email conversation, and one bar over Email, Calls and WhatsApp"
+  },
+  {
+    "number": 185,
+    "mergedAt": "2026-12-29T14:16:39Z",
+    "title": "Add Messages filter, email/WhatsApp/call updates, and grouping to Notifications"
+  },
+  {
+    "number": 180,
+    "mergedAt": "2026-12-29T14:16:25Z",
+    "title": "Split the gain on a former home into exempt and taxable"
+  },
+  {
+    "number": 186,
+    "mergedAt": "2026-12-29T14:08:30Z",
+    "title": "Highlight top-scoring deals individually in Notifications"
+  },
+  {
+    "number": 182,
+    "mergedAt": "2026-12-29T13:54:51Z",
+    "title": "Add Property Maestro advisor and live voice modal"
+  },
+  {
+    "number": 179,
+    "mergedAt": "2026-12-29T13:54:27Z",
+    "title": "Count rent filed as \"Rental income\" when checking for late rent"
+  },
+  {
+    "number": 184,
+    "mergedAt": "2026-12-29T13:17:49Z",
+    "title": "Sync manual rent receipts to Finance for unconnected entities"
+  },
+  {
+    "number": 183,
+    "mergedAt": "2026-12-29T12:42:39Z",
+    "title": "Collapse Today reports and refine property management screens"
+  },
+  {
+    "number": 178,
+    "mergedAt": "2026-12-29T08:56:39Z",
+    "title": "Message approval: a switch for every way of sending, and WhatsApp straight from its page"
+  },
+  {
+    "number": 177,
+    "mergedAt": "2026-12-29T08:51:33Z",
+    "title": "Add property operating profiles, agent follow-ups and deal stage recipes"
+  },
+  {
+    "number": 176,
+    "mergedAt": "2026-12-29T08:28:15Z",
+    "title": "Audit hardening: UK-time today, IP+email login limit, TRUST_PROXY, input checks & safeUrl"
+  },
+  {
+    "number": 175,
+    "mergedAt": "2026-12-29T07:43:04Z",
+    "title": "Fix rent and mortgage calculations, protect automation and speed up portfolio views"
+  },
+  {
+    "number": 174,
+    "mergedAt": "2026-12-29T00:44:00Z",
+    "title": "Fix typing in the WhatsApp reply box"
+  },
+  {
+    "number": 173,
+    "mergedAt": "2026-12-28T22:45:42Z",
+    "title": "Reserves for each home, and project costs on Finance overview"
+  },
+  {
+    "number": 172,
+    "mergedAt": "2026-12-28T22:45:28Z",
+    "title": "Add WhatsApp workflows for n8n and fix sending to n8n at home"
+  },
+  {
+    "number": 171,
+    "mergedAt": "2026-12-28T22:00:05Z",
+    "title": "Add selective licences by postcode"
+  },
+  {
+    "number": 170,
+    "mergedAt": "2026-12-28T21:44:19Z",
+    "title": "Add an invoice generator to Finance"
+  },
+  {
+    "number": 168,
+    "mergedAt": "2026-12-28T15:17:56Z",
+    "title": "Remove the iPhone's fade over the phone's top bar"
+  },
+  {
+    "number": 169,
+    "mergedAt": "2026-12-28T15:17:48Z",
+    "title": "Speed & bundle optimisation pass (−34.5% entry JS, −56% settings index, 1-RTT boot)"
+  },
+  {
+    "number": 167,
+    "mergedAt": "2026-12-28T14:52:04Z",
+    "title": "F-610 to F-627, and a box for the Companies House key"
+  },
+  {
+    "number": 166,
+    "mergedAt": "2026-12-28T14:51:02Z",
+    "title": "Cut the weekly summary to four lines on a phone"
+  },
+  {
+    "number": 165,
+    "mergedAt": "2026-12-28T12:13:29Z",
+    "title": "Rebuild Business briefing on Today (Option A)"
+  },
+  {
+    "number": 164,
+    "mergedAt": "2026-12-28T12:07:15Z",
+    "title": "Simplify the app without removing anything"
+  },
+  {
+    "number": 163,
+    "mergedAt": "2026-12-28T11:34:14Z",
+    "title": "Finish Attio UI across the rest of the app"
+  },
+  {
+    "number": 162,
+    "mergedAt": "2026-12-28T10:57:26Z",
+    "title": "One row along the top, a page for each Finance report, and filters on dashboard reports"
+  },
+  {
+    "number": 161,
+    "mergedAt": "2026-12-28T10:48:04Z",
+    "title": "Add the strategy planner, full screen on a computer"
+  },
+  {
+    "number": 160,
+    "mergedAt": "2026-12-28T10:47:51Z",
+    "title": "Three deep UI consistency runs (Attio polish)"
+  },
+  {
+    "number": 159,
+    "mergedAt": "2026-12-28T09:04:00Z",
+    "title": "Final Attio UI consistency pass across reports, sections, menus and popups"
+  },
+  {
+    "number": 155,
+    "mergedAt": "2026-12-28T08:13:06Z",
+    "title": "Saved views, operator filter builder and Group by"
+  },
+  {
+    "number": 154,
+    "mergedAt": "2026-12-28T08:13:06Z",
+    "title": "Grid polish, inline details editing and floating bulk bar"
+  },
+  {
+    "number": 152,
+    "mergedAt": "2026-12-28T08:13:06Z",
+    "title": "Built-in e-signature links and revocable broker/JV pack links"
+  },
+  {
+    "number": 151,
+    "mergedAt": "2026-12-28T08:13:06Z",
+    "title": "Live mortgage amortisation and UK HPI valuation tracking"
+  },
+  {
+    "number": 150,
+    "mergedAt": "2026-12-28T08:13:06Z",
+    "title": "Rent ledger and statement/bank reconciliation"
+  },
+  {
+    "number": 158,
+    "mergedAt": "2026-12-28T08:13:04Z",
+    "title": "Rent ledger, mortgages, signing links, grid and saved views in one, with review fixes"
+  },
+  {
+    "number": 157,
+    "mergedAt": "2026-12-28T07:56:00Z",
+    "title": "Logo: a simpler shaded building with a door"
+  },
+  {
+    "number": 156,
+    "mergedAt": "2026-12-28T07:29:33Z",
+    "title": "Collapsible sidebar, record steppers, quick notes, summaries and list migrations"
+  },
+  {
+    "number": 149,
+    "mergedAt": "2026-12-28T07:16:39Z",
+    "title": "WhatsApp logging and approval-gated replies"
+  },
+  {
+    "number": 153,
+    "mergedAt": "2026-12-28T07:03:57Z",
+    "title": "Projects show what is ready, rules sit where they apply, fewer tabs"
+  },
+  {
+    "number": 148,
+    "mergedAt": "2026-12-28T03:23:55Z",
+    "title": "Closer to Attio: full-page lists, one record page, one design language"
+  },
+  {
+    "number": 147,
+    "mergedAt": "2026-12-27T23:29:43Z",
+    "title": "Redesign: one list each for Work and Contacts, one search box, six settings headings"
+  },
+  {
+    "number": 145,
+    "mergedAt": "2026-12-27T23:08:45Z",
+    "title": "Add side-panel record peek drawer and inline table editing"
+  },
+  {
+    "number": 144,
+    "mergedAt": "2026-12-27T23:08:45Z",
+    "title": "Polish UI craft across the app"
+  },
+  {
+    "number": 146,
+    "mergedAt": "2026-12-27T23:08:44Z",
+    "title": "Redesign stage 1: plain look, ten-item menu, property and deal pages"
+  },
+  {
+    "number": 143,
+    "mergedAt": "2026-12-27T20:44:15Z",
+    "title": "Phone fixes: top bar, Ask bubble and attention buttons"
+  },
+  {
+    "number": 141,
+    "mergedAt": "2026-12-27T20:32:55Z",
+    "title": "Eleven notes of 27 December: agents by company, one card on Today, the month so far, menu moves"
+  },
+  {
+    "number": 142,
+    "mergedAt": "2026-12-27T20:23:00Z",
+    "title": "Rebuild every popup on one short layout"
+  },
+  {
+    "number": 138,
+    "mergedAt": "2026-12-27T18:53:55Z",
+    "title": "Finish the reports: one Finance page, returns against the deal, reports made by a sentence"
+  },
+  {
+    "number": 139,
+    "mergedAt": "2026-12-27T18:53:36Z",
+    "title": "n8n and Agents in Settings, main content first, email urgent by what it says"
+  },
+  {
+    "number": 140,
+    "mergedAt": "2026-12-27T18:53:34Z",
+    "title": "Record owners, records behind every chart, and F-580 to F-596"
+  },
+  {
+    "number": 137,
+    "mergedAt": "2026-12-27T17:18:44Z",
+    "title": "Finance reports open with how the portfolio is doing"
+  },
+  {
+    "number": 135,
+    "mergedAt": "2026-12-27T16:20:41Z",
+    "title": "The answer first on every page, fewer boxes, clear feedback"
+  },
+  {
+    "number": 133,
+    "mergedAt": "2026-12-27T16:20:41Z",
+    "title": "Negotiate price: know when to say yes while you're on the phone"
+  },
+  {
+    "number": 132,
+    "mergedAt": "2026-12-27T16:20:41Z",
+    "title": "Recipes in plain words: what ran, what went wrong and how to fix it"
+  },
+  {
+    "number": 131,
+    "mergedAt": "2026-12-27T16:20:41Z",
+    "title": "Answer incoming calls in the browser before Vapi takes them"
+  },
+  {
+    "number": 130,
+    "mergedAt": "2026-12-27T16:20:41Z",
+    "title": "Print and Save as PDF on every dashboard and report"
+  },
+  {
+    "number": 128,
+    "mergedAt": "2026-12-27T16:20:41Z",
+    "title": "Ring again when nobody answers a recipe call"
+  },
+  {
+    "number": 136,
+    "mergedAt": "2026-12-27T16:20:39Z",
+    "title": "Combine six overlapping updates into one release"
+  },
+  {
+    "number": 134,
+    "mergedAt": "2026-12-27T13:29:56Z",
+    "title": "Manager accounts: choose what each person can open"
+  },
+  {
+    "number": 129,
+    "mergedAt": "2026-12-27T13:29:24Z",
+    "title": "Route to v1, stage 1: small fixes, one way for each thing, and browser tests"
+  },
+  {
+    "number": 127,
+    "mergedAt": "2026-12-26T22:25:30Z",
+    "title": "One recipe for many people"
+  },
+  {
+    "number": 126,
+    "mergedAt": "2026-12-26T20:24:43Z",
+    "title": "Plain-language recipe builder, and data tables"
+  },
+  {
+    "number": 125,
+    "mergedAt": "2026-12-26T19:30:14Z",
+    "title": "Finish the December enhancements (F-550 to F-579)"
+  },
+  {
+    "number": 124,
+    "mergedAt": "2026-12-26T15:36:26Z",
+    "title": "Add Recipe Marketplace with 80 inactive examples and local workflow steps"
+  },
+  {
+    "number": 121,
+    "mergedAt": "2026-12-26T11:10:30Z",
+    "title": "Improve editable records and workflow defaults"
+  },
+  {
+    "number": 120,
+    "mergedAt": "2026-12-26T09:15:01Z",
+    "title": "deep optimisation pass (batching, SQL aggregation, summary API & lazy splits)"
+  },
+  {
+    "number": 119,
+    "mergedAt": "2026-12-26T09:14:51Z",
+    "title": "Add smart lists, data quality checks, scores and property playbooks to Automations"
+  },
+  {
+    "number": 118,
+    "mergedAt": "2026-12-26T09:14:40Z",
+    "title": "Let recipes update linked records through the existing step"
+  },
+  {
+    "number": 117,
+    "mergedAt": "2026-12-26T09:00:10Z",
+    "title": "optimisation pass across DB indexes, queries, fetches & build"
+  },
+  {
+    "number": 116,
+    "mergedAt": "2026-12-26T08:40:28Z",
+    "title": "recipe & one-shot History and Errors tabs"
+  },
+  {
+    "number": 115,
+    "mergedAt": "2026-12-26T08:28:50Z",
+    "title": "recipe event enrolment rules, exclusions & multi-property updates"
+  },
+  {
+    "number": 114,
+    "mergedAt": "2026-12-26T08:28:41Z",
+    "title": "Keep viewing checklists, notes and photos through lost signal"
+  },
+  {
+    "number": 113,
+    "mergedAt": "2026-12-26T08:01:13Z",
+    "title": "Reconcile viewing repairs against the existing refurbishment budget"
+  },
+  {
+    "number": 112,
+    "mergedAt": "2026-12-26T08:01:01Z",
+    "title": "Make deal and FreeAgent recipe triggers reliable and clarify outreach approval"
+  },
+  {
+    "number": 111,
+    "mergedAt": "2026-12-26T08:00:34Z",
+    "title": "Protect against intruders: two-step sign-in, encrypted keys and backups"
+  },
+  {
+    "number": 110,
+    "mergedAt": "2026-12-26T08:00:20Z",
+    "title": "interactive feature walkthroughs in Help modal"
+  },
+  {
+    "number": 109,
+    "mergedAt": "2026-12-26T07:47:24Z",
+    "title": "Mobile UI: New feedback label, single-line filters/buttons & edge-aligned primary actions"
+  },
+  {
+    "number": 108,
+    "mergedAt": "2026-12-26T07:46:27Z",
+    "title": "Recipes: enrol many records, start by themselves, wait for results and update records"
+  },
+  {
+    "number": 105,
+    "mergedAt": "2026-12-26T01:48:39Z",
+    "title": "Remove scan and feedback icons from mobile header"
+  },
+  {
+    "number": 107,
+    "mergedAt": "2026-12-25T23:15:48Z",
+    "title": "Require Accept: text/event-stream on /api/events"
+  },
+  {
+    "number": 106,
+    "mergedAt": "2026-12-25T23:10:20Z",
+    "title": "Production polish: live SSE, offline field notes, session security & Docker hardening"
+  },
+  {
+    "number": 104,
+    "mergedAt": "2026-12-25T22:27:25Z",
+    "title": "Mobile UI consistency and PWA polish"
+  },
+  {
+    "number": 103,
+    "mergedAt": "2026-12-25T22:09:00Z",
+    "title": "Streamline NectarOS: Autopilot, Event Recipes, Direct Google OAuth, Portals, Passkeys & HTTPS upgrades"
+  },
+  {
+    "number": 102,
+    "mergedAt": "2026-12-25T21:53:54Z",
+    "title": "Alerts to trust, a property for each cost, and backup and server warnings"
+  },
+  {
+    "number": 101,
+    "mergedAt": "2026-12-25T17:43:39Z",
+    "title": "F-511 to F-527: lender pack months, settings search, menus, tasks and quieter switches"
+  },
+  {
+    "number": 100,
+    "mergedAt": "2026-12-24T20:01:44Z",
+    "title": "Make Calendar's Sync now reach n8n at home"
+  },
+  {
+    "number": 99,
+    "mergedAt": "2026-12-24T19:10:29Z",
+    "title": "F-494 to F-510 and a Domain setting"
+  },
+  {
+    "number": 97,
+    "mergedAt": "2026-12-24T12:06:29Z",
+    "title": "Logo openings now spell n, O and S"
+  },
+  {
+    "number": 98,
+    "mergedAt": "2026-12-24T11:59:39Z",
+    "title": "Build F-489 to F-493: email sync, grouped finds, price per sq ft"
+  },
+  {
+    "number": 96,
+    "mergedAt": "2026-12-24T11:47:16Z",
+    "title": "Build F-457 to F-488, the EPC key in Settings and next email after archiving"
+  },
+  {
+    "number": 95,
+    "mergedAt": "2026-12-24T11:11:11Z",
+    "title": "Receive email between my accounts, and always keep replies to sent email"
+  },
+  {
+    "number": 94,
+    "mergedAt": "2026-12-24T10:57:28Z",
+    "title": "Build enhancements F-436 to F-456"
+  },
+  {
+    "number": 93,
+    "mergedAt": "2026-12-24T09:16:09Z",
+    "title": "Keep property searches going when Hermes asks for permission"
+  },
+  {
+    "number": 92,
+    "mergedAt": "2026-12-24T08:54:09Z",
+    "title": "Let outside agents build whole recipes, with an approval before every message"
+  },
+  {
+    "number": 91,
+    "mergedAt": "2026-12-24T08:08:38Z",
+    "title": "Let outside agents build recipes and skip steps, never start or send"
+  },
+  {
+    "number": 90,
+    "mergedAt": "2026-12-23T23:26:22Z",
+    "title": "Fix Drive connections and improve daily workflows"
+  },
+  {
+    "number": 89,
+    "mergedAt": "2026-12-23T22:44:08Z",
+    "title": "Seven more background patterns in Settings › Appearance"
+  },
+  {
+    "number": 76,
+    "mergedAt": "2026-12-23T22:44:00Z",
+    "title": "Reuse project budgets and prevent duplicate tasks from calls and email"
+  },
+  {
+    "number": 88,
+    "mergedAt": "2026-12-23T20:43:45Z",
+    "title": "Today reports, HTML signatures and settings side menu (F-394 to F-408)"
+  },
+  {
+    "number": 87,
+    "mergedAt": "2026-12-23T20:12:14Z",
+    "title": "Read FreeAgent's ledger one accounting period at a time"
+  },
+  {
+    "number": 86,
+    "mergedAt": "2026-12-23T20:04:41Z",
+    "title": "Choose which email account sends"
+  },
+  {
+    "number": 82,
+    "mergedAt": "2026-12-23T19:54:10Z",
+    "title": "Play call recordings, fix 07 numbers and calls with no assistant (F-389, F-390)"
+  },
+  {
+    "number": 85,
+    "mergedAt": "2026-12-23T19:40:56Z",
+    "title": "Send approved emails with a Gmail account in n8n"
+  },
+  {
+    "number": 84,
+    "mergedAt": "2026-12-23T18:41:21Z",
+    "title": "Send each recipe email once, match replies to emails n8n sends, and a dark mode button"
+  },
+  {
+    "number": 83,
+    "mergedAt": "2026-12-23T18:36:31Z",
+    "title": "Edit bank lines, send approved emails, and Today, property and Ask changes (F-377 to F-393)"
+  },
+  {
+    "number": 81,
+    "mergedAt": "2026-12-23T17:45:38Z",
+    "title": "New plum logo and a Plum colour scheme"
+  },
+  {
+    "number": 80,
+    "mergedAt": "2026-12-23T15:55:45Z",
+    "title": "Dark mode, outside agents that can change chosen records, and security fixes"
+  },
+  {
+    "number": 79,
+    "mergedAt": "2026-12-23T13:48:57Z",
+    "title": "Action window for every decision, linked names in summaries, and phone fixes (F-363 to F-376)"
+  },
+  {
+    "number": 78,
+    "mergedAt": "2026-12-23T09:47:50Z",
+    "title": "Send the assistant's model with the call prompt (fixes Vapi 400)"
+  },
+  {
+    "number": 77,
+    "mergedAt": "2026-12-23T09:23:51Z",
+    "title": "Viewings: photos, repair costs, adjusted max offer and a reply to the agent"
+  },
+  {
+    "number": 75,
+    "mergedAt": "2026-12-22T23:59:58Z",
+    "title": "Enhancements F-311 to F-362: money figures, files, email links, appearance and call limits"
+  },
+  {
+    "number": 74,
+    "mergedAt": "2026-12-22T21:39:36Z",
+    "title": "Make Vapi calls work without a public address, and add an MCP tunnel script"
+  },
+  {
+    "number": 73,
+    "mergedAt": "2026-12-22T19:27:40Z",
+    "title": "Add read-only access for outside AI agents (MCP)"
+  },
+  {
+    "number": 72,
+    "mergedAt": "2026-12-22T18:53:07Z",
+    "title": "Fix max offer and approved calls, add logs, tidy phone layouts"
+  },
+  {
+    "number": 71,
+    "mergedAt": "2026-12-22T16:51:36Z",
+    "title": "Daily brief and phone alerts"
+  },
+  {
+    "number": 70,
+    "mergedAt": "2026-12-22T16:30:48Z",
+    "title": "Lender pack: figures, documents and what is missing, in one download"
+  },
+  {
+    "number": 69,
+    "mergedAt": "2026-12-22T16:18:37Z",
+    "title": "Simpler menus: six tabs at most on any page"
+  },
+  {
+    "number": 68,
+    "mergedAt": "2026-12-22T16:05:12Z",
+    "title": "What to do with a property: keep, raise the rent, refinance, sell or move to a company"
+  },
+  {
+    "number": 67,
+    "mergedAt": "2026-12-22T15:49:42Z",
+    "title": "Ask assistant: does the work, reads and files documents, and never sends without you"
+  },
+  {
+    "number": 66,
+    "mergedAt": "2026-12-22T15:20:18Z",
+    "title": "Letting agent watchdog"
+  },
+  {
+    "number": 65,
+    "mergedAt": "2026-12-22T15:05:09Z",
+    "title": "Rental rules for England"
+  },
+  {
+    "number": 64,
+    "mergedAt": "2026-12-22T15:02:02Z",
+    "title": "Scans: photo or file to a checked record update"
+  },
+  {
+    "number": 63,
+    "mergedAt": "2026-12-22T13:35:02Z",
+    "title": "Tidy email buttons and archive whole conversations"
+  },
+  {
+    "number": 61,
+    "mergedAt": "2026-12-22T11:51:18Z",
+    "title": "NectarOS 0.2.0: audit fixes, repair tracking and one design language"
+  },
+  {
+    "number": 60,
+    "mergedAt": "2026-12-22T11:36:16Z",
+    "title": "Make Today lighter and load reports on demand"
+  },
+  {
+    "number": 59,
+    "mergedAt": "2026-12-22T11:36:06Z",
+    "title": "Fix Vapi report delivery, opt-out detection and history performance"
+  },
+  {
+    "number": 58,
+    "mergedAt": "2026-12-22T11:35:57Z",
+    "title": "Release NectarOS 0.2.0 and restore F-311–F-332 from #57"
+  },
+  {
+    "number": 55,
+    "mergedAt": "2026-12-22T08:57:08Z",
+    "title": "Recipes, Gantt, tasks and calls: feedback F-292 to F-310"
+  },
+  {
+    "number": 56,
+    "mergedAt": "2026-12-22T08:56:38Z",
+    "title": "Show replies above the original email in a collapsible timeline"
+  },
+  {
+    "number": 54,
+    "mergedAt": "2026-12-21T22:16:09Z",
+    "title": "Read email attachments, filter by inbox, drag project stages (F-283 to F-290)"
+  },
+  {
+    "number": 53,
+    "mergedAt": "2026-12-21T21:31:16Z",
+    "title": "Add contacts from email only by choice"
+  },
+  {
+    "number": 52,
+    "mergedAt": "2026-12-21T21:20:22Z",
+    "title": "Improve floor planner, property and project pages (F-271 to F-282)"
+  },
+  {
+    "number": 51,
+    "mergedAt": "2026-12-21T20:36:15Z",
+    "title": "Group email property links, choose a sending inbox and improve reply layout"
+  },
+  {
+    "number": 50,
+    "mergedAt": "2026-12-21T20:17:33Z",
+    "title": "Explain Today decisions and let each owner snooze individual items"
+  },
+  {
+    "number": 49,
+    "mergedAt": "2026-12-21T20:16:57Z",
+    "title": "Full UI pass, plus email bulk actions, reminders and always ignore"
+  },
+  {
+    "number": 48,
+    "mergedAt": "2026-12-21T19:41:16Z",
+    "title": "Deliver F-248 to F-270: section bar, menu moves, task links"
+  },
+  {
+    "number": 47,
+    "mergedAt": "2026-12-21T19:22:16Z",
+    "title": "Speed up the whole app: compression, caching, slimmer Today screen"
+  },
+  {
+    "number": 45,
+    "mergedAt": "2026-12-21T18:22:20Z",
+    "title": "Simplify settings and email accounts, add AI email triage"
+  },
+  {
+    "number": 44,
+    "mergedAt": "2026-12-21T18:12:22Z",
+    "title": "Draw property floor plans and track maintenance by wall or square"
+  },
+  {
+    "number": 43,
+    "mergedAt": "2026-12-21T14:05:58Z",
+    "title": "Simplify Today, tasks and calendar and add live recipe controls (F-193–F-225)"
+  },
+  {
+    "number": 42,
+    "mergedAt": "2026-12-21T11:07:22Z",
+    "title": "Notification Center, Settings > Notifications, and Project Gantt / Kanban / Calendar views"
+  },
+  {
+    "number": 38,
+    "mergedAt": "2026-12-21T09:06:47Z",
+    "title": "Implement 2026-12-21 enhancements (F-168 to F-189)"
+  },
+  {
+    "number": 41,
+    "mergedAt": "2026-12-21T08:51:02Z",
+    "title": "Show custom report description beneath report on dashboards"
+  },
+  {
+    "number": 40,
+    "mergedAt": "2026-12-21T08:50:54Z",
+    "title": "Add Edit menu option above Settings to show, hide and reorder sidebar items"
+  },
+  {
+    "number": 39,
+    "mergedAt": "2026-12-21T08:50:43Z",
+    "title": "Add Simplified Output to recipe step timeline"
+  },
+  {
+    "number": 37,
+    "mergedAt": "2026-12-21T08:49:48Z",
+    "title": "Fix direct mortgage calculation sync and BRR waterfall clarity"
+  },
+  {
+    "number": 36,
+    "mergedAt": "2026-12-21T08:49:34Z",
+    "title": "Add Calls inbox menu item with Vapi sync and chat transcripts"
+  },
+  {
+    "number": 35,
+    "mergedAt": "2026-12-21T07:53:17Z",
+    "title": "Add unified History tab with type and AI usage filters"
+  },
+  {
+    "number": 34,
+    "mergedAt": "2026-12-21T07:38:24Z",
+    "title": "Add HubSpot-style custom dashboards for custom reports"
+  },
+  {
+    "number": 32,
+    "mergedAt": "2026-12-20T22:55:41Z",
+    "title": "Fix mobile bottom nav floating, improve mobile padding, and add per-account menu settings"
+  },
+  {
+    "number": 33,
+    "mergedAt": "2026-12-20T22:55:22Z",
+    "title": "Merge Today Calls & Emails with AI next-step automation"
+  },
+  {
+    "number": 31,
+    "mergedAt": "2026-12-20T22:30:05Z",
+    "title": "Add HubSpot-style Custom Report Builder across all object types"
+  },
+  {
+    "number": 30,
+    "mergedAt": "2026-12-20T22:00:35Z",
+    "title": "Unify ClickUp UI, simplify Today, add per-function Workshop AI agents, Telegram approvals & UX upgrades"
+  },
+  {
+    "number": 29,
+    "mergedAt": "2026-12-20T20:39:18Z",
+    "title": "Let Hermes find, create and update records across NectarOS screens"
+  },
+  {
+    "number": 28,
+    "mergedAt": "2026-12-20T20:17:48Z",
+    "title": "NectarOS 0.1.1 — UAT, one-shot recipes, workspace updates and automatic releases"
+  },
+  {
+    "number": 27,
+    "mergedAt": "2026-12-20T18:26:31Z",
+    "title": "Enhancements F-92..F-131 & simplified visual Recipe Builder"
+  },
+  {
+    "number": 26,
+    "mergedAt": "2026-12-20T16:41:40Z",
+    "title": "Modernize UI (ClickUp 3.0 inspired), minimize whitespace, optimize mobile & fix Segmented crash"
+  },
+  {
+    "number": 25,
+    "mergedAt": "2026-12-20T16:41:21Z",
+    "title": "Capture contacts and companies from Gmail in the extension"
+  },
+  {
+    "number": 24,
+    "mergedAt": "2026-12-20T16:18:07Z",
+    "title": "Connect property workflows and screen incoming Gmail without AI"
+  },
+  {
+    "number": 23,
+    "mergedAt": "2026-12-20T11:41:27Z",
+    "title": "Bring projects into Tasks with nested subtasks, board and calendar views"
+  },
+  {
+    "number": 22,
+    "mergedAt": "2026-12-20T11:41:04Z",
+    "title": "Add AI-drafted follow-up sequences and streamline NectarOS navigation, contacts and email"
+  },
+  {
+    "number": 21,
+    "mergedAt": "2026-12-18T19:52:00Z",
+    "title": "Check mail on demand and schedule contact follow-ups"
+  },
+  {
+    "number": 20,
+    "mergedAt": "2026-12-18T19:43:52Z",
+    "title": "Create and choose specialist agents across Chat and Research"
+  },
+  {
+    "number": 19,
+    "mergedAt": "2026-12-18T19:33:20Z",
+    "title": "Keep slow portals from exhausting other searches"
+  },
+  {
+    "number": 18,
+    "mergedAt": "2026-12-18T19:29:29Z",
+    "title": "Browse the document library in Ask Docs and recover Drive attachments"
+  },
+  {
+    "number": 17,
+    "mergedAt": "2026-12-18T18:47:55Z",
+    "title": "Put navigation, account and property controls in one place"
+  },
+  {
+    "number": 9,
+    "mergedAt": "2026-12-18T15:22:08Z",
+    "title": "Feedback tab on every page, Enhancements export in Settings"
+  },
+  {
+    "number": 13,
+    "mergedAt": "2026-12-18T15:21:23Z",
+    "title": "Fix NectarOS container startup after the deal sync changes"
+  },
+  {
+    "number": 16,
+    "mergedAt": "2026-12-18T15:19:26Z",
+    "title": "Link appraisals, purchase tasks and email follow-ups to the next action"
+  },
+  {
+    "number": 15,
+    "mergedAt": "2026-12-18T15:19:09Z",
+    "title": "Run NectarOS directly on Debian and protect PostgreSQL backup and restore targets"
+  },
+  {
+    "number": 14,
+    "mergedAt": "2026-12-18T15:18:52Z",
+    "title": "Find listings by postcode with Hermes, review them in Deals and map the pipeline"
+  },
+  {
+    "number": 12,
+    "mergedAt": "2026-12-18T15:18:28Z",
+    "title": "Plan purchases by buyer and review the figures and follow-ups with Hermes"
+  },
+  {
+    "number": 11,
+    "mergedAt": "2026-12-17T07:53:41Z",
+    "title": "Connect the investor workflow from offer to refinance and portfolio review"
+  },
+  {
+    "number": 10,
+    "mergedAt": "2026-12-15T23:20:39Z",
+    "title": "Condensed HubSpot-style UI, mobile layout fixes"
+  },
+  {
+    "number": 8,
+    "mergedAt": "2026-12-15T21:57:47Z",
+    "title": "Chrome extension: save the listing you're viewing as a deal"
+  },
+  {
+    "number": 7,
+    "mergedAt": "2026-12-15T21:25:36Z",
+    "title": "Finance mirrors FreeAgent, contacts archive, deals board, dashboards, Drive picker, HubSpot-style UI"
+  },
+  {
+    "number": 5,
+    "mergedAt": "2026-12-15T19:44:24Z",
+    "title": "Hermes email job reads domains from Settings each run"
+  },
+  {
+    "number": 6,
+    "mergedAt": "2026-12-15T19:44:21Z",
+    "title": "Contact field stars, FreeAgent invoices and P&L, maintenance, letting agent on property"
+  },
+  {
+    "number": 4,
+    "mergedAt": "2026-12-14T22:08:42Z",
+    "title": "Email section, deal actions, document search, FreeAgent redirect check"
+  },
+  {
+    "number": 3,
+    "mergedAt": "2026-12-14T21:32:04Z",
+    "title": "Rename to NectarOS and restyle Deals"
+  },
+  {
+    "number": 2,
+    "mergedAt": "2026-12-14T20:05:21Z",
+    "title": "Property OS Phase 0 + agent statements: server, sign-in, portfolio, contacts, projects, finance, settings"
+  },
+  {
+    "number": 1,
+    "mergedAt": "2026-11-21T23:06:50Z",
+    "title": "Add BRR Deal Finder"
+  }
+]
