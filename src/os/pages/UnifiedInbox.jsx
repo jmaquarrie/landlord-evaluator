@@ -1,5 +1,5 @@
 import { Suspense, lazy, useState } from 'react';
-import { Avatar, BackLink, EmptyState, Glyph, Tag, cx } from '../../components/ui.jsx';
+import { Avatar, BackLink, EmptyState, Glyph, RefreshButton, Tag, cx } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, SkeletonDetail, SkeletonList } from '../components.jsx';
@@ -116,12 +116,14 @@ export default function UnifiedInbox({ source, selected }) {
   return (
     <div className="space-y-3">
       <InboxBar
-        tabs={tabs}
-        tab={channel}
-        onTab={setChannel}
-        search={{ value: q, onChange: setQ, placeholder: 'Search email, WhatsApp, SMS and calls' }}
-        onRefresh={() => sources.forEach((s) => s.reload())}
-      />
+        name="Inbox"
+        show={{ value: channel, options: tabs, onChange: setChannel }}
+        search={{ label: 'Search email, WhatsApp, SMS and calls', value: q, onChange: setQ }}
+        onClear={q || channel ? () => { setQ(''); setChannel(''); } : undefined}
+        hideOnPhone={Boolean(selected)}
+      >
+        <RefreshButton onClick={() => sources.forEach((s) => s.reload())} />
+      </InboxBar>
 
       {sources.map((s, i) => (
         <ErrorNotice key={i} error={s.error} onRetry={s.reload} />
