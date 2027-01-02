@@ -57,6 +57,7 @@ export default function MaestroSettingsCard() {
     } catch(e) {if(!ctrl.signal.aborted)setError(e);}
     finally {preview.current=null;setPlaying(false);}
   };
+  const [nickname,rename]=useState(null);
   const [ttsKey, setTtsKey] = useState('');
 
   if (data.loading && !data.data) return <Loading />;
@@ -75,6 +76,7 @@ export default function MaestroSettingsCard() {
       const updated = await api.put('/api/maestro/settings', patch);
       data.setData((prev) => ({ ...(prev || {}), settings: updated }));
       setMsg(note);
+      if (patch.assistantName) rename(null);
     } catch (e) {
       setError(e);
     } finally {
@@ -151,11 +153,17 @@ export default function MaestroSettingsCard() {
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-2">
+            <TextInput label="Name in conversation" value={nickname??settings.assistantName??'Maestro'} onChange={rename} hint="Up to 32 letters, spaces, hyphens or apostrophes."/>
+            {nickname!==null && <Button disabled={saving||!/^['\p{L} -]{1,32}$/u.test(nickname.trim())} onClick={()=>save({assistantName:nickname.trim()})}>Save name</Button>}
+          </div>
+          <Select label="Response style" value={settings.tone||'direct'} disabled={saving} onChange={tone=>save({tone})}
+            options={[{value:'direct',label:'Direct and concise'},{value:'supportive',label:'Warm and supportive'},{value:'analytical',label:'Analytical and detailed'}]}/>
           <Toggle
             checked={settings.enabled !== false}
             disabled={saving}
             onChange={(v) => save({ enabled: v })}
-            label="Automatic periodic pulls"
+            label="Refresh briefing automatically"
             info="Runs in the background via Autopilot"
           />
           <Toggle
@@ -173,7 +181,7 @@ export default function MaestroSettingsCard() {
             info="Uses the assigned Property Maestro agent (falls back to rules if unavailable)"
           />
           <Select
-            label="Pull interval"
+            label="Refresh interval"
             disabled={saving}
             value={String(settings.syncHours ?? 4)}
             onChange={(v) => save({ syncHours: Number(v) })}

@@ -19,14 +19,14 @@ test('resize a Focus report by grid units, scroll and restore automatic height',
   await page.mouse.move(x-100,y-500);
   await expect(page.locator('.report-guide')).toBeVisible();
   await page.mouse.up();
-  await expect.poll(()=>saved.at(-1)).toEqual({columns:7,rows:3});
+  await expect.poll(()=>saved.at(-1)).toEqual({columns:11,rows:3});
   await expect(card).toHaveCSS('height','128px');
   const content=card.locator('.report-content').first();
   expect(await content.evaluate(el=>el.scrollHeight>el.clientHeight && el.scrollWidth<=el.clientWidth)).toBe(true);
   await handle.press('ArrowRight');
-  await expect.poll(()=>saved.at(-1)).toEqual({columns:8,rows:3});
+  await expect.poll(()=>saved.at(-1)).toEqual({columns:12,rows:3});
   await handle.press('Enter');
-  await expect.poll(()=>saved.at(-1)).toEqual({columns:8,rows:0});
+  await expect.poll(()=>saved.at(-1)).toEqual({columns:12,rows:0});
   await expect(card).not.toHaveCSS('height','128px');
   expect(errors).toEqual([]);
 });

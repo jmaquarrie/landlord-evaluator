@@ -1,4 +1,3 @@
-import { watchFallback } from './os/refreshFallback.js';
 import DataBackground from './components/DataBackground.jsx';
 import { applyAppearance, savedAppearance } from './lib/appearance.js';
 import Countdowns from './os/components/Countdowns.jsx';
@@ -645,18 +644,8 @@ function Sidebar({ unused, active: here, settings, onNavigate, onOpenSearch, onO
   const chip = (n, title) => !collapsed && n > 0 && <span className="ml-auto shrink-0 text-xs font-normal tabular-nums text-menu-ink/70" title={title}>{n}</span>;
   const badge = chip(count, 'New opportunities to review');
   const { mail, phone } = useInboxCounts();
-  const [queueCount, setQueueCount] = useState(0);
-  useEffect(() => {
-    if (!session.isOwner || !session.signedIn) return;
-    let alive = true;
-    const loadQueue = () => api.get('/api/queue').then((d) => { if (alive) setQueueCount(d?.total || 0); }).catch(() => {});
-    loadQueue();
-    window.addEventListener('nectar:queue', loadQueue);
-    const stop = watchFallback(loadQueue);
-    return () => { alive = false; stop(); window.removeEventListener('nectar:queue', loadQueue); };
-  }, [session.isOwner, session.signedIn]);
-  const waiting = { email: mail.data?.open || 0, calls: phone.data?.unread || 0, queue: queueCount };
-  const badges = { 'deal-inbox': badge, deals: chip(openDeals, 'Open deals past Lead'), email: chip(waiting.email, 'Emails to do'), calls: chip(waiting.calls, 'Unread calls'), queue: chip(waiting.queue, 'Queued actions') };
+  const waiting = { email: mail.data?.open || 0, calls: phone.data?.unread || 0 };
+  const badges = { 'deal-inbox': badge, deals: chip(openDeals, 'Open deals past Lead'), email: chip(waiting.email, 'Emails to do'), calls: chip(waiting.calls, 'Unread calls') };
   const leave = () => { setMenu(null); onNavigate?.(); };
   const row = (on) => cx('relative flex items-center rounded-lg text-sm font-medium transition',
     collapsed ? 'justify-center p-2' : 'gap-2.5 px-2 py-1.5',

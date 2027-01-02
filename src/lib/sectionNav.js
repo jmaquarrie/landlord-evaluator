@@ -22,12 +22,17 @@ const BESIDE = {
 export const SECTION_BARS = [
   {
     key: 'dashboards',
-    title: 'Dashboards',
+    title: 'Reports',
     tabs: [
       page('dashboards', 'Dashboards', '#/dashboards', ['dashboards']),
       page('reports', 'Sample reports', '#/reports', ['reports'], { hideWithId: true }),
     ],
     extras: [],
+  },
+  {
+    key:'calendar',title:'Calendar',
+    tabs:[page('viewings', 'Calendar', '#/viewings', ['viewings', 'calendar']),],
+    extras:[{ label: 'Calendar settings', href: '#/settings/calendar', ownerOnly: true, sections: ['viewings', 'calendar'] },],
   },
   {
     key: 'inbox',
@@ -36,14 +41,12 @@ export const SECTION_BARS = [
       page('email', 'Email', '#/email', ['email']),
       page('whatsapp', 'WhatsApp', '#/whatsapp', ['whatsapp'], { empty: 'whatsapp' }),
       page('calls', 'Calls & SMS', '#/calls', ['calls'], { empty: 'calls' }),
-      page('viewings', 'Calendar', '#/viewings', ['viewings', 'calendar']),
       page('scan', 'Scans', '#/scan', ['scan'], { hideWithId: true, empty: 'scan' }),
     ],
     extras: [
       { label: 'Email accounts and rules', href: '#/settings/email', ownerOnly: true, sections: ['email'] },
       { label: 'WhatsApp connections', href: '#/settings/connections', ownerOnly: true, sections: ['whatsapp'] },
       { label: 'Phone settings', href: '#/settings/recipes', ownerOnly: true, sections: ['calls'] },
-      { label: 'Calendar settings', href: '#/settings/calendar', ownerOnly: true, sections: ['viewings', 'calendar'] },
       { label: 'Scan settings', href: '#/settings/drive', ownerOnly: true, sections: ['scan'] },
     ],
   },

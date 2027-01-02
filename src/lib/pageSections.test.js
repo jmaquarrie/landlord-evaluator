@@ -95,13 +95,13 @@ describe('tabs and their sections', () => {
 });
 
 describe('the main menu', () => {
-  it('keeps groups to six, and the dashboards on their own above Inbox (F-415)', () => {
+  it('keeps groups to six, and places Inbox after Today', () => {
     for (const d of DESTINATIONS) expect(d.ids.length).toBeLessThanOrEqual(6);
     expect(DESTINATIONS.find((d) => d.label === 'Finance').ids).toEqual(FINANCE_TABS.map((t) => t.nav));
-    expect(DESTINATIONS.slice(0, 2)).toMatchObject([{ label: null, ids: ['today', 'dashboards'] }, { label: 'Inbox' }]);
+    expect(DESTINATIONS.slice(0, 2)).toMatchObject([{ label: null, ids: ['today'] }, { label: 'Inbox' }]);
   });
   it('finds a home for pages that left the menu, and for groups that have gone', () => {
-    expect(['deal-inbox', 'rents', 'growth'].map((id) => destinationOf(id).label)).toEqual(['Deals', 'Deals', 'Finance']);
+    expect(['deal-inbox', 'rents', 'growth'].map((id) => destinationOf(id).label)).toEqual(['Opportunities', 'Opportunities', 'Finance']);
     expect(destinationOf('reports')).toBeNull();
     const all = DESTINATIONS.flatMap((d) => d.ids);
     for (const ids of Object.values(EARLIER_GROUPS)) for (const id of ids) expect(all).toContain(id);

@@ -15,6 +15,8 @@ export const MAESTRO_AGENT_ID = 'maestro';
 
 export const DEFAULT_MAESTRO_SETTINGS = {
   enabled: true,
+  assistantName:'Maestro',
+  tone:'direct',
   syncHours: 4,
   specialistRouting: false,
   useAiSynthesis: true,
@@ -59,6 +61,8 @@ export function normalizeMaestroSettings(raw = {}) {
   const ttsUrlRaw = String(r.ttsUrl ?? DEFAULT_MAESTRO_SETTINGS.ttsUrl).trim();
   const ttsUrl = ttsUrlRaw ? (validHttpUrl(ttsUrlRaw) || '') : '';
   return {
+    assistantName:/^[\p{L} '-]{1,32}$/u.test(String(r.assistantName||'').trim()) ? String(r.assistantName).trim() : 'Maestro',
+    tone:['direct','supportive','analytical'].includes(r.tone)?r.tone:'direct',
     enabled: r.enabled !== undefined ? Boolean(r.enabled) : DEFAULT_MAESTRO_SETTINGS.enabled,
     syncHours,
     specialistRouting:r.specialistRouting===true,
@@ -547,10 +551,14 @@ export async function latestMaestroBrief(
 
 export async function maestroPromptContext(db, { voiceMode = false } = {}) {
   const snapshot = await latestMaestroBrief(db, { maxAgeMinutes: 15, refreshIfStale: true });
+  const {assistantName,tone}=normalizeMaestroSettings(await setting(db,'maestro'));
   const sysParts = [
     'You are Property Maestro, the owner’s senior UK property portfolio advisor and orchestrator across all property management agents, rent ledger, compliance, maintenance, inbox, and deals.',
     'Ground every figure, date, property, and letting-agent claim strictly in the snapshot JSON or tool lookups. If something is missing or unknown, say so honestly.',
     'Use crisp UK English. Give decisive, prioritised guidance on what needs attention first.',
+    'Your conversational name is '+JSON.stringify(assistantName)+'.',
+    tone==='analytical'?'Explain assumptions and trade-offs with supporting figures.':
+      tone==='supportive'?'Be warm and encouraging, with clear next steps.':'Lead with the decision and keep the answer concise.',
   ];
   if (voiceMode) {
     sysParts.push(
