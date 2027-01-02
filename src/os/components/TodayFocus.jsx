@@ -1,3 +1,4 @@
+import { WorkspaceSetup } from './WorkspaceSetup.jsx';
 import { BookLines } from './Behind.jsx';
 import AddBox from './AddBox.jsx';
 import { useState } from 'react';
@@ -11,6 +12,14 @@ import { OwnerMark } from './RecordOwner.jsx';
 
 export function TodaySettings({ focus }) {
   const session = useSession();
+  const [setup, setSetup] = useState(() => {
+    try { return !!session.me?.user?.id && sessionStorage.getItem('nectar:welcome') === session.me.user.id; }
+    catch { return false; }
+  });
+  function closeSetup() {
+    setSetup(false);
+    try { sessionStorage.removeItem('nectar:welcome'); } catch { /* optional */ }
+  }
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   async function select(layout) {
@@ -27,11 +36,13 @@ export function TodaySettings({ focus }) {
   return (
     <>
       <ErrorNotice error={error} />
+      {setup && <WorkspaceSetup onClose={closeSetup} />}
       <ActionsMenu
         label="Today settings"
         icon="settings"
         disabled={saving}
         items={[
+          { label: 'Personalise workspace', icon: 'settings', onClick: () => setSetup(true) },
           { label: 'Focus view', icon: 'cards', selected: focus, onClick: () => select('focus') },
           { label: 'Original view', icon: 'table', selected: !focus, onClick: () => select('original') },
         ]}

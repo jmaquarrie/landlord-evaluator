@@ -1,3 +1,4 @@
+import { goals } from '../../../src/lib/workspaceFocus.js';
 import { isGridSize } from '../../../src/lib/reportWidths.js';
 // Passwords, sessions and loading a signed-in person's access.
 import { MOBILE_NAV_CATALOG } from '../../../src/lib/mobileNav.js';
@@ -213,6 +214,13 @@ export function validatePreferencesPatch(body = {}) {
       }
       patch.mobileNav = cleaned;
     }
+  }
+  if (body.workspaceFocus !== undefined) {
+    const ids = body.workspaceFocus;
+    if (!Array.isArray(ids) || ids.length > goals.length || ids.some(id => !goals.some(([key]) => key === id))) {
+      throw badRequest('Invalid workspace focus');
+    }
+    patch.workspaceFocus = [...new Set(ids)];
   }
   if (body.todayLayout !== undefined) {
     if (!['focus', 'original'].includes(body.todayLayout)) throw badRequest('Invalid Today layout');

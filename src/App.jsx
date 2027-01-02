@@ -33,6 +33,7 @@ import { ActionsMenu, PhoneBarContext, TopActionsContext, RecordNameContext, Sec
 import { sectionBarFor } from './lib/sectionNav.js';
 import { FINANCE_TABS, findSection } from './lib/pageSections.js';
 import { DESTINATIONS, activeTab, menuPage } from './lib/destinations.js';
+import { inWorkspace, mobileDefaults } from './lib/workspaceFocus.js';
 import { MAX_MOBILE_NAV_ITEMS, MOBILE_NAV_BY_ID, resolveMobileNavIds } from './lib/mobileNav.js';
 import {
   readLocalSidebarNav,
@@ -675,7 +676,7 @@ function Sidebar({ unused, active: here, settings, onNavigate, onOpenSearch, onO
   );
   const byId = Object.fromEntries(NAV.map((n) => [n.id, n]));
   const sidebarPref = session.preferences?.sidebarNav ?? localNav;
-  const entries = resolveVisibleSidebarEntries(DESTINATIONS, byId, sidebarPref, session.canOpen);
+  const entries = resolveVisibleSidebarEntries(DESTINATIONS, byId, sidebarPref, id => session.canOpen(id) && inWorkspace(session.preferences?.workspaceFocus, id));
   return (
     <div className={cx('flex h-full flex-col gap-2 border-r border-line bg-menu py-2.5', collapsed ? 'px-1.5' : 'px-2.5')}>
       <div className={cx('flex items-center gap-0.5', collapsed ? 'flex-col justify-center' : 'pl-1.5')}>
@@ -1045,7 +1046,7 @@ function MobileMenu({unused, active: here, close, onOpenHelp, onOpenSearch}) {
         <PinnedPages row={(on) => cx('flex min-h-[44px] items-center gap-3 rounded-lg px-2 text-base font-medium text-ink', on && 'bg-paper')} onOpen={close} />
         <ul className="divide-y divide-line">
           {[...DESTINATIONS.flatMap((d) => (d.label ? [d] : d.ids.map((id) => ({ label: NAV.find((n) => n.id === id).label, ids: [id] })))), { label: 'Ask', ids: ['chat', 'ask'] }].map((d) => {
-            const pages = d.ids.map((id) => NAV.find((n) => n.id === id)).filter((n) => session.canOpen(n.id));
+            const pages = d.ids.map((id) => NAV.find((n) => n.id === id)).filter((n) => session.canOpen(n.id) && inWorkspace(session.preferences?.workspaceFocus, n.id));
             if (!pages.length) return null;
             const here = pages.some((n) => n.id === active);
             const links = inUse(pages, unused, active).flat();
@@ -1087,9 +1088,9 @@ function MobileBottomNav({ active, onOpenMore }) {
   const keyboardOpen = useMobileKeyboardOpen();
   const availableIds = new Set(NAV.map((n) => n.id).filter(session.canOpen));
   const navById = Object.fromEntries(NAV.map((n) => [n.id, n]));
-  const tabIds = resolveMobileNavIds(session.preferences?.mobileNav, availableIds);
+  const tabIds = resolveMobileNavIds(session.preferences?.mobileNav ?? mobileDefaults(session.preferences?.workspaceFocus), availableIds);
   const touch = useRef(null);
-  if (!tabIds.includes('portfolio') && availableIds.has('portfolio') && tabIds.length < MAX_MOBILE_NAV_ITEMS) tabIds.push('portfolio');
+  if (inWorkspace(session.preferences?.workspaceFocus, 'portfolio') && !tabIds.includes('portfolio') && availableIds.has('portfolio') && tabIds.length < MAX_MOBILE_NAV_ITEMS) tabIds.push('portfolio');
   const lit = activeTab(tabIds, active);
   const tabs = tabIds
     .map((id) => {

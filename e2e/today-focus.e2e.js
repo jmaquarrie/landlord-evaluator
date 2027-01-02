@@ -85,3 +85,18 @@ test('Focus shows booked rent and signed profit by entity', async ({ page, open 
   await expect(page.getByRole('heading',{name:/Good (morning|afternoon|evening)/i})).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('workspace focus filters Today and can be reset', async ({page, open}) => {
+  await page.route('**/api/auth/preferences', route => route.fulfill({json:{preferences:route.request().postDataJSON()}}));
+  const errors = await open('/');
+  const health = page.getByRole('heading', { name: 'Portfolio health' });
+  await expect(health).toBeVisible();
+  for (const label of ['Manage refurbishments','Everything']) {
+    await page.getByRole('button',{name:'Today settings'}).click();
+    await page.getByRole('menuitem',{name:'Personalise workspace'}).click();
+    await page.getByText(label,{exact:true}).last().click();
+    await page.getByRole('button',{name:'Save workspace'}).click();
+    await expect(health).toHaveCount(label === 'Everything' ? 1 : 0);
+  }
+  expect(errors).toEqual([]);
+});

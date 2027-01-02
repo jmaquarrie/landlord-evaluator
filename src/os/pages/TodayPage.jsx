@@ -9,6 +9,7 @@ import LinkedText from '../components/LinkedText.jsx';
 import { createContext,lazy,Suspense,useContext,useEffect,useState } from 'react';
 import { Button, Card as BaseCard, Tag, cx, TextButton, Heading, Caret, IconButton, TodayCardFold } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
+import { inWorkspace } from '../../lib/workspaceFocus.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
 import { ConnectPanel, EntityChip, ErrorNotice, Loading, PageHeader, SkeletonCards, SkeletonStats } from '../components.jsx';
@@ -346,21 +347,23 @@ function Dashboard({ focus, allPriorities }) {
   const {day}=cards;
   const session = useSession();
   const { deals, settings } = useStore();
-  const health = session.isOwner && session.can('finance');
+  const inFocus = id => inWorkspace(session.preferences?.workspaceFocus, id);
+  const reviewAllowed = session.isOwner && session.can('finance');
+  const health = reviewAllowed && inFocus('finance');
   const showBriefing = health && (focus || cards.boxes.includes('tenancies:rent') || (!cards.hidden.includes('Business briefing') && !cards.removed.includes('Business briefing')));
   const showFigures = focus || (!cards.hidden.includes('figures') && !cards.removed.includes('figures'));
-  const researchSummary = useResearchSummary(showFigures && session.canOpen('deal-inbox'));
+  const researchSummary = useResearchSummary(showFigures && inFocus('deal-inbox') && session.canOpen('deal-inbox'));
   const filter = { ...entityFilter(session), property_id: session.property?.id };
-  const review = useLoad(()=>health ? api.get('/api/invoicing/review',filter) : null, health && 'review-'+JSON.stringify([filter,day]));
+  const review = useLoad(()=>reviewAllowed ? api.get('/api/invoicing/review',filter) : null, reviewAllowed && 'review-'+JSON.stringify([filter,day]));
   useEffect(()=>{
-    if (!health) return;
+    if (!reviewAllowed) return;
     const refresh=()=>review.reload();
     window.addEventListener('focus',refresh);
     window.addEventListener('nectar:today',refresh);
     window.addEventListener('nectar:approvals',refresh);
     const timer=setInterval(refresh,60000);
     return ()=>{clearInterval(timer);window.removeEventListener('nectar:approvals',refresh);window.removeEventListener('focus',refresh);window.removeEventListener('nectar:today',refresh);};
-  },[health,review.reload]);
+  },[reviewAllowed,review.reload]);
   const briefing = useLoad(() => showBriefing ? api.get('/api/today/briefing', filter) : null,
     showBriefing && `today-briefing-${JSON.stringify([filter, day])}`, { remember: true });
   useEffect(() => {
@@ -373,7 +376,7 @@ function Dashboard({ focus, allPriorities }) {
   const boxIds = cards.boxes.filter((id) => boxById(id) && canShowBox(session, boxById(id)));
   // Reuse Performance's scoped snapshot. Only request a separate profit tile without a briefing.
   const useBriefProfit = showBriefing && !briefing.error && (!briefing.data || 'profit' in briefing.data);
-  const figureIds = useBriefProfit ? boxIds.filter(id => id !== 'tenancies:rent') : [PROFIT_THIS_MONTH, ...boxIds];
+  const figureIds = !inFocus('finance') ? boxIds : useBriefProfit ? boxIds.filter(id => id !== 'tenancies:rent') : [PROFIT_THIS_MONTH, ...boxIds];
   const figures = useLoad(() => showFigures && figureIds.length ? api.get('/api/today/boxes', { ...filter, ids: figureIds.join(',') }) : null, showFigures && `today-boxes-${JSON.stringify([filter, day, figureIds])}`);
   useEffect(()=>{
     const refresh = () => { if(!document.hidden) { data.reload(); figures.reload(); window.dispatchEvent(new Event('nectar:today')); } };
@@ -416,7 +419,7 @@ function Dashboard({ focus, allPriorities }) {
     { page: 'projects', label: 'Live projects', href: '#/tasks', value: String(work.live), hint: work.behind ? 'Some behind plan' : 'On plan' },
     { page: 'email', label: 'Emails waiting', href: '#/email?unread=1', value: waiting?.emails ?? '—', hint: 'Unread emails' },
     { page: 'calls', label: 'Calls', href: '#/calls?unread=1', value: waiting?.calls ?? '—', hint: 'Unread calls' },
-  ].filter((t) => session.canOpen(t.page));
+  ].filter((t) => inFocus(t.page) && session.canOpen(t.page));
   const addedTile = (id) => {
     const box = boxById(id);
     const n = figures.data?.[id];
@@ -456,7 +459,7 @@ function Dashboard({ focus, allPriorities }) {
       ? <Card title="Business briefing" />
       : <Suspense fallback={<SkeletonCards count={1} />}><BusinessBriefing key={`${session.entityId}:${session.propertyId}`} Card={Card} day={day} briefing={briefing} /></Suspense>,
   };
-  const all = cardsInOrder(cards, session);
+  const all = cardsInOrder(cards, session).filter(c => c.id !== 'Business briefing' || inFocus('finance'));
   const visible = all.filter((c) => c.added || !cards.removed.includes(c.id)).map((c) => ({ ...c, closed: cards.hidden.includes(c.id), size: reportSize(cards.widths[c.id], c.wide) }));
   const hiddenCards = [...cardsFor(session).map((c) => ({ id: c.id, title: c.title })), ...tiles.map((t) => ({ id: t.label, title: t.label }))]
     .filter((c) => cards.removed.includes(c.id));
