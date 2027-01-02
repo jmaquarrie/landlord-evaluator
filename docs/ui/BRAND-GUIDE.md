@@ -156,3 +156,21 @@ AI features should feel **helpful and distinct**, never gimmicky or intrusive:
 - Sticky `InboxBar` on scroll across Email, WhatsApp, and Calls.
 - Wide tables collapse cleanly to phone cards via `ListTable`, with safe-area bottom padding.
 
+---
+
+## 13. Menus, sub-menus & button placement
+
+### Three-level navigation hierarchy
+| Level | Surface | Styling & rules |
+| --- | --- | --- |
+| **1. Menu** | Left sidebar / Mobile drawer | `bg-menu`, `text-menu-ink`, active `bg-menu-soft`, `32px` desktop rows (`48px` mobile). Coloured `RecordTile` / tinted icons (Settings stays monochrome). Live count chips right-aligned (`tabular-nums`). |
+| **2. Sub-menu** | Single-row `PageBar` tabs or sidebar flyout | **One row of tabs, never two** (at most 6 tabs). Active tab uses `text-ink` + bottom underline; inactive uses `text-muted`. Unused pages wait under **More** until data arrives. |
+| **3. Sub-sub-menu** | Collapsible `Sections` or `Segmented` control | Never stack a second tab bar. Use `Sections` (open-in-place rows with `main` first) for sub-areas, and `Segmented` (`List` / `Table` / `Map` / `Board`) only for switching views of the same data. |
+
+### Button placement contract (left-to-right)
+- **Page header (`PageHeader`):** `Refresh` icon → `ActionsMenu` (`…`) → quiet secondary button → **one** soft-muted primary action button last (far right).
+- **Modals (`FormModal`):** Missing-fields hint on left → `Cancel` → **one** soft-muted primary `Save` button far right.
+- **Cards & list toolbars (`ListBar`):** Filters & search on the left → count & view switch in the middle → quiet actions on the right.
+- **Inbox & composers:** Primary action (`Send` + clock `Send later`) first on left → quiet secondary actions (`Save draft`, `Archive`) → `Delete` (`danger`) last.
+
+
