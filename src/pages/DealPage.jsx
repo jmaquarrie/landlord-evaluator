@@ -1,3 +1,4 @@
+import {startCall,newSms} from '../os/components/DirectCall.jsx';
 import SourceEmails from '../os/components/SourceEmails.jsx';
 import { AttachmentsPanel } from '../os/components.jsx';
 import ShareLinksPanel from '../os/components/ShareLinksPanel.jsx';
@@ -30,6 +31,7 @@ import { useDealEvidence } from '../lib/data/useDealEvidence.js';
 import FormModal, { Fields, More } from '../os/components/FormModal.jsx';
 import { SkeletonCards } from '../os/components.jsx';
 
+const AiCallModal=lazy(()=>import('../os/components/AiCallModal.jsx'));
 const ComposeEmail = lazy(() => import('../os/components/ComposeEmail.jsx'));
 const RecordEmails = lazy(() => import('../os/components/RecordEmails.jsx'));
 const RecordCalls = lazy(() => import('../os/components/RecordCalls.jsx'));
@@ -163,6 +165,7 @@ export default function DealPage({ id, tab = 'numbers' }) {
   const { deals, assumptions, buyBox, updateDeal, deleteDeal, settings, syncNow } = store;
   const session = useSession();
   const isOwner = serverConfigured() && session.status === 'ready' && session.isOwner;
+  const [purpose,setPurpose]=useState('');
   const [contact, setContact] = useState(null); // 'details', 'ask' (an address is needed first) or 'email'
   const [negotiating, setNegotiating] = useState(false);
   const deal = deals.find((d) => d.id === id);
@@ -192,7 +195,18 @@ export default function DealPage({ id, tab = 'numbers' }) {
   const props = { deal, a, update, evidence, assumptions, buyBox };
   const tabs = tabsFor(DEAL_TABS, session).map(t=>({...t,sections:t.sections.filter(s=>showTool(session.preferences,s.id,tab))}));
   const { tab: activeTab, section } = findSection(tabs, tab);
-  const emailAgent = !deal.sample && <Button onClick={() => setContact(deal.agentEmail ? 'email' : 'ask')}>Email agent</Button>;
+  const listing=[deal.listingUrl,deal.listing_url,deal.sourceUrl,deal.research?.url,deal.url].find(u=>/^https?:\/\//i.test(u));
+  const agent={contactId:known.data?.id,name:deal.agentName||deal.agent||'Agent',phone:deal.agentPhone||known.data?.phone,dealId:deal.id};
+  const requestSent=()=>{if(purpose==='book')update({awaitingViewing:true});else if(purpose==='cancel')update({awaitingViewing:false})};
+  const canEmail = isOwner && !deal.sample;
+  const emailAgent = canEmail && <>
+    <Button onClick={()=>{setPurpose('');setContact(deal.agentEmail?'email':'ask')}}>Email agent</Button>
+    {session.can('calls')&&<>
+      <Button onClick={()=>agent.phone?startCall(agent):setContact('details')}>Call agent</Button>
+      {session.can('recipes')&&<Button onClick={()=>{setPurpose('');setContact(agent.phone?'ai':'details')}}>AI call agent</Button>}
+      <Button onClick={()=>newSms(agent.contactId,agent.phone)}>New SMS</Button>
+    </>}
+  </>;
   const ownersOnly = (what) => <Notice>{serverConfigured() ? `Only account owners can see ${what}.` : `Connect to NectarOS to see ${what}.`}</Notice>;
   // Once the purchase has begun the price is the project's.
   const negotiate = !a.needsAppraisal && a.inputs.purchasePrice > 0 && !deal.projectId && !deal.propertyId ? () => setNegotiating(true) : null;
@@ -244,7 +258,6 @@ export default function DealPage({ id, tab = 'numbers' }) {
     navigate('/deals');
   };
 
-  const canEmail = isOwner && !deal.sample;
   const row = (label, value) => value != null && value !== '' && <Row key={label} label={label} value={value} />;
   const plain = 'text-ink underline decoration-edge underline-offset-2';
   const steps = (
@@ -290,7 +303,7 @@ export default function DealPage({ id, tab = 'numbers' }) {
         <SignalTags deal={deal} />
       </>}
       actions={<>
-        {canEmail && <Button onClick={() => setContact(deal.agentEmail ? 'email' : 'ask')}>Email agent</Button>}
+        {emailAgent}
         <RecordActions type="deal" record={deal} canWrite onLocalSave={update} last={!deal.projectId && !deal.propertyId && <Button variant="danger" onClick={remove}>Delete</Button>}>
           <DealActions deal={deal} needsAppraisal={a.needsAppraisal} />
           {negotiate && <Button onClick={negotiate}>Negotiate price</Button>}
@@ -315,6 +328,8 @@ export default function DealPage({ id, tab = 'numbers' }) {
       </>}
       steps={steps}
       details={<Details show={8} rows={[
+        row('Listing',listing?<a className={plain+' break-all'} href={listing} target="_blank" rel="noreferrer">{listing}</a>:'Not recorded'),
+        deal.awaitingViewing&&row('Viewing',<Tag tone="warning">Awaiting booking</Tag>),
         row('Asking', gbp(deal.askingPrice)),
         row('Type', deal.propertyType && stored(deal.propertyType)),
         row('Bedrooms', deal.beds),
@@ -325,7 +340,7 @@ export default function DealPage({ id, tab = 'numbers' }) {
         row('Agent', deal.agent || deal.agentName),
         row('Phone', deal.agentPhone && <a className={plain} href={`tel:${deal.agentPhone}`}>{deal.agentPhone}</a>),
         row('Email', deal.agentEmail),
-        row('Listing', deal.listingUrl && <a href={deal.listingUrl} target="_blank" rel="noreferrer" className={plain}>Open listing ↗</a>),
+
       ]} />}>
       {activeTab.id === 'numbers' && <>
         {!deal.sample && serverConfigured() && <RecordSummary type="deal" id={deal.id} />}
@@ -343,9 +358,10 @@ export default function DealPage({ id, tab = 'numbers' }) {
       )}
       {['details', 'ask'].includes(contact) && <ListingContact deal={deal} forEmail={contact === 'ask'} look={contact === 'details' && !hasContact} close={() => setContact(null)}
         onSave={(details) => { update(details); setContact(contact === 'ask' ? 'email' : null); }} />}
+      {contact==='ai'&&<Suspense fallback={null}><AiCallModal start={agent} purpose={purpose} setPurpose={setPurpose} address={deal.address} onPlaced={requestSent} onClose={()=>setContact(null)}/></Suspense>}
       {contact === 'email' && (
         <Suspense fallback={null}>
-          <ComposeEmail dealId={deal.id} name={deal.agentName || deal.agent || 'agent'} email={deal.agentEmail} beforeSend={() => syncNow()} close={() => setContact(null)}
+          <ComposeEmail purpose={purpose} setPurpose={setPurpose} onSent={requestSent} dealId={deal.id} name={deal.agentName || deal.agent || 'agent'} email={deal.agentEmail} beforeSend={() => syncNow()} close={() => setContact(null)}
             startSubject={[deal.address, deal.postcode].filter((x, i) => x && (!i || !String(deal.address).includes(x))).join(', ')}
             startBody={`Hello${deal.agentName ? ` ${deal.agentName.trim().split(/\s+/)[0]}` : ''},\n\n`} />
         </Suspense>

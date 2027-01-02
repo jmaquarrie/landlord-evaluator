@@ -39,7 +39,7 @@ export const SECTION_BARS = [
     key: 'inbox',
     title: 'Inbox',
     tabs: [
-      page('email', 'All messages', '#/inbox', ['inbox']),
+      page('email', 'Inbox', '#/inbox', ['inbox']),
       page('email', 'Email', '#/email', ['email']),
       page('whatsapp', 'WhatsApp', '#/whatsapp', ['whatsapp'], { empty: 'whatsapp' }),
       page('calls', 'Calls & SMS', '#/calls', ['calls'], { empty: 'calls' }),

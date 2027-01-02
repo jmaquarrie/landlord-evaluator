@@ -257,7 +257,7 @@ export function Transactions({ picker, filter, period, review }) {
           onClick={()=>{setStatus(i===3?'unexplained':''); setDir(['','in','out',''][i]);setCategory('');if(i===3){setDates({from:'',to:''});setQ('');}}}>
           {label}{i===3 && books.data ? ' · '+books.data.unexplained.count : ''}</Button>)}
       </div>
-      <ListFrame>
+      <ListFrame className="!mx-0 overflow-hidden rounded-xl border border-line">
         <ListBar first={false}
           filters={[
             { key: 'dir', label: 'Flow', value: dir, onChange: setDir, options: [{ value: '', label: 'All flows' }, { value: 'out', label: 'Costs (out)' }, { value: 'in', label: 'Income (in)' }] },

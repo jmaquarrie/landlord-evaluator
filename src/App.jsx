@@ -1,3 +1,4 @@
+import {ImportantContacts} from './os/components/ImportantContacts.jsx';
 import DataBackground from './components/DataBackground.jsx';
 import { applyAppearance, savedAppearance } from './lib/appearance.js';
 import Countdowns from './os/components/Countdowns.jsx';
@@ -180,7 +181,7 @@ function activePage(section, id) {
 
 // Breadcrumbs: [label, href] pairs, every part a link (F-263). Record pages add the list they belong to.
 const GROUP_HOME = {
-  Home: '#/', Inbox: '#/email', Portfolio: '#/portfolio', Work: '#/tasks', Finance: '#/finance',
+  Home: '#/', Inbox: '#/inbox', Portfolio: '#/portfolio', Work: '#/tasks', Finance: '#/finance',
   Opportunities:'#/deal-inbox', Deals: '#/deals', Contacts: '#/contacts', Automations: '#/recipes', Data: '#/recipes/tables', Ask: '#/chat', System: '#/settings',
 };
 const BREADCRUMB_LABELS = {
@@ -721,7 +722,7 @@ function Sidebar({ unused, active: here, settings, onNavigate, onOpenSearch, onO
               >
                 {/* The parent opens its first page (F-260); the arrow shows the rest of the group, if there is any. */}
                 <a
-                  href={links[0].href}
+                  href={links[0].id==='email'?'#/inbox':links[0].href}
                   title={entry.groupLabel}
                   aria-label={entry.groupLabel}
                   aria-haspopup={links.length > 1 || undefined}
@@ -952,7 +953,7 @@ function PageBar({ bar, crumbs, tile, pin, tabPin, setInfoSlot, setActionsSlot }
         )}
         <span ref={setInfoSlot} className="flex shrink-0 items-center empty:hidden" />
         {!tabbed && pin}
-        {!tabbed && extras}
+
       </div>
       {bar && <Heading as="h1" className="sr-only lg:hidden">{bar.title}</Heading>}
       {tabbed && <div className="flex items-stretch gap-2 px-3 lg:h-full lg:min-w-[7rem] lg:flex-1 lg:px-0">
@@ -972,11 +973,11 @@ function PageBar({ bar, crumbs, tile, pin, tabPin, setInfoSlot, setActionsSlot }
           trigger={({ open, toggle }) => (
             <button type="button" aria-label={`More pages in ${bar.title}`} aria-haspopup="true" aria-expanded={open} onClick={toggle} className={cx(tabClass(false), 'flex shrink-0 items-center gap-1')}>More<Glyph name="down" /></button>
           )} />}
-        {extras.length > 0 && <span className="ml-auto flex shrink-0 items-center py-1">{extras}</span>}
+
       </div>}
       <div className="min-w-0 lg:ml-auto lg:flex lg:items-center lg:gap-2">
         <div ref={setActionsSlot} data-tour="section-actions" className="no-scrollbar flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto px-3 pb-2 pt-1 empty:hidden lg:p-0.5" />
-        <span className="hidden shrink-0 lg:flex"><NotificationBellButton /></span>
+        <span className="hidden shrink-0 lg:flex">{extras}<NotificationBellButton /></span>
       </div>
     </div>
   );
@@ -1054,7 +1055,7 @@ function MobileMenu({unused, active: here, close, onOpenHelp, onOpenSearch}) {
             return (
               <li key={d.label}>
                 <div className="flex items-center">
-                  <a href={pages[0].href} onClick={close} aria-current={here ? 'page' : undefined} className={cx('flex min-h-[48px] flex-1 items-center gap-3 px-2 text-base', here ? 'font-semibold text-ink' : 'font-medium text-ink')}>
+                  <a href={pages[0].id==='email'?'#/inbox':pages[0].href} onClick={close} aria-current={here ? 'page' : undefined} className={cx('flex min-h-[48px] flex-1 items-center gap-3 px-2 text-base', here ? 'font-semibold text-ink' : 'font-medium text-ink')}>
                     <span className="shrink-0">{pages[0].icon || <MenuPicture nav={pages[0]} />}</span>{d.label}
                   </a>
                   {pages.length > 1 && <IconButton icon={openGroup === d.label ? 'down' : 'right'} label={`Show ${d.label} pages`} aria-expanded={openGroup === d.label} onClick={() => setOpenGroup(openGroup === d.label ? null : d.label)} />}
@@ -1149,7 +1150,7 @@ function MobileBottomNav({ active, onOpenMore }) {
 
 // Pages that open records or tabs inside themselves: they stay mounted, so filters, scroll and
 // half-typed text survive. Other pages start afresh when any part of the address changes.
-const KEEP_MOUNTED = ['email', 'finance', 'settings', 'portfolio', 'owners', 'rental-rules'];
+const KEEP_MOUNTED = ['inbox','email', 'finance', 'settings', 'portfolio', 'owners', 'rental-rules'];
 function pageKey(route) {
   const [section, id] = route;
   if (KEEP_MOUNTED.includes(section)) return section;
@@ -1314,7 +1315,7 @@ function Shell() {
     case 'ask': page = <AskPage />; break;
     case 'chat': page = <ChatPage id={id} />; break;
     case 'engagement': page=<RecipesPage/>; break;
-    case 'inbox': page = <UnifiedInbox />; break;
+    case 'inbox': page = <UnifiedInbox source={id} selected={tab}/>; break;
     case 'email': page = <EmailPage id={id} />; break;
     case 'whatsapp': page = <WhatsappPage id={id} />; break;
     case 'scan': page = <ScanPage id={id} />; break;
@@ -1348,6 +1349,7 @@ function Shell() {
   }
   const here = pageKey(route);
   for (const k of pages.current.keys()) if (!withDocked.includes(k)) pages.current.delete(k);
+  if(allowed&&['inbox','email','calls','whatsapp'].includes(section)) page=<ImportantContacts>{page}</ImportantContacts>;
   pages.current.set(here, page);
   const decisions = allowed && session.isOwner && id && (['property','deal','contact','company','project','entity','statement','viewings','calls','tasks'].includes(section) || (section==='recipes' && id==='runs' && tab));
   const bar = sectionBarFor(section, id, { canNavigate: page => session.canOpen(page) && (page !== 'workshop' || showTool(session.preferences,page,active)), tools: session.preferences?.workspaceTools || [], isOwner: session.status !== 'ready' || session.isAdmin, unused });
@@ -1394,6 +1396,7 @@ function Shell() {
               <Glyph name="search" className="h-[18px] w-[18px]" />
             </button>
             <span ref={setPhoneSlot} className="flex items-center gap-0.5 empty:hidden" />
+            {bar?.extras?.map(x=><IconButton key={x.href} href={x.href} icon="settings" label={x.label}/>)}
             <NotificationBellButton mobile />
             {session.status === 'ready' && session.isOwner && session.canOpen('chat') && (
               <button
@@ -1412,14 +1415,7 @@ function Shell() {
       {menuOpen && <MobileMenu unused={unused} active={active} close={() => setMenuOpen(false)} onOpenHelp={() => setShortcutsOpen(true)} onOpenSearch={() => setSearchOpen(true)} />}
       {session.isOwner && session.can('recipes') && session.status==="ready" && <Countdowns key={session.me?.user?.id}/>}
       <main ref={content} tabIndex={-1} className={cx('main-mobile-pad relative outline-none transition-[margin-left] duration-150', sidebarCollapsed ? 'lg:ml-[64px]' : 'lg:ml-[232px]')}>
-        <PageBar bar={bar} crumbs={crumbs} tile={active} pin={pin} tabPin={t=>{
-              if(t.active || t.pages?.some(p=>p.active)) return pin;
-              if(!t.href?.startsWith('#/')) return null;
-              const target=pinFor(session,t.href.slice(2).split('?')[0].split('/'),null,t.label);
-              return target && <button type="button" aria-label={target.label+' · '+t.label} title={target.label} aria-pressed={target.on} className="self-center p-1 text-muted hover:text-ink" onClick={target.onClick}>
-                <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" fill={target.on?'currentColor':'none'} strokeWidth="1.7"><path d="M14 3l7 7-3 1-4 4-1 5-9-9 5-1 4-4zM8.5 15.5 3 21"/></svg>
-              </button>;
-            }} setInfoSlot={setInfoSlot} setActionsSlot={setActionsSlot} />
+        <PageBar bar={bar} crumbs={crumbs} tile={active} pin={pin} tabPin={t=>t.active ? pin : null} setInfoSlot={setInfoSlot} setActionsSlot={setActionsSlot} />
         {/* Every page uses the full width (F-258). */}
         <div className="page-space w-full px-3 py-3 sm:px-5 lg:py-4">
           <AppStatusBar />

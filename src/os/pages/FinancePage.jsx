@@ -1,3 +1,4 @@
+import {newSms} from '../components/DirectCall.jsx';
 import { CashflowReport, useReportWidths } from '../components/MoneyReports.jsx';
 import FinanceVisual,{VisualSettings} from '../components/FinanceVisual.jsx';
 import { usePosition } from '../components/FinancePosition.jsx';
@@ -973,6 +974,7 @@ function AgencyCard({ g }) {
             <Tag tone={g.managed.length ? 'accent' : 'neutral'}>{g.managed.length} propert{g.managed.length === 1 ? 'y' : 'ies'}</Tag>
           </div>
           <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+            {phone&&session.isOwner&&session.can('calls')&&<Button onClick={()=>newSms('',phone)}>New SMS</Button>}
             {phone && <a href={`tel:${phone}`} className="hover:underline">{phone}</a>}
             {email && <a href={`mailto:${email}`} className="text-ink hover:underline">{email}</a>}
             {site && <a href={site.startsWith('http') ? site : `https://${site}`} target="_blank" rel="noreferrer" className="text-ink hover:underline">{site}</a>}

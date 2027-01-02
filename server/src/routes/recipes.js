@@ -1203,7 +1203,7 @@ export default async function recipeRoutes(
     return textThread(db, req.params.id, await directCallSettings(db, env));
   });
 
-  app.post('/api/calls/:id/reply', async req => {
+  const sendText = async req => {
     personOnly(req);
     const result = await replyText(db, req.params.id, req.body, {
       line: await directCallSettings(db, env), key: await telnyxKey(db, env), fetchImpl,
@@ -1211,7 +1211,9 @@ export default async function recipeRoutes(
     await audit(db, { actor: actorOf(req), action: 'create', recordType: 'sms', recordId: result.id, after: { status: result.status } });
     publishEvent('call', { resource: 'calls', method: 'POST' }, { ownerOnly: true });
     return result;
-  });
+  };
+  app.post('/api/calls/:id/reply', sendText);
+  app.post('/api/calls/new-sms', sendText);
 
   app.get('/api/calls/:id', async (req) => {
     requireOwner(accessOf(req));

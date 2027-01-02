@@ -1,3 +1,4 @@
+import {ContactStar,useImportant} from '../components/ImportantContacts.jsx';
 import PhoneConversation, {PhoneContact} from '../components/PhoneConversation.jsx';
 import { SelectVisible, InboxActions, useInboxBatch } from '../components/InboxBatch.jsx';
 import { watchFallback } from '../refreshFallback.js';
@@ -24,7 +25,7 @@ import InboxBar, { InboxCount, withCount } from '../components/InboxBar.jsx';
 import RemindMenu from '../components/RemindMenu.jsx';
 import { showToast } from '../toast.js';
 import { useSession, entityFilter } from '../session.jsx';
-import { startCall } from '../components/DirectCall.jsx';
+import { startCall, newSms } from '../components/DirectCall.jsx';
 import StepsTaken from '../components/StepsTaken.jsx';
 import { ActivityList } from '../components/Activity.jsx';
 import CallRecording from '../components/CallRecording.jsx';
@@ -151,15 +152,16 @@ function exportCallsCsv(items) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
-export default function CallsInboxPage({ id = null }) {
+export default function CallsInboxPage({ embedded,id = null }) {
   return (
     <RequireServer title="Calls &amp; SMS">
-      <CallsInboxView routeCallId={id} />
+      <CallsInboxView embedded={embedded} routeCallId={id} />
     </RequireServer>
   );
 }
 
-function CallsInboxView({ routeCallId }) {
+function CallsInboxView({ embedded,routeCallId }) {
+  const {order,highlight}=useImportant();
   const session = useSession();
   const [media,setMedia]=useState('all');
   const [bucket, setBucket] = useState(() => hashQuery().unread ? 'unread' : 'active'); // active | unread | archived | all
@@ -210,7 +212,7 @@ function CallsInboxView({ routeCallId }) {
     'calls-page-vapi-status',
   );
 
-  const items = callsLoad.data || [];
+  const items = order(callsLoad.data || []);
   const summary = summaryLoad.data || { total: 0, unread: 0, urgent: 0, vapi: 0, device: 0, mock: 0, totalDurationSec: 0, lastSyncedAt: null };
   const hasFilters = media!=='all' || bucket !== 'active' || urgentOnly || direction !== 'all' || Boolean(provider) || Boolean(category) || Boolean(query);
 
@@ -239,7 +241,7 @@ function CallsInboxView({ routeCallId }) {
       return { inbox_state:c.inbox_state, remind_at:c.remind_at || null };
     },
     after: changed => {
-      if (changed.some(c => c.id === selectedId)) { setSelectedId(null); if (routeCallId) navigate('/calls'); }
+      if (changed.some(c => c.id === selectedId)) { setSelectedId(null); if (routeCallId) navigate(embedded?'/inbox':'/calls'); }
     },
   });
   const batch = patch => run(picked, () => patch);
@@ -291,19 +293,21 @@ function CallsInboxView({ routeCallId }) {
         <PageHeader
           title="Calls &amp; SMS"
           refresh={{ busy: syncing, onClick: handleSyncVapi }}
+          actions={<Button onClick={()=>newSms()}>New SMS</Button>}
           menu={[
+            {label:'New SMS',onClick:()=>newSms()},
             session.can('recipes') && { label: 'AI call', onClick: () => setCalling(true) },
             { label: 'Log call', onClick: () => setLogModalPrefill({}) },
             session.can('recipes') && { label: 'New one-shot', onClick: () => chooseOneShot() },
             session.can('recipes') && { label: 'New recipe', onClick: () => navigate('/recipes/new') },
             { label: 'Export CSV', disabled: !items.length, onClick: () => exportCallsCsv(items) },
           ]}
-          main={{ label: 'Call', onClick: () => startCall({ onEnded: reloadAll }) }}
+          main={{ label: 'New Call', onClick: () => startCall({ onEnded: reloadAll }) }}
         />
       </div>
 
       <ListFrame>
-        <InboxBar name="Calls &amp; SMS" hideOnPhone={Boolean(selectedId)}
+        {!embedded&&<><InboxBar name="Calls &amp; SMS" hideOnPhone={Boolean(selectedId)}
           show={{ value: bucket, onChange: setBucket, options: [
             { value: 'active', label: 'Active' },
             { value: 'unread', label: withCount('Unread', summary.unread) },
@@ -313,7 +317,7 @@ function CallsInboxView({ routeCallId }) {
           ] }}
           chips={[{ label: 'Urgent', active: urgentOnly, count: summary.urgent, onClick: () => setUrgentOnly((v) => !v) }]}
           menus={[
-            {label:'Type',value:media,onChange:v=>{setMedia(v||'all');setSelectedId(null);if(routeCallId)navigate('/calls');},options:[{value:'all',label:'Calls & SMS'},{value:'calls',label:'Calls'},{value:'sms',label:'SMS'}]},
+            {label:'Type',value:media,onChange:v=>{setMedia(v||'all');setSelectedId(null);if(routeCallId)navigate(embedded?'/inbox':'/calls');},options:[{value:'all',label:'Calls & SMS'},{value:'calls',label:'Calls'},{value:'sms',label:'SMS'}]},
             { label: 'Direction', value: direction, onChange: setDirection,
               options: [{ value: 'all', label: 'In and out' }, { value: 'inbound', label: 'Inbound' }, { value: 'outbound', label: 'Outbound' }] },
             { label: 'Source', value: provider, onChange: setProvider, options: PROVIDER_OPTIONS },
@@ -337,8 +341,7 @@ function CallsInboxView({ routeCallId }) {
         ) : null}
 
         {/* Master-detail Attio Inbox Layout */}
-        <div className="lg:grid lg:min-h-[calc(100dvh-160px)] lg:grid-cols-[360px_minmax(0,1fr)]">
-          {/* LEFT PANE: Call list */}
+        </>}<div className={embedded?"":"lg:grid lg:min-h-[calc(100dvh-160px)] lg:grid-cols-[360px_minmax(0,1fr)]"}>{!embedded&&
           <aside className={cx('min-w-0 lg:max-h-[calc(100dvh-160px)] lg:overflow-y-auto lg:border-r lg:border-line', selectedId && 'hidden lg:block')}>
             {bar}
             {items.length > 0 && <InboxCount n={items.length} one={media==="sms"?"text":media==="calls"?"call":"item"} />}
@@ -380,7 +383,7 @@ function CallsInboxView({ routeCallId }) {
                   const attr = callerAttribution(c);
 
                   return (
-                    <li key={c.id} className={cx('flex items-start transition', isSelected ? 'bg-brand-soft/45 relative before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-brand before:pointer-events-none' : checked.includes(c.id) ? 'bg-brand-soft/45' : 'hover:bg-paper/60')}>
+                    <li key={c.id} className={cx('flex items-start transition',highlight(c), isSelected ? 'bg-brand-soft/45 relative before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-brand before:pointer-events-none' : checked.includes(c.id) ? 'bg-brand-soft/45' : 'hover:bg-paper/60')}>
                       <label className="flex w-9 shrink-0 cursor-pointer justify-center py-3"><input className="h-4 w-4 accent-brand" type="checkbox" aria-label={'Select '+title} disabled={batchBusy} checked={checked.includes(c.id)} onChange={e=>check(e.target.checked?[...checked,c.id]:checked.filter(id=>id!==c.id))}/></label>
                       <button
                         type="button"
@@ -440,7 +443,7 @@ function CallsInboxView({ routeCallId }) {
                 })}
               </ul></>
             )}
-          </aside>
+          </aside>}
 
           {/* RIGHT PANE: Selected call detail */}
           <section aria-label="Call" className={cx('min-w-0 px-3 py-3 sm:px-5 sm:py-4', !selectedId && 'hidden lg:block')}>
@@ -449,13 +452,13 @@ function CallsInboxView({ routeCallId }) {
                 Pick a call or SMS to read it here
               </div>
             ) : (
-              selectedId.startsWith('sms-')?<SmsDetail key={selectedId} id={selectedId} back={()=>{setSelectedId(null);navigate('/calls');}} changed={reloadAll}/>:
+              selectedId.startsWith('sms-')?<SmsDetail key={selectedId} id={selectedId} back={()=>{setSelectedId(null);navigate(embedded?'/inbox':'/calls');}} changed={reloadAll}/>:
               <CallDetailPane
                 key={selectedId}
                 callId={selectedId}
                 onBack={() => {
                   setSelectedId(null);
-                  if (routeCallId) navigate('/calls');
+                  if (routeCallId) navigate(embedded?'/inbox':'/calls');
                 }}
                 onChanged={reloadAll}
                 onLogDeviceOutcome={(prefill) => setLogModalPrefill(prefill)}
@@ -610,7 +613,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
               <DirectionIcon direction={call.direction} />
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <Heading as="h2" size="title">
+                  <Heading as="h2" size="title"><ContactStar row={call}/>
                     {call.contact_id ? (
                       <a href={`#/contact/${encodeURIComponent(call.contact_id)}`} className="hover:text-brand hover:underline">
                         {callerTitle}
@@ -666,6 +669,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
             {can('recipes') && <Button disabled={!!busy} onClick={() => setCallbackOpen(true)}>
               AI callback
             </Button>}
+            {dialHref && !call.contact_do_not_call && <Button onClick={()=>newSms(knownId,phone)}>New SMS</Button>}
             {dialHref && !call.contact_do_not_call && <Button onClick={() => startCall({ contactId: call.contact_id, name: callerTitle, phone, propertyId: call.property_id, dealId: call.resolved_deal_id, source: { type: 'call', id: call.id }, onEnded: onChanged })}>Call</Button>}
             <Button
              

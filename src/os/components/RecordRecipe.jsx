@@ -3,7 +3,7 @@ import {ActivityButton} from '../components/Activity.jsx';
 import { Children, lazy, Suspense, useState } from 'react';
 import { Button } from '../../components/ui.jsx';
 import { chooseOneShot } from './OneShotChooser.jsx';
-import { startCall } from './DirectCall.jsx';
+import { startCall, newSms } from './DirectCall.jsx';
 import AiCallModal from './AiCallModal.jsx';
 import { noticeDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
@@ -25,7 +25,7 @@ export default function RecordRecipe({type, record, hideActivity = false, childr
   const showActivity = enabled && isAdmin && !hideActivity && !['contact','company'].includes(type);
   const hasTop = hasAny(children);
   const hasAuto = recipes && (allowRecipe || type === 'email');
-  const hasCalls = calls && type === 'email' && (record.known_contact || recipes);
+  const hasCalls = calls && type === 'email';
   const hasTail = Boolean(ignore || showActivity || last);
   if(!hasTop && !hasAuto && !hasCalls && !hasTail) return null;
   const contact = type === 'contact';
@@ -44,6 +44,7 @@ export default function RecordRecipe({type, record, hideActivity = false, childr
   return <>
     <ObjectActions menu={menu}>
       {children}
+      {calls && email && <Button onClick={()=>newSms(record.known_contact?.id)}>New SMS</Button>}
       {calls && email && record.known_contact && <Button onClick={()=>startCall({contactId:record.known_contact.id,name:record.known_contact.name,propertyId:record.property_id,source:{type:'email',id:record.id}})}>Call</Button>}
       {calls && recipes && email && <Button onClick={()=>setCalling(true)}>AI call</Button>}
       {(hasTop || hasCalls) && hasAuto && <hr className="border-line" />}

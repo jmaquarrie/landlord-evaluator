@@ -1,3 +1,4 @@
+import { listTexts } from './recipes/vapiSms.js';
 import { otherTasks, projectOffer } from './projectReminders.js';
 import { calendarDay } from '../../../src/lib/calendar.js';
 import { decisionHref, decisionVerb } from '../../../src/lib/decisions.js';
@@ -395,6 +396,8 @@ function buildMessageGroup(service, children, { urgentSet, isOwner }) {
     href = '#/email';
     recordType = 'email_group';
     openLabel = 'Open email';
+  } else if(service==='sms'){
+    type='sms_new';label='SMS';title=count+' new texts';subtitle='Unread SMS';href='#/calls';recordType='sms_group';openLabel='Open SMS';
   } else if (service === 'whatsapp') {
     const uniqueThreads = new Set(children.map((c) => c.meta?.thread_phone || c.record_id)).size;
     type = 'whatsapp_new';
@@ -666,6 +669,16 @@ export async function listNotifications(
           { id: 'whatsapp_read', label: 'Mark read', kind: 'api', variant: 'secondary' },
         ],
       }));
+    }
+  }
+
+  if(enabled('sms_new') && isOwner){
+    const messages=await listTexts(db,{media:'sms',direction:'inbound',inbox:'new',entity_id:entityId});
+    for(const m of messages.slice(0,60)){
+      const href='#/calls/'+encodeURIComponent(m.id);
+      rawItems.push(makeItem('sms_new',{id:'sms_new:'+m.id,title:m.contact_phone,subtitle:'SMS',detail:m.summary,
+        occurred_at:toIso(m.started_at,now.toISOString()),href,record_type:'sms',record_id:m.id,can_write:true,
+        actions:[{id:'open',label:'Open SMS',kind:'navigate',href,variant:'primary'}]}));
     }
   }
 

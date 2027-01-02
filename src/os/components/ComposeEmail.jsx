@@ -1,3 +1,4 @@
+import AgentPurpose from './AgentPurpose.jsx';
 // The email window: from one of your accounts, to one person, with help from AI to draft it. Opened blank
 // from Email, from a contact, and from a deal with its listing contact filled in (F-507).
 import { useId, useState } from 'react';
@@ -8,7 +9,7 @@ import { AsksFirstHint, isWaiting, useAsksFirst } from './AsksFirst.jsx';
 
 /** A new email to one person. Without `email` it starts blank and you type the address (F-574). It goes out once "Send" is pressed.
  * `invoice` attaches its PDF: that message is ready to send as it is. */
-export default function ComposeEmail({name='',email='',contactId,dealId,projectId,startSubject='',startBody='',beforeSend,invoice=null,close}) {
+export default function ComposeEmail({purpose,setPurpose,onSent,name='',email='',contactId,dealId,projectId,startSubject='',startBody='',beforeSend,invoice=null,close}) {
   const settings=useLoad(()=>api.get('/api/email/settings').then(s=>({via:s.sendVia || 'hermes',addresses:(s.accounts || []).map(a=>a.address)})),'sender-accounts');
   const addresses=email.toLowerCase().match(/[\w.+-]+@[\w.-]+\.[a-z]+/g) || [];
   const blank=!addresses.length;
@@ -38,6 +39,7 @@ export default function ComposeEmail({name='',email='',contactId,dealId,projectI
         await beforeSend?.(); // the server checks the address against the saved deal
         const res=await api.post('/api/email/compose',{mailbox,to,contactId:contactId || undefined,dealId,projectId,subject,body,...((blank || invoice) && {blank:true}),...(invoice && {invoiceId:invoice.id})});
         window.dispatchEvent(new Event('nectar:approvals'));
+        if(!isWaiting(res))onSent?.();
         setSent(isWaiting(res) ? 'waiting' : 'sent');
       }
     } catch(e){setError(e);} finally {setBusy(false);}
@@ -57,6 +59,7 @@ export default function ComposeEmail({name='',email='',contactId,dealId,projectI
     {mailbox ? (settings.data?.addresses || []).length<2 ? <p className="text-xs text-muted">From {mailbox}</p> : <Select label="From" value={mailbox} onChange={setFrom} options={(settings.data?.addresses || []).map(a=>({value:a.trim().toLowerCase(),label:a}))}/>
       : settings.data && <a href="#/settings/email" className="inline-block py-1 text-sm underline">Add your email accounts in Settings › Email</a>}
     <TextInput label="Subject" value={subject} onChange={setSubject}/>
+    {setPurpose&&<AgentPurpose value={purpose} onChange={(key,message)=>{setPurpose(key);setBody(startBody+message)}}/>}
     <TextArea label="Message" rows={9} placeholder="Write it, or give AI a topic" value={body} onChange={setBody}/>
     {asks && <p className="text-xs text-muted"><AsksFirstHint/></p>}
     {invoice && (noFiles ? <Notice tone="warning">Hermes can’t send files. Choose n8n or Google Direct in <a className="underline" href="#/settings/email">Settings › Email</a>, or save the PDF and send it yourself.</Notice>

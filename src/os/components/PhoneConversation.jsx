@@ -1,3 +1,4 @@
+import {ContactStar} from './ImportantContacts.jsx';
 import { lazy, Suspense, useState, useRef, useEffect } from 'react';
 import { Button, TextArea, Notice, cx } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
@@ -77,7 +78,7 @@ export default function PhoneConversation({ path, changed, selected }) {
     <div className="my-3 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          {data.contact_id && (
+          <ContactStar row={data}/>{data.contact_id && (
             <a className="block font-semibold text-brand" href={'#/contact/' + data.contact_id}>
               {data.contact_name}
             </a>

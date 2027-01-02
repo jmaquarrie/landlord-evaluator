@@ -23,7 +23,7 @@ const Decisions = lazy(()=>import('../components/CallsInbox.jsx').then(m=>({defa
 function AutomationOverview({recipes}) {
   const runs=useLoad(()=>api.get('/api/recipes/runs'),'runs:');
   const rows=Array.isArray(runs.data)?runs.data:runs.data?.runs||[];
-  const failures=rows.filter(r=>r.status==='failed');
+  const failures=rows.filter(r=>r.status==='failed'&&!r.retired_recipe);
   const live=recipes.filter(r=>!r.is_example&&!r.is_one_shot&&r.enabled);
   return <>
     <ErrorNotice error={runs.error} onRetry={runs.reload}/>

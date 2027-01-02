@@ -1,3 +1,4 @@
+import {ContactStar,useImportant} from '../components/ImportantContacts.jsx';
 import { SelectVisible, InboxActions, UndoStrip } from '../components/InboxBatch.jsx';
 import { watchFallback } from '../refreshFallback.js';
 import ComposeEmail from '../components/ComposeEmail.jsx';
@@ -63,15 +64,16 @@ function EmailFact({ label, children }) {
 
 import { tagTone } from '../../lib/inboxTag.js';
 
-export default function EmailPage({ id }) {
+export default function EmailPage({ embedded,id }) {
   return (
     <RequireServer title="Email">
-      <Email id={id} />
+      <Email embedded={embedded} id={id} />
     </RequireServer>
   );
 }
 
-function Email({ id }) {
+function Email({ embedded,id }) {
+  const {order,highlight}=useImportant();
   const session = useSession();
   const [status, setStatus] = useState(() => hashQuery().unread ? 'unread' : 'open');
   const scope = status === 'unread' ? { ...entityFilter(session), property_id: session.property?.id } : {};
@@ -163,7 +165,7 @@ function Email({ id }) {
     return () => clearTimeout(t);
   }, [synced]);
   const types = useLoad(() => api.get('/api/config/lists'), 'lists');
-  const rows = useMemo(() => {
+  const rows = order(useMemo(() => {
     const items = list.data || [];
     if (status === 'later' || status === 'sent') return items;
     return [...items].sort((a, b) => {
@@ -177,7 +179,7 @@ function Email({ id }) {
       if (due(a) !== due(b)) return due(b) - due(a);
       return new Date(b.received_at || 0).getTime() - new Date(a.received_at || 0).getTime();
     });
-  }, [list.data, status]);
+  }, [list.data, status]));
   const selected = id || null;
   const openId = useRef(selected); // what is open when a change comes back, not when it was sent
   openId.current = selected;
@@ -259,7 +261,7 @@ function Email({ id }) {
       // The open email was archived: on to the next one, or nothing when the list is empty.
       if (body.action === 'archive' && moved.includes(openId.current)) {
         const next = emailAfter(rows, openRow.current, moved);
-        navigate(next ? `/email/${next}` : '/email');
+        navigate(embedded?'/inbox':next ? `/email/${next}` : '/email');
       }
       setVersion((v) => v + 1);
       reloadAll();
@@ -295,7 +297,7 @@ function Email({ id }) {
         main={!selected && compose} />
       </div>
       <ListFrame>
-        <InboxBar name="Email" hideOnPhone={Boolean(selected)}
+        {!embedded&&<><InboxBar name="Email" hideOnPhone={Boolean(selected)}
           above={<>
             {synced && <p role="status" className="mb-2 text-xs text-muted">List refreshed.{session.isAdmin && <> To make n8n check your email too, <a className="font-medium text-ink underline decoration-edge underline-offset-2" href="#/settings/workflows">add its API key</a>.</>}</p>}
             <ErrorNotice error={problem || sync.error} onRetry={showHermesCheck ? sync.reload : reloadAll}/>
@@ -343,7 +345,7 @@ function Email({ id }) {
         {/* On a phone the list is hidden behind the open email, so its messages show here. */}
         {selected && (undo || problem) && <div className="border-b border-line px-3 py-2 lg:hidden">{undoBar}<ErrorNotice error={problem} /></div>}
         <ErrorNotice error={list.error} onRetry={list.reload} />
-        <div className="lg:grid lg:min-h-[calc(100dvh-105px)] lg:grid-cols-[360px_minmax(0,1fr)]">
+        </>}<div className={embedded?"":"lg:grid lg:min-h-[calc(100dvh-105px)] lg:grid-cols-[360px_minmax(0,1fr)]"}>{!embedded&&
           <aside className={cx('min-w-0 lg:sticky lg:top-12 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto lg:border-r lg:border-line', selected && 'hidden lg:block')}>
             {(rows.length > 0 || session.isOwner) && (
               <div className="no-scrollbar sticky top-0 z-10 flex min-h-[40px] flex-nowrap items-center gap-2 overflow-x-auto border-b border-line bg-surface px-3 py-1.5 sm:px-4">
@@ -396,7 +398,7 @@ function Email({ id }) {
                     <li
                       key={e.id}
                       className={cx(
-                        'relative border-l-[2px] transition',
+                        'relative border-l-[2px] transition',highlight(e),
                         urgent ? 'border-l-rose-500' : attentionActive ? 'border-l-amber-400' : 'border-l-transparent',
                         e.ids.includes(selected) ? 'bg-brand-soft/45 shadow-[inset_2px_0_0_rgb(var(--brand))]' : ticked.has(e.id) ? 'bg-brand-soft/45' : '',
                       )}
@@ -460,7 +462,7 @@ function Email({ id }) {
                 })}
               </ul>
             )}
-          </aside>
+          </aside>}
           <div className={cx('min-w-0 px-3 py-3 sm:px-5 sm:py-4', !selected && 'hidden lg:block')}>
             {selected ? <EmailDetail accounts={prefs.data?.accounts} accountError={prefs.error} id={selected} version={version} remindAt={prefs.data?.remindAt} onChanged={reloadAll} onBulk={bulk} bulkBusy={bulkBusy} /> : (
               <div className="hidden min-h-[320px] items-center justify-center p-8 text-sm text-muted lg:flex">Select an email to view</div>
@@ -500,7 +502,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
   const active = d.drafts.find((x) => ['proposed', 'draft', 'failed'].includes(x.status));
   return (
     <div className="min-w-0 max-w-3xl space-y-3">
-      <BackLink className="lg:hidden" onClick={() => navigate('/email')}>Email</BackLink>
+      <BackLink className="lg:hidden" onClick={() => navigate(window.location.hash.startsWith('#/inbox/')?'/inbox':'/email')}>Email</BackLink>
       {sessionOwner && <PendingApprovalsStrip key={'decisions-' + id} recordPath={`/email/${id}`} onChanged={changed} />}
       <EmailTimeline key={'messages-' + id} email={e} timeline={d.timeline}
         afterFirst={(
@@ -682,7 +684,7 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
       </div>
         <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
-            {e.known_contact && <a href={`#/contact/${e.known_contact.id}`} className="rounded-full hover:ring-2 hover:ring-brand/30"><KnownContact contact={e.known_contact} /></a>}
+            <ContactStar row={e}/>{e.known_contact && <a href={`#/contact/${e.known_contact.id}`} className="rounded-full hover:ring-2 hover:ring-brand/30"><KnownContact contact={e.known_contact} /></a>}
             <div className="min-w-0 break-words text-sm text-muted">
               <p>
                 {e.direction === 'out' && 'To '}

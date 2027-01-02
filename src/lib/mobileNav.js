@@ -8,7 +8,7 @@ export const MOBILE_NAV_CATALOG = [
   { id: 'dashboards', label: 'Dashboards', mobileLabel: 'Dashboards', href: '#/dashboards', group: 'Reports' },
   { id: 'reports', label: 'Reports', mobileLabel: 'Reports', href: '#/reports', group: 'Reports' },
   { id: 'history', label: 'History', mobileLabel: 'History', href: '#/history', group: 'System' },
-  { id: 'email', label: 'Email', mobileLabel: 'Inbox', href: '#/email', group: 'Inbox' },
+  { id: 'email', label: 'Email', mobileLabel: 'Inbox', href: '#/inbox', group: 'Inbox' },
   { id: 'whatsapp', label: 'WhatsApp', mobileLabel: 'WhatsApp', href: '#/whatsapp', group: 'Inbox' },
   { id: 'calls', label: 'Calls & SMS', mobileLabel: 'Calls & SMS', href: '#/calls', group: 'Inbox' },
   { id: 'scan', label: 'Scans', mobileLabel: 'Scan', href: '#/scan', group: 'Inbox' },

@@ -1,9 +1,10 @@
+import ViewingDatePrompt from '../os/components/ViewingDatePrompt.jsx';
 import {newDeal} from '../lib/newDeal.js';
 // App state: deals, assumptions, buy box and settings. Saved in this browser's
 // localStorage, and also synced to the server when one is set (see sync.js).
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { api as callServer, getServerConfig, setServerConfig, syncable } from './sync.js';
-import { DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX, DEFAULT_SETTINGS, mergeAssumptions } from '../lib/defaults.js';
+import { dealStages,DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX, DEFAULT_SETTINGS, mergeAssumptions } from '../lib/defaults.js';
 import { applyChanges, changesSince, same } from './changes.js';
 import { SAMPLE_DEALS } from '../lib/sampleDeals.js';
 import { uid } from '../lib/format.js';
@@ -57,6 +58,7 @@ function reducer(state, action) {
             ? {
                 ...d,
                 ...action.patch,
+                ...(d.awaitingViewing && action.patch.stage && dealStages(state.settings).indexOf(action.patch.stage)>dealStages(state.settings).indexOf(d.stage)?{awaitingViewing:false}:{}),
                 ...(action.patch.stage === 'Dropped' && d.stage !== 'Dropped'
                   ? { rejectedAtPrice: d.askingPrice }
                   : {}),
@@ -253,11 +255,19 @@ export function StoreProvider({ children }) {
     return full.id;
   }, []);
 
+  const [visits,setVisits]=useState([]);
+  const nextVisit=useCallback(()=>setVisits(ids=>ids.slice(1)),[]);
+  const visit=state.deals.find(d=>d.id===visits[0]);
+  useEffect(()=>{if(visits.length&&(!visit||!/^view(ing|ed)( booked)?$/i.test(visit.stage)))nextVisit()},[visits,visit,nextVisit]);
   const api = useMemo(
     () => ({
       ...state,
       addDeal,
-      updateDeal: (id, patch) => dispatch({ type: 'updateDeal', id, patch, at: new Date().toISOString() }),
+      updateDeal: (id, patch) => {
+        if(/^view(ing|ed)( booked)?$/i.test(patch.stage)&&state.deals.some(d=>d.id===id&&d.stage!==patch.stage&&!d.viewing?.on))
+          setVisits(ids=>ids.includes(id)?ids:[...ids,id]);
+        dispatch({ type:'updateDeal',id,patch,at:new Date().toISOString() });
+      },
       mergeDeals: (deals) => dispatch({ type: 'mergeDeals', deals }),
       deleteDeal: (id) => dispatch({ type: 'deleteDeal', id }),
       setAssumptions: (patch) => dispatch({ type: 'setAssumptions', patch }),
@@ -273,7 +283,9 @@ export function StoreProvider({ children }) {
     [state, addDeal, server, syncNow, setServerSettings],
   );
 
-  return <StoreContext.Provider value={api}>{children}</StoreContext.Provider>;
+  return <StoreContext.Provider value={api}>{children}
+    {visit&&<ViewingDatePrompt key={visit.id} deal={visit} close={nextVisit} save={on=>api.updateDeal(visit.id,{viewing:{...visit.viewing,on}})}/>}
+  </StoreContext.Provider>;
 }
 
 export function useStore() {

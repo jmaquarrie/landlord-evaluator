@@ -21,9 +21,9 @@ describe('section bar (F-259)', () => {
     expect(sectionBarFor('viewings').title).toBe('Calendar');
     const unused = new Set(['whatsapp', 'scan', 'outreach']);
     const inbox = sectionBarFor('email', undefined, { unused });
-    expect(inbox.tabs.map((t) => t.label)).toEqual(['All messages', 'Email', 'Calls & SMS']);
+    expect(inbox.tabs.map((t) => t.label)).toEqual(['Inbox', 'Email', 'Calls & SMS']);
     expect(inbox.more).toEqual([{ label: 'WhatsApp', href: '#/whatsapp' }, { label: 'Scans', href: '#/scan' }]);
-    expect(sectionBarFor('scan', undefined, { unused }).tabs.map((t) => t.label)).toEqual(['All messages', 'Email', 'Calls & SMS', 'Scans']);
+    expect(sectionBarFor('scan', undefined, { unused }).tabs.map((t) => t.label)).toEqual(['Inbox', 'Email', 'Calls & SMS', 'Scans']);
     expect(sectionBarFor('deals', undefined, { unused }).tabs.map((t) => t.label)).toContain('Buy box'); // shares its access with Outreach
     expect(sectionBarFor('email', undefined, { unused, canNavigate: (id) => id !== 'whatsapp' }).more.map((p) => p.label)).toEqual(['Scans']);
     expect(sectionBarFor('email').more).toEqual([]);

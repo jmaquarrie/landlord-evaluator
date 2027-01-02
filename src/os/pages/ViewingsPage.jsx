@@ -2,7 +2,7 @@ import { NEW_DEAL_PLAN } from '../../lib/defaults.js';
 import SourceEmails from '../components/SourceEmails.jsx';
 import { calendarDay, calendarRows, calendarTime, daysShown, entryDays, isSynced, shiftDay } from '../../lib/calendar.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Chip, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, IconButton, TextButton, Heading, Caret, Picker } from '../../components/ui.jsx';
+import { Button, Card, Toggle, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, IconButton, TextButton, Heading, Caret, Picker } from '../../components/ui.jsx';
 import { uid } from '../../lib/format.js';
 import { dayMonth, todayIso } from '../format.js';
 import { useKept } from '../../lib/remembered.js';
@@ -17,7 +17,7 @@ import CalendarDays, { entryStyle, KINDS } from '../components/CalendarDays.jsx'
 import CalendarSync from '../components/CalendarSync.jsx';
 import AgentReply from '../components/AgentReply.jsx';
 import ViewingChecklist, { RepairEstimate } from '../components/ViewingChecklist.jsx';
-import { ErrorNotice, PageHeader, RequireServer, SkeletonCards } from '../components.jsx';
+import { Table, ErrorNotice, PageHeader, RequireServer, SkeletonCards } from '../components.jsx';
 import { ListFrame } from '../components/ListBar.jsx';
 import { useSession } from '../session.jsx';
 import { hashQuery, useNewLink } from '../../router.js';
@@ -41,7 +41,7 @@ const STATUS_TONE = {
   completed: 'success',
   cancelled: 'neutral',
 };
-const VIEWS = [{ value: 'month', label: 'Month' }, { value: 'week', label: 'Week' }, { value: 'day', label: 'Day' }];
+const VIEWS = [{ value: 'table', label: 'Table' }, { value: 'month', label: 'Month' }, { value: 'week', label: 'Week' }, { value: 'day', label: 'Day' }];
 const UPCOMING = 10;
 // An event can be tied to an owning entity. Work or personal follows from what kind it is.
 const entityOptions = (entities) => [{ value: '', label: 'None' }, ...entities.map((e) => ({ value: e.id, label: e.name }))];
@@ -622,6 +622,7 @@ function CalendarView({ initialId = null }) {
   const [fromCall, setFromCall] = useState(() => { const q = eventShortcut ? hashQuery() : {}; return q.call ? { id: q.call, about: q.about || null } : null; });
   const [scheduleDate, setScheduleDate] = useState(eventShortcut ? calendarDay(Date.now()) : null);
   useNewLink('event', () => { setEventShortcut(true); setScheduleDate(calendarDay(Date.now())); });
+  const [filterOpen,setFilterOpen]=useState(false);
   const [hidden,setHidden] = useState({});
   const [whose, setWhose] = useState('');
   const [upcoming, setUpcoming] = useKept('calendar:upcomingOpen', false);
@@ -680,7 +681,7 @@ function CalendarView({ initialId = null }) {
   }, [viewings]);
 
   const todayIso = calendarDay(Date.now());
-  const coming = viewings.filter((v) => entryDays(v).at(-1) >= todayIso && v.status !== 'cancelled');
+  const coming = viewings.filter((v) => entryDays(v).at(-1) >= todayIso && v.status !== 'cancelled').sort((a,b)=>Date.parse(a.scheduled_for)-Date.parse(b.scheduled_for));
 
   if (!session.isOwner) return <Notice>Only the owner can manage calendar events.</Notice>;
 
@@ -695,31 +696,30 @@ function CalendarView({ initialId = null }) {
       <ListFrame>
         <div className="list-top border-b border-line px-3 py-2 sm:px-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-1 sm:gap-2">
+            {view!=='table' && <div className="flex min-w-0 items-center gap-1 sm:gap-2">
               <IconButton icon="left" label={`Previous ${view}`} onClick={() => move(-1)} />
               <Heading as="h2" className="truncate text-center sm:min-w-[160px]">
                 {view === 'month' ? <><span className="sm:hidden">{formatMonthTitle(month, 'short')}</span><span className="max-sm:hidden">{formatMonthTitle(month)}</span></> : periodTitle(days)}
               </Heading>
               <IconButton icon="right" label={`Next ${view}`} onClick={() => move(1)} />
-            </div>
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <Button onClick={() => setFocus(todayIso)}>Today</Button>
+            </div>}
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
+              <Button onClick={() => {setFocus(todayIso);setShown(UPCOMING);}}>Today</Button>
               <Segmented label="Calendar view" value={view} onChange={setView} options={VIEWS} />
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-3 py-2 sm:px-5" role="group" aria-label="Show on the calendar">
-          {Object.entries(KINDS).map(([key, { chip }]) => (
-            <Chip key={key} tone={chip} active={!hidden[key]} onClick={() => setHidden({ ...hidden, [key]: !hidden[key] })}>{key}</Chip>
-          ))}
+              <Button aria-expanded={filterOpen} onClick={()=>setFilterOpen(!filterOpen)}>Filter{Object.values(hidden).some(Boolean)?' · '+Object.values(hidden).filter(Boolean).length+' hidden':''}</Button>
           {session.accounts.length > 1 && (
-            <Picker aria-label="Whose calendar" className="ml-auto" value={whose} onChange={(e) => setWhose(e.target.value)}>
+            <Picker aria-label="Whose calendar" className="max-w-36" value={whose} onChange={(e) => setWhose(e.target.value)}>
               <option value="">Everyone</option>
               {session.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </Picker>
           )}
+            </div>
+          </div>
         </div>
+
+        {filterOpen && <div role="group" aria-label="Show on the calendar" className="flex flex-wrap gap-3 border-b border-line px-3 py-2 sm:px-5">
+          {Object.keys(KINDS).map(key=><Toggle key={key} label={key} checked={!hidden[key]} onChange={show=>setHidden(prev=>({...prev,[key]:!show}))}/>)}
+        </div>}
 
         {data.error && (
           <div className="border-b border-line px-3 py-2 sm:px-5">
@@ -729,7 +729,7 @@ function CalendarView({ initialId = null }) {
 
         {data.loading && !data.data ? (
           <div className="p-3 sm:p-5"><SkeletonCards count={6} /></div>
-        ) : view !== 'month' ? (
+        ) : view==='table' ? null : view !== 'month' ? (
           <div className="border-b border-line">
             <CalendarDays days={days} rows={viewings} onOpen={openEntry} onDay={view === 'week' ? (iso) => { setFocus(iso); setView('day'); } : undefined}
               onAdd={(iso, time) => { setStartTime(time); setScheduleDate(iso); }} />
@@ -817,41 +817,23 @@ function CalendarView({ initialId = null }) {
         )}
       </ListFrame>
 
-      {viewings.length > 0 && (
+      {(viewings.length > 0 || view==='table') && (
         <div className="pt-4">
-        <Card collapsed={!upcoming} onHeaderClick={(e) => { if (!e.target.closest('button')) setUpcoming((v) => !v); }}
-          title={<button type="button" aria-expanded={upcoming} className="flex w-full items-center gap-2 text-left" onClick={() => setUpcoming((v) => !v)}><Caret open={upcoming} />Upcoming calendar items</button>}>
-          {upcoming && <div className="divide-y divide-line">
-            {coming.slice(0, shown).map((v) => {
-              const isEvent = v.event_type === 'event';
-              return (
-                <div
-                  key={v.id}
-                  className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm first:pt-0 last:pb-0"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="w-24 shrink-0 text-xs tabular-nums text-muted">
-                      {new Date(v.scheduled_for).toLocaleString('en-GB', {
-                        day: 'numeric', month:'short',timeZone:'Europe/London',
-                        ...(v.category==='Tasks' || v.all_day ? {}:{hour:'2-digit',minute:'2-digit'}),
-                      })}
-                    </span>
-                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="min-w-0">
-                      {v.project && <span className="block truncate text-xs text-muted">{v.project}</span>}
-                      <TextButton onClick={() => openEntry(v)} className="text-left">{v.title}</TextButton>
-                    </span>
-                    {entityName(v.entity_id) && <Tag tone="neutral">{entityName(v.entity_id)}</Tag>}
-                    <OwnerMark id={v.owner_user_id} />
-                    </div>
-                  </div>
-                  <div className="ml-auto flex items-center gap-1.5">
-                    <Tag tone={{ Tasks: 'purple', Viewings: 'accent', Synced: 'info' }[v.category] || 'success'}>{v.category === 'Tasks' ? 'Task' : isEvent ? 'Event' : 'Viewing'}</Tag>
-                    <Tag tone={STATUS_TONE[v.status] || 'neutral'}>{v.status}</Tag>
-                  </div>
-                </div>
-              );
-            })}
+        <Card collapsed={view!=='table'&&!upcoming} onHeaderClick={(e) => { if (!e.target.closest('button')) setUpcoming((v) => !v); }}
+          title={view==='table'?'Today and upcoming events':<button type="button" aria-expanded={upcoming} className="flex w-full items-center gap-2 text-left" onClick={() => setUpcoming((v) => !v)}><Caret open={upcoming} />Upcoming calendar items</button>}>
+           {(upcoming||view==='table') && <div className="divide-y divide-line">
+            <Table label="Upcoming events" rows={coming.slice(0,shown)} grid={false} onRowClick={openEntry} columns={[
+              {key:'when',label:'When',render:v=><span className="block text-xs tabular-nums">
+                {entryDays(v).includes(todayIso)?'Today':new Date(v.scheduled_for).toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'Europe/London'})}
+                {v.category!=='Tasks'&&!v.all_day&&<span className="block">{new Date(v.scheduled_for).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/London'})}</span>}
+              </span>},
+              {key:'event',label:'Event',render:v=><div className="whitespace-normal">
+                {v.project&&<span className="block text-xs text-muted">{v.project}</span>}
+                <TextButton onClick={e=>{e.stopPropagation();openEntry(v)}} className="text-left">{v.title}</TextButton>
+                <span className="flex flex-wrap items-center gap-1 text-xs text-muted"><OwnerMark id={v.owner_user_id}/>{entityName(v.entity_id)} · {v.category}</span>
+              </div>},
+              {key:'status',label:'Status',render:v=><Tag tone={STATUS_TONE[v.status]||'neutral'}>{v.status||v.category}</Tag>},
+            ]}/>
             {coming.length > shown && <div className="pt-2"><TextButton onClick={() => setShown(shown + UPCOMING)}>Show more</TextButton></div>}
             {!coming.length && <p className="text-sm text-muted">Nothing coming up.</p>}
           </div>}

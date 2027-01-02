@@ -1,3 +1,4 @@
+import {newSms} from '../components/DirectCall.jsx';
 import { useSession } from '../session.jsx';
 import CallRecording from './CallRecording.jsx';
 import { DecisionClock, DecisionDetails, DecisionRun, DecisionSnooze, decisionDate } from './DecisionDetails.jsx';
@@ -1169,7 +1170,8 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                   <EventLink callId={call.id} />
                   {can('recipes') && <Button disabled={!!busyAction} onClick={() => (typeof onOpenRunModal === 'function' ? onOpenRunModal({ call }) : setRunModalOpen(true))}>Run recipe</Button>}
                   {can('recipes') && <Button disabled={!!busyAction} onClick={handleCallback}>AI callback</Button>}
-                  {callerNumber && <Button href={`tel:${String(callerNumber).replace(/[^\d+]/g, '')}`}>Call from device</Button>}
+                  {callerNumber&&can('calls')&&<Button onClick={()=>newSms(call.contact_id,callerNumber)}>New SMS</Button>}
+            {callerNumber && <Button href={`tel:${String(callerNumber).replace(/[^\d+]/g, '')}`}>Call from device</Button>}
                   {call.inbox_state !== 'archived' && <Button disabled={!!busyAction} onClick={handleArchive}>Archive</Button>}
                 </ObjectActions>
               </div>

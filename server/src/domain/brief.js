@@ -242,7 +242,7 @@ export async function buildBrief(db, { access, user = null, entityId = null, pro
     .map((i) => ({ ...i, legal: LEGAL.has(i.kind), urgent: isUrgent(i, day, cfg), score: scoreItem(i, { points: cfg.points, day, lessons }) }))
     .sort((a, b) => b.score - a.score || (a.due_on || '9999').localeCompare(b.due_on || '9999') || a.title.localeCompare(b.title));
   const open = all.filter((i) => !putOff.has(i.key) && !nothingNew(i, ignored));
-  return { day, items: pickTop(open, cfg.items), all: open, total: open.length, putOff: all.length - open.length, decisions, cfg };
+  return { day, items: priorities ? open : pickTop(open, cfg.items), all: open, total: open.length, putOff: all.length - open.length, decisions, cfg };
 }
 
 /** Decisions waiting that this person has not put off. */

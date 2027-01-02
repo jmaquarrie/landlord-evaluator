@@ -14,8 +14,16 @@ export const onACall = () => callsOn > 0;
 export const startCall = (who = {}) => open?.(who);
 
 /** Sits once at the top of the app. */
+export const newSms = (contactId='',phone='')=>window.dispatchEvent(new CustomEvent('nectar:new-sms',{detail:{contactId,phone}}));
+const NewSms=lazy(()=>import('./NewSms.jsx'));
 export function DirectCallHost() {
   const session = useSession();
+  const [sms,setSms]=useState(null);
+  useEffect(()=>{
+    const start=e=>setSms(e.detail);
+    window.addEventListener('nectar:new-sms',start);
+    return ()=>window.removeEventListener('nectar:new-sms',start);
+  },[]);
   const [who, setWho] = useState(null);
   const [answered, setAnswered] = useState(null);
   const onLiveChange = useCallback((delta) => { callsOn += delta; }, []);
@@ -26,6 +34,7 @@ export function DirectCallHost() {
   const listenIncoming = session.status === 'ready' && session.canOpen('calls');
   return (
     <Suspense fallback={null}>
+      {sms && session.isOwner && session.can('calls') && <NewSms {...sms} close={()=>setSms(null)}/>}
       {who && <DirectCallWindow key={who.key} who={who} onClose={() => setWho(null)} onLiveChange={onLiveChange} />}
       {answered && <DirectCallWindow key={answered.key} who={answered} onClose={() => setAnswered(null)} onLiveChange={onLiveChange} />}
       {listenIncoming && <IncomingCalls busy={onACall} onAnswer={(next) => setAnswered({ ...next, key: Date.now() })} />}

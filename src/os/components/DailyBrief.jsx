@@ -98,11 +98,11 @@ export default function DailyBrief({ Card, section, title, filter, count, on, ch
       {brief.loading && !brief.data ? <Loading /> : (
         <>
           {items.length > 0 ? <ul className="divide-y divide-line">{rows.map((i) => <BriefRow key={i.key} item={i} busy={busy} onAnswer={answer} on={on} />)}</ul>
-            : count > 0 ? <div className="mt-1">{children}</div>
+            : !focus && count > 0 ? <div className="mt-1">{children}</div>
             : !notices && brief.data && <p className="text-sm text-muted">Nothing to put first today.</p>}
           {focus && !expanded && (items.length > 0 || count > 0 || notices) && <a className="mt-3 inline-flex min-h-9 items-center text-sm text-brand" href="#/today/priorities">View all priorities</a>}
           {!focus && items.length > 0 && (count > 0 || (focus && items.length > 3)) && <TextButton aria-expanded={all} onClick={() => setAll((v) => !v)} className="mt-2.5">{all ? 'Show less' : `Show all (${count})`}</TextButton>}
-          {items.length > 0 && all && <div className="mt-1.5 border-t border-line pt-1.5">{children}</div>}
+          {!focus && items.length > 0 && all && <div className="mt-1.5 border-t border-line pt-1.5">{children}</div>}
         </>
       )}
     </Container></div>

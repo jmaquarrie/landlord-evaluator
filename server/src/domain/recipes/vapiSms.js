@@ -175,8 +175,14 @@ export async function readText(db, id, patch) {
 }
 
 // Resolve the recipient from the stored message. Never accept a destination from the composer.
-export async function textThread(db, id, line) {
-  const row = (await db.query('SELECT * FROM vapi_sms WHERE id=$1', [id])).rows[0];
+export async function textThread(db, id, line, contactId) {
+  let row;
+  if (contactId) {
+    const c=(await db.query('SELECT phone FROM contacts WHERE id=$1 AND deleted_at IS NULL',[contactId])).rows[0];
+    if (!c?.phone) throw badRequest('Select an active contact with a phone number.');
+    const phone=normalizePhone(c.phone);
+    row={phone,provider:'telnyx',session_id:'telnyx:'+line.fromNumber+':'+phone};
+  } else row = (await db.query('SELECT * FROM vapi_sms WHERE id=$1', [id])).rows[0];
   if (!row) throw notFound('SMS not found');
   const phone = normalizePhone(row.phone);
   const local = 'telnyx:' + line.fromNumber + ':' + phone;
@@ -193,7 +199,7 @@ export async function textThread(db, id, line) {
       [row.phone, row.provider, row.session_id, 'telnyx', local, phone],
     )
   ).rows;
-  if (!messages.some((m) => m.id === id)) messages.push(await readText(db, id));
+  if (id && !messages.some((m) => m.id === id)) messages.push(await readText(db, id));
   const latest = messages.find((m) => m.direction === 'inbound');
   const reason = blocked
     ? 'This number is archived or marked Do not call.'
@@ -222,7 +228,8 @@ export async function replyText(db, id, body, { line, key, fetchImpl }) {
   const text = typeof body?.text === 'string' ? body.text.trim() : '';
   if (!text || text.length > 1600 || !/^[a-f0-9-]{36}$/i.test(body?.requestId || ''))
     throw badRequest('Enter a reply of up to 1,600 characters.');
-  const thread = await textThread(db, id, line);
+  const thread = await textThread(db, id, line, id ? null : body.contactId);
+  if (!id && (!body.contactId || body.phone !== thread.phone)) throw badRequest('Contact details changed. Check the number again.');
   if (thread.reason || !key || body.from !== thread.from) throw badRequest(thread.reason || 'Check the sending line and reload.');
   const to = thread.phone,
     from = thread.from;

@@ -1,7 +1,7 @@
 import SourceEmails from '../components/SourceEmails.jsx';
 import WhatsappContactCard from '../components/WhatsappContactCard.jsx';
 import FieldHistory from '../components/FieldHistory.jsx';
-import { startCall } from '../components/DirectCall.jsx';
+import { startCall, newSms } from '../components/DirectCall.jsx';
 import ComposeEmail from '../components/ComposeEmail.jsx';
 import ContactTimeline from '../components/ContactTimeline.jsx';
 import { PropertyEdit } from './PropertyPage.jsx';
@@ -339,6 +339,7 @@ function Contact({ id, address }) {
       </>}
       actions={!c.deleted_at && <>
         <Button disabled={!canEmail && (mail || !c.email)} title={c.email ? undefined : 'No email address'} href={!mail && c.email ? `mailto:${c.email}` : undefined} onClick={canEmail ? () => setCompose(true) : undefined}><Glyph name="mail" />Email</Button>
+        {calls && canCall && <Button onClick={()=>newSms(c.id)}>New SMS</Button>}
         <IconButton boxed icon="phone" label="Call" title={noCall} disabled={!canCall} href={callHref} onClick={calls && canCall ? () => startCall({ contactId: c.id, name: c.name, phone: c.phone, onEnded: contact.reload }) : undefined} />
         <RecordActions type="contact" record={{...c, company: companyLabel || c.company || ''}} canWrite={canWrite} onSaved={contact.reload}
           edit={canWrite && <MenuItems items={[{ label: 'Edit details', onClick: () => setEditing(true) },{ label: 'Edit custom fields', onClick: () => setAllFields(true) }]} />}
@@ -350,7 +351,7 @@ function Contact({ id, address }) {
             { label: 'Delete', danger: true, onClick: remove },
           ]} />}>
           {canWrite && <MenuItems items={[
-            ...(calls ? [{ label: 'Make AI call', icon: 'phone', disabled: !canCall, onClick: () => setAiCall(true) }] : []),
+            ...(calls ? [{label:'New SMS',disabled:!canCall,onClick:()=>newSms(c.id)},{ label: 'Make AI call', icon: 'phone', disabled: !canCall, onClick: () => setAiCall(true) }] : []),
             ...(canEmail ? [{ label: isFollowingEmail ? 'Unfollow emails' : 'Follow emails', icon: 'star', disabled: !primaryFollow || followBusy, onClick: toggleFollow }] : []),
             { label: c.core_team ? 'Remove from core team' : 'Add to core team', onClick: () => act(async () => { await api.patch(`/api/contacts/${c.id}`, { core_team: !c.core_team }); contact.reload(); }) },
             { label: c.do_not_call ? 'Allow calls (remove DNC)' : 'Mark Do not call', onClick: toggleDnc },

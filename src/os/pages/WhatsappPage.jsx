@@ -1,3 +1,5 @@
+import {newSms} from '../components/DirectCall.jsx';
+import {ContactStar,useImportant} from '../components/ImportantContacts.jsx';
 import { SelectVisible, InboxActions, useInboxBatch } from '../components/InboxBatch.jsx';
 import { tagTone } from '../../lib/inboxTag.js';
 // WhatsApp inbox: view threads linked to contacts and properties, configure webhook/n8n/Cloud API,
@@ -152,7 +154,8 @@ export function WhatsappSetup() {
   return <><Button onClick={()=>setOpen(true)}>WhatsApp setup</Button>
     <SetupModal open={open} onClose={()=>setOpen(false)} /></>;
 }
-function WhatsappInner({ phoneParam }) {
+function WhatsappInner({ embedded,phoneParam }) {
+  const {order,highlight}=useImportant();
   const session = useSession();
   const [filter, setFilter] = useState(() => hashQuery().unread ? { ...ANY, show: 'unread' } : ANY);
   const narrow = (patch) => setFilter((f) => ({ ...f, ...patch }));
@@ -263,7 +266,7 @@ function WhatsappInner({ phoneParam }) {
     }
   }, [selected, currentUnread, currentSummary?.remind_at, threads.reload]);
 
-  const list = useMemo(() => filterThreads(threads.data || [], filter).filter((t) => !tagFilter || t.tags?.includes(tagFilter)), [threads.data, filter, tagFilter]);
+  const list = order(useMemo(() => filterThreads(threads.data || [], filter).filter((t) => !tagFilter || t.tags?.includes(tagFilter)), [threads.data, filter, tagFilter]));
   const picked = list.filter((t) => checked.includes(t.thread_phone));
   const { busy:updating, run, bar } = useInboxBatch({
     keyOf:t => t.thread_phone, checked:setChecked,
@@ -292,7 +295,7 @@ function WhatsappInner({ phoneParam }) {
       />
 
       <ListFrame>
-        <InboxBar name="WhatsApp" hideOnPhone={Boolean(selected)}
+        {!embedded&&<><InboxBar name="WhatsApp" hideOnPhone={Boolean(selected)}
           show={{ value: filter.show, onChange: (show) => narrow({ show }), options: [
             { value: 'active', label: 'Active' },
             { value: 'unread', label: withCount('Unread', all.filter((t) => t.unread_count > 0).length) },
@@ -312,7 +315,7 @@ function WhatsappInner({ phoneParam }) {
           search={{ label: 'Search WhatsApp', value: filter.q, onChange: (q) => narrow({ q }) }}
           onClear={filtered || tagFilter ? () => { setFilter(ANY); setTagFilter(''); } : undefined}
         />
-        <div className="lg:grid lg:min-h-[calc(100dvh-105px)] lg:grid-cols-[360px_minmax(0,1fr)]">
+        </>}<div className={embedded?"":"lg:grid lg:min-h-[calc(100dvh-105px)] lg:grid-cols-[360px_minmax(0,1fr)]"}>{!embedded&&
           <aside className={cx('min-w-0 lg:flex lg:flex-col lg:border-r lg:border-line', selected && 'max-lg:hidden')}>
             {bar}
             {list.length > 0 && <div className="flex flex-wrap items-center gap-2 px-3 py-2">
@@ -346,7 +349,7 @@ function WhatsappInner({ phoneParam }) {
                       key={t.thread_phone}
                       className={cx(
                         'flex items-start transition',
-                        isActive ? 'bg-brand-soft/45 shadow-[inset_2px_0_0_rgb(var(--brand))]' : checked.includes(t.thread_phone) ? 'bg-brand-soft/45' : 'hover:bg-paper/60',
+                        highlight(t),isActive ? 'bg-brand-soft/45 shadow-[inset_2px_0_0_rgb(var(--brand))]' : checked.includes(t.thread_phone) ? 'bg-brand-soft/45' : 'hover:bg-paper/60',
                       )}
                     >
                       <label className="flex w-9 shrink-0 cursor-pointer justify-center py-3"><input disabled={updating} type="checkbox" aria-label={'Select ' + title} checked={checked.includes(t.thread_phone)} className="h-4 w-4 accent-brand"
@@ -373,7 +376,7 @@ function WhatsappInner({ phoneParam }) {
                 })}
               </ul>
             )}
-          </aside>
+          </aside>}
 
           <section aria-label="Conversation" className={cx('min-w-0 flex flex-col', !selected && 'max-lg:hidden')}>
             {!selected ? (
@@ -385,14 +388,15 @@ function WhatsappInner({ phoneParam }) {
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-3 sm:px-5">
                   <div className="min-w-0">
                     <div className="lg:hidden">
-                      <BackLink href="#/whatsapp">WhatsApp</BackLink>
+                      <BackLink href={embedded?'#/inbox':'#/whatsapp'}>WhatsApp</BackLink>
                     </div>
                     <Heading as="h2" size="section" className="truncate">
-                      {activeThread.data?.contact_name || activeThread.data?.sender_name || selected}
+                      <ContactStar row={currentSummary||{thread_phone:selected}}/>{activeThread.data?.contact_name || activeThread.data?.sender_name || selected}
                     </Heading>
                     <p className="text-xs leading-snug text-muted">{selected}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
+                    {session.isOwner&&session.can('calls')&&<Button onClick={()=>newSms(currentSummary?.contact_id,selected)}>New SMS</Button>}
                     {currentUnread && <Button onClick={() => patchThread({ status: 'read' }, 'Marked as read.')}>Mark read</Button>}
                     {currentArchived
                       ? <Button onClick={() => patchThread({ status: 'read' }, 'Thread restored.')}>Restore</Button>
@@ -506,10 +510,10 @@ function WhatsappInner({ phoneParam }) {
   );
 }
 
-export default function WhatsappPage({ id }) {
+export default function WhatsappPage({ embedded,id }) {
   return (
     <RequireServer>
-      <WhatsappInner phoneParam={id} />
+      <WhatsappInner embedded={embedded} phoneParam={id} />
     </RequireServer>
   );
 }

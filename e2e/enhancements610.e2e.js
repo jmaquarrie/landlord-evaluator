@@ -34,7 +34,7 @@ test('Today goes from the greeting straight to the figures', async ({ page, open
 
 test('Calls opens a table of contacts to search by name, type or number', async ({ page, open }) => {
   await open('/calls');
-  await page.getByRole('button', { name: 'Call', exact: true }).click();
+  await page.getByRole('button', { name: 'New Call', exact: true }).click();
   const popup = page.getByRole('dialog', { name: 'New call' });
   const search = popup.getByLabel('Name or phone number');
   await expect(popup.getByRole('row')).toHaveCount(3); // the headings and two people

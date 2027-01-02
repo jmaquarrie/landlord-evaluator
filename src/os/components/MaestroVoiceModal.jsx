@@ -135,6 +135,7 @@ export default function MaestroVoiceModal({ open, onClose }) {
   const audioElRef = useRef(null);
   const audioUrlRef = useRef(null);
   const speakQueueRef = useRef([]);
+  const streamingRef=useRef(false);
   const speakingRef = useRef(false);
   const phaseRef = useRef('idle');
   const autoListenRef = useRef(false);
@@ -165,11 +166,13 @@ export default function MaestroVoiceModal({ open, onClose }) {
   }, []);
 
   const stopAudio = useCallback(() => {
+    streamingRef.current=false;
     speakQueueRef.current = [];
     speakingRef.current = false;
     try { window.speechSynthesis?.cancel(); } catch { /* ignore */ }
     if (audioElRef.current) {
       try {
+        audioElRef.current.onended=audioElRef.current.onerror=audioElRef.current.onplaying=null;
         audioElRef.current.pause();
         audioElRef.current.src = '';
       } catch { /* ignore */ }
@@ -183,7 +186,9 @@ export default function MaestroVoiceModal({ open, onClose }) {
 
   const stopRecognition = useCallback(() => {
     if (recRef.current) {
-      try { recRef.current.stop(); } catch { /* ignore */ }
+      const rec=recRef.current;
+      rec.onresult=rec.onend=rec.onerror=null;
+      try { rec.abort ? rec.abort() : rec.stop(); } catch { /* ignore */ }
       recRef.current = null;
     }
   }, []);
@@ -434,6 +439,7 @@ export default function MaestroVoiceModal({ open, onClose }) {
     stopWaveform();
     setPhase('idle');
     if (autoListenRef.current && startListeningRef.current) {
+      clearTimeout(restartTimer.current);
       restartTimer.current=setTimeout(() => {
         if (!document.hidden && autoListenRef.current && mountedRef.current && phaseRef.current === 'idle') startListeningRef.current();
       }, 250);
@@ -444,6 +450,7 @@ export default function MaestroVoiceModal({ open, onClose }) {
     if (!speakingRef.current) return;
     const next = speakQueueRef.current.shift();
     if (!next) {
+      if(streamingRef.current){speakingRef.current=false;setPhase('thinking');return;}
       finishSpeakingIfIdle();
       return;
     }
@@ -515,6 +522,7 @@ export default function MaestroVoiceModal({ open, onClose }) {
         }
       }
       const cfg = getServerConfig();
+      streamingRef.current=!local&&!useServerTts;
       const res = await fetch(`${apiBase(cfg.url)}/api/hermes/chat`, {
         method: 'POST',
         headers: {
@@ -574,6 +582,8 @@ export default function MaestroVoiceModal({ open, onClose }) {
           }
         }
       }
+      if(ctrl.signal.aborted)return;
+      streamingRef.current=false;
       if (streamError) throw streamError;
 
       if (!mountedRef.current) return;
@@ -596,6 +606,7 @@ export default function MaestroVoiceModal({ open, onClose }) {
     } catch (err) {
       if (ctrl.signal.aborted) return;
       ctrl.abort();
+      stopAudio();
       if (err?.name !== 'AbortError' && mountedRef.current) {
         setError(err?.message || 'Could not reach Property Maestro.');
       }
@@ -619,6 +630,7 @@ export default function MaestroVoiceModal({ open, onClose }) {
       try {
         const words = await listenLocal(voiceContext(localContext),ctrl.signal,analyserRef,()=>setPhase('transcribing'),()=>setPhase('listening'));
         if (ctrl.signal.aborted) return;
+        if(!words&&autoListenRef.current){finishSpeakingIfIdle();return;}
         if (!words) throw new Error('No speech detected. Tap Talk to try again.');
         abortRef.current=null;
         sendMessage(words);
@@ -657,6 +669,10 @@ export default function MaestroVoiceModal({ open, onClose }) {
       rec.onerror = (event) => {
         if (!mountedRef.current) return;
         stopWaveform();
+        rec.onend=rec.onresult=rec.onerror=null;
+        recRef.current=null;
+        setInterim('');
+        if(event?.error==='no-speech'){finishSpeakingIfIdle();return;}
         if (event?.error !== 'aborted' && event?.error !== 'no-speech') {
           setError(
             event?.error === 'not-allowed'
@@ -674,9 +690,8 @@ export default function MaestroVoiceModal({ open, onClose }) {
           sendMessage(latestText);
           return;
         }
-        if (phaseRef.current === 'listening' && mountedRef.current) {
-          stopWaveform();
-          setPhase('idle');
+        if (!finalSent && mountedRef.current) {
+          finishSpeakingIfIdle();
           setInterim('');
         }
       };
@@ -689,7 +704,7 @@ export default function MaestroVoiceModal({ open, onClose }) {
       setError(err?.message || 'Could not start microphone.');
       setPhase('idle');
     }
-  }, [sendMessage, stopAudio, stopRecognition, stopWaveform]);
+  }, [sendMessage, stopAudio, stopRecognition, stopWaveform,finishSpeakingIfIdle]);
 
   startListeningRef.current = startListening;
 

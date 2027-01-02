@@ -81,6 +81,9 @@ export const NOTIFICATION_TYPES = [
     tone: 'accent',
   },
   {
+    id: 'sms_new', label:'New SMS', shortLabel:'SMS', description:'Unread incoming text messages.', group:'comms', ownerOnly:true, tone:'accent',
+  },
+  {
     id: 'call_new',
     label: 'New calls',
     shortLabel: 'Call',
@@ -251,7 +254,7 @@ export const MESSAGE_SERVICE_BY_TYPE = {
   whatsapp_new: 'whatsapp',
   call_action: 'calls',
   call_transcript: 'calls',
-  call_new: 'calls',
+  call_new: 'calls', sms_new: 'sms',
 };
 
 /** Returns 'email' | 'whatsapp' | 'calls' for message-channel notifications, or null otherwise. */

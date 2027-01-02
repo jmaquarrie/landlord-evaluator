@@ -1,3 +1,4 @@
+import AgentPurpose from './AgentPurpose.jsx';
 // One AI call and nothing after it (F-436, F-443): who to call, what it's about, and what the AI should say.
 import { useState } from 'react';
 import { Button, Notice, Segmented, Select, TextArea, TextInput, Toggle } from '../../components/ui.jsx';
@@ -7,7 +8,7 @@ import FormModal, { Fields, More } from './FormModal.jsx';
 import { AsksFirstHint, useAsksFirst } from './AsksFirst.jsx';
 
 /** `source` is the email or call it is made from, { type, id }. `start` fills the form in: { contactId, name, phone, propertyId, goal }. */
-export default function AiCallModal({ start = {}, source = null, onClose, onPlaced }) {
+export default function AiCallModal({ purpose,setPurpose,address,start = {}, source = null, onClose, onPlaced }) {
   const data = useLoad(async () => {
     const [contacts, properties, paused] = await Promise.all([
       api.get('/api/contacts', { limit: 5000, sort: 'name' }),
@@ -83,6 +84,7 @@ export default function AiCallModal({ start = {}, source = null, onClose, onPlac
             {needsPhone && <TextInput label="Phone number" type="tel" value={phone} onChange={setPhone} />}
           </Fields>
           {contact?.do_not_call && <Notice tone="danger">{contact.name} is marked do not call.</Notice>}
+          {setPurpose&&<AgentPurpose value={purpose} onChange={(key,message)=>{setPurpose(key);setScript('');setGoal(message?[address,message].filter(Boolean).join(' — '):'')}}/>}
           <TextArea label="What should the call achieve?" info="One call, with nothing after it. The AI says it is an AI, and can’t agree to costs or bookings." rows={2} value={goal} onChange={setGoal} placeholder="Ask when they can look at the boiler and what they charge" />
           <Fields>
             <TextInput label="Call time" type="datetime-local" info="Leave blank to call now. Calls outside calling hours queue automatically." value={scheduledAt} onChange={setScheduledAt} />
