@@ -3,6 +3,7 @@
 How every NectarOS screen looks and reads. Follow this for anything new. If it doesn't cover
 something, copy the nearest existing screen, then add the rule here.
 
+- Brand identity, AI visual contract & UX decision matrix: `docs/ui/BRAND-GUIDE.md`.
 - Shared controls: `src/components/ui.jsx`, `src/os/components.jsx`, `src/os/components/ObjectActions.jsx`.
 - ✓ means `src/lib/uiRules.test.js` checks it, so breaking it fails the tests.
 
