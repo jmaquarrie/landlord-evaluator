@@ -6,7 +6,7 @@ import { certificateCounts, certificateWaits, letOnlyKeys } from './certificates
 import { setting } from './settings.js';
 import { today } from './ids.js';
 import { capitalPlan } from './lending.js';
-import { forecastFor } from './cashflow.js';
+import { forecastsFor } from './cashflow.js';
 import { goalProgress } from './planning.js';
 import { projectFunding } from './capital.js';
 import { analyseDeal } from '../../../src/lib/analyse.js';
@@ -130,12 +130,13 @@ export async function business(db, entityId) {
   const projects = await projectFunding(db, ids[0], on);
   const capital = await capitalPlan(db, { at: on, entityIds: ids[0], projects });
   const forecasts = [];
-  for (const e of entities) {
-    const c = capital.entities.find((row) => row.entity_id === e.id);
-    const f = await forecastFor(db, e.id, { from: on, position: c });
+  const positions = new Map(capital.entities.map(row => [row.entity_id, row]));
+  const projections = await forecastsFor(db, ids[0], { from: on, positions });
+  for (const f of projections) {
+    const c = positions.get(f.entity_id);
     forecasts.push({
       ...f,
-      buyer: await buyerFor(db, e.id),
+      buyer: await buyerFor(db, f.entity_id),
       opportunities: c.properties.filter((p) => p.worthIt),
       committed: c.committed,
       incomplete: c.incomplete,

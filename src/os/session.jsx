@@ -199,6 +199,7 @@ export function SessionProvider({ children }) {
   const setup = useCallback(
     async (name, email, password) => {
       const res = await request('POST', '/api/auth/setup', { name, email, password }, { cfg: { url: server.url, token: server.token } });
+      try { if (res.user?.id) sessionStorage.setItem('nectar:welcome', res.user.id); } catch { /* optional */ }
       if (res.user) setSavedAccounts(upsertSavedAccount(server.url, res.user));
       setServerSettings({ url: server.url, token: res.token });
     },

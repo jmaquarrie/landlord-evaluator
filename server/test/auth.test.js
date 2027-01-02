@@ -471,6 +471,11 @@ describe('per-entity access', () => {
     expect((await call('GET','/api/auth/me',null,'owner')).body.preferences.financeVisual).toEqual(financeVisual);
     expect((await call('GET','/api/auth/me',null,'spouse')).body.preferences.financeVisual).toBeUndefined();
     expect((await call('PATCH','/api/auth/preferences',{financeVisual:{enabled:'yes'}},'owner')).status).toBe(400);
+    const workspaceFocus = ['build','money'];
+    expect((await call('PATCH','/api/auth/preferences',{workspaceFocus},'spouse')).status).toBe(200);
+    expect((await call('GET','/api/auth/me',null,'spouse')).body.preferences.workspaceFocus).toEqual(workspaceFocus);
+    expect((await call('GET','/api/auth/me',null,'owner')).body.preferences.workspaceFocus).toBeUndefined();
+    expect((await call('PATCH','/api/auth/preferences',{workspaceFocus:['bad']},'owner')).status).toBe(400);
     expect((await call('PATCH','/api/auth/preferences',{todayLayout:'original'},'owner')).status).toBe(200);
     expect((await call('PATCH','/api/auth/preferences',{todayLayout:'invalid'},'owner')).status).toBe(400);
     expect((await call('GET','/api/auth/me',null,'owner')).body.preferences.todayLayout).toBe('original');

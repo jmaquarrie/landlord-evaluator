@@ -12,6 +12,8 @@ export function FocusReport({ id, title, columns, cards, children }) {
   useEffect(() => {
     const node=box.current;
     const observer=new ResizeObserver(()=>{
+      // A workspace change can remove the report before React runs effect cleanup.
+      if (!node.isConnected || !node.parentElement) return;
       if (!node.parentElement.hasAttribute('data-positioned'))
         node.style.gridRowEnd='span '+(Math.ceil(node.getBoundingClientRect().height)+GAP);
     });
