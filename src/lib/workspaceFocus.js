@@ -23,6 +23,8 @@ export function workspacePages(selection) {
     'companies',
     'email',
     'dashboards',
+    'data-automation',
+    'tables',
     'chat',
     'ask',
   ]);

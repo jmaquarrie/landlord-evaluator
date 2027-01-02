@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { inWorkspace, mobileDefaults } from './workspaceFocus.js';
+import { canOpenPage } from './areas.js';
+import { goals, inWorkspace, mobileDefaults } from './workspaceFocus.js';
 it('keeps existing menus and restores everything when cleared', () => {
   for (const ids of [undefined, []]) {
     expect(inWorkspace(ids, 'workshop')).toBe(true);
@@ -12,4 +13,13 @@ it('combines goals across phone, sidebar and Today', () => {
   expect(inWorkspace(ids, 'deal-inbox')).toBe(false);
   expect(inWorkspace(ids, 'finance-reports')).toBe(true);
   expect(inWorkspace(ids, 'maintenance')).toBe(true);
+});
+
+it.each(goals.map(([id]) => id))('keeps data tools in the %s workspace without granting member access', goal => {
+  for (const page of ['data-automation', 'tables']) {
+    const visible = role => canOpenPage({ role, areas: [] }, page) && inWorkspace([goal], page);
+    expect(visible('owner')).toBe(true);
+    expect(visible('member')).toBe(false);
+  }
+  expect(inWorkspace([goal], 'workshop')).toBe(false);
 });
