@@ -167,7 +167,21 @@ function WhatsappInner({ embedded,phoneParam }) {
   const [drafts, setDrafts] = useState({});
   const [history, setHistory] = useState(null);
   const [sending, setSending] = useState(false);
+  const [composeOpen, setComposeOpen] = useState(() => Boolean(hashQuery().compose));
+  const [composeForm, setComposeForm] = useState({ contactId: '', phone: '', body: '' });
   const asks = useAsksFirst('direct_whatsapp');
+
+  useEffect(() => {
+    const onHash = () => {
+      if (hashQuery().compose) {
+        setComposeOpen(true);
+        navigate('/whatsapp');
+      }
+    };
+    if (hashQuery().compose) navigate('/whatsapp');
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
 
 
   const threads = useLoad(() => api.get('/api/whatsapp/threads', { limit: 1000 }), 'wa-threads');
@@ -506,6 +520,74 @@ function WhatsappInner({ embedded,phoneParam }) {
       </ListFrame>
 
 
+      {composeOpen && (
+        <Modal title="New WhatsApp message" onClose={() => setComposeOpen(false)}>
+          <form
+            className="space-y-3"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const contact = (contacts.data?.items || contacts.data || []).find((c) => c.id === composeForm.contactId);
+              const toPhone = (composeForm.phone || contact?.phone || '').trim();
+              if (!toPhone || !composeForm.body.trim()) return;
+              setSending(true);
+              try {
+                const res = await api.post('/api/whatsapp/reply', {
+                  to_phone: toPhone,
+                  body: composeForm.body.trim(),
+                  contact_id: contact?.id || null,
+                });
+                saySent(res, 'Message sent.');
+                setComposeOpen(false);
+                setComposeForm({ contactId: '', phone: '', body: '' });
+                threads.reload();
+                setSelected(toPhone);
+              } catch (err) {
+                showToast(err?.message || 'Could not send your message.', { tone: 'danger' });
+              } finally {
+                setSending(false);
+              }
+            }}
+          >
+            <Field label="Contact">
+              <Picker
+                aria-label="Choose contact"
+                value={composeForm.contactId}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  const c = (contacts.data?.items || contacts.data || []).find((x) => x.id === id);
+                  setComposeForm((f) => ({ ...f, contactId: id, phone: c?.phone || f.phone }));
+                }}
+              >
+                <option value="">Choose a contact (or enter number below)…</option>
+                {(contacts.data?.items || contacts.data || []).filter((c) => c.phone).map((c) => (
+                  <option key={c.id} value={c.id}>{c.name} ({c.phone})</option>
+                ))}
+              </Picker>
+            </Field>
+            <Field label="Phone number">
+              <Input
+                type="tel"
+                placeholder="+447..."
+                value={composeForm.phone}
+                onChange={(e) => setComposeForm((f) => ({ ...f, phone: e.target.value }))}
+              />
+            </Field>
+            <TextArea
+              label="Message"
+              rows={4}
+              placeholder="Write your WhatsApp message…"
+              value={composeForm.body}
+              onChange={(body) => setComposeForm((f) => ({ ...f, body }))}
+            />
+            <div className="flex justify-end gap-2 pt-1">
+              <Button onClick={() => setComposeOpen(false)}>Cancel</Button>
+              <Button variant="primary" type="submit" disabled={sending || !composeForm.phone.trim() || !composeForm.body.trim()}>
+                {sending ? 'Sending…' : asks ? 'Queue for approval' : 'Send'}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </>
   );
 }

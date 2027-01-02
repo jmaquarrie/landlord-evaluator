@@ -1,6 +1,5 @@
 // The one bar over Email, Calls and WhatsApp: what to show, a quick filter, the menus that suit that page, then search.
 import { Chip, Input, Picker, Segmented, TextButton, cx } from '../../components/ui.jsx';
-import { CommsNewMenu } from './CommsActions.jsx';
 
 /** "Later (3)", or just "Later" when there are none. */
 export const withCount = (label, n) => (n > 0 ? `${label} (${n})` : label);
@@ -40,7 +39,6 @@ export default function InboxBar({ name, show, chips = [], menus = [], search, o
             className="min-w-0 flex-1" />
           {children}
           {onClear && <TextButton tone="muted" onClick={onClear} className="shrink-0 px-1">Clear</TextButton>}
-          <CommsNewMenu />
         </div>
       </div>
     </div>
