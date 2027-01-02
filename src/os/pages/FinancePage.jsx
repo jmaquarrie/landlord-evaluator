@@ -1,4 +1,4 @@
-import { useReportWidths } from '../components/MoneyReports.jsx';
+import { CashflowReport, useReportWidths } from '../components/MoneyReports.jsx';
 import FinanceVisual,{VisualSettings} from '../components/FinanceVisual.jsx';
 import { usePosition } from '../components/FinancePosition.jsx';
 import OnToday from '../components/OnToday.jsx';
@@ -294,6 +294,10 @@ function FinanceOverview({ properties,filter, period, picker, onDefaultDates }) 
       {noBooks ? <Answer label="Your money" title="Connect FreeAgent to see your profit, costs and cash" body="Your books stay in FreeAgent and are read from there."
         actions={session.isOwner && <Button href="#/settings/freeagent">Connect FreeAgent</Button>} /> :
         <FinanceVisual filter={scope} key={JSON.stringify([scope,period.key,b.connected.map(c=>c.last_sync_at)])} {...{b,period,config,save,position}}/>}
+      {noBooks && !selectedProperty && <>
+        {session.can('properties') && <OnToday editable id="finance:vacancies"><VacancyReport period={period} filter={scope}/></OnToday>}
+        <OnToday editable id="dashboard:cashflow"><CashflowReport filter={scope} months={12}/></OnToday>
+      </>}
       {noBooks && session.can('properties') && <Suspense fallback={<FinanceFallback/>}>
         <PortfolioReturns booked={null} period={period.label} filter={scope} {...returnsSize}/>
       </Suspense>}

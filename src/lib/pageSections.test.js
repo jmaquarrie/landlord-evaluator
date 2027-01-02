@@ -5,7 +5,7 @@ import { DESTINATIONS, EARLIER_GROUPS, destinationOf } from './destinations.js';
 // Every address these pages had when each was its own tab. Emails, calendar entries and saved chats
 // still use them, so none may ever be dropped.
 const OLD = {
-  property: [PROPERTY_TABS, ['overview', 'floor-plan', 'maintenance', 'tenancy', 'compliance', 'value', 'loans', 'insurance', 'money', 'invoices', 'emails', 'area', 'sell', 'documents', 'activity']],
+  property: [PROPERTY_TABS, ['overview', 'floor-plan', 'projects', 'maintenance', 'signatures', 'tenancy', 'compliance', 'value', 'loans', 'insurance', 'money', 'invoices', 'emails', 'area', 'sell', 'documents', 'activity']],
   finance: [FINANCE_TABS, ['overview', 'transactions', 'pnl', 'balance-sheet', 'cashflow', 'goals', 'loans', 'insurance', 'invoices', 'statements', 'agents', 'rent-ledger', 'capital', 'incorporation']],
   deal: [DEAL_TABS, ['brr', 'strategy', 'value-add', 'cashflow', 'long-term', 'viewing', 'evidence', 'files', 'notes', 'who-buys']],
 };
@@ -85,7 +85,7 @@ describe('tabs and their sections', () => {
   it('gives a manager the parts in their areas', () => {
     const manager = (...areas) => tabsFor(PROPERTY_TABS, { isOwner: true, isAdmin: false, can: (a) => areas.includes(a) }).map((t) => t.id);
     expect(manager('properties')).toEqual(['overview', 'documents']);
-    expect(manager('properties', 'work', 'email')).toEqual(['overview', 'projects', 'messages', 'documents']);
+    expect(manager('properties', 'work', 'email')).toEqual(['overview', 'work', 'messages', 'documents']);
   });
 
   it('lets search jump to a section', () => {

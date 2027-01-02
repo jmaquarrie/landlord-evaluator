@@ -23,7 +23,7 @@ export const PROPERTY_TABS = ordered([
     { id: 'area', label: 'Area', hint: 'Prices, rents and local rules' },
     { id: 'activity', label: 'Activity', hint: 'Everything that happened here', ownerOnly: true, adminOnly: true },
   ] },
-  { id: 'projects', icon: 'check', area: 'work', label: 'Work', sections: [{ id: 'projects', label: 'Projects', open: true }, { id: 'maintenance', label: 'Repairs' }] },
+  { id: 'work', icon: 'check', area: 'work', label: 'Work', sections: [{ id: 'projects', label: 'Projects', open: true }, { id: 'maintenance', label: 'Repairs' }] },
   { id: 'finances', icon: 'money', area: 'finance', label: 'Money', sections: [
     { id: 'sell', label: 'What to do', hint: 'Keep, raise the rent, refinance, sell or move to a company', ownerOnly: true },
     { id: 'value', label: 'Value', hint: 'Valuations, equity and base cost' },
