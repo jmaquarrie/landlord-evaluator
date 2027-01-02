@@ -303,7 +303,10 @@ export function Transactions({ picker, filter, period, review }) {
             empty={<p className="p-6 text-center text-sm text-muted">{books.data?.connected?.length ? 'No bank lines in FreeAgent for this period and filter.' : <>Connect FreeAgent in <a className="underline" href="#/settings/freeagent">Settings › Finance and FreeAgent</a>, then press Refresh.</>}</p>}
             columns={[
               { key: 'dated_on', label: 'Date', render: (t) => <span className="whitespace-nowrap">{dayMonth(t.dated_on)}</span> },
-              { wrap: true, className: 'min-w-[200px]', key: 'description', label: 'Description', render: (t) => <div className="min-w-[180px]"><div>{t.description || '—'}</div><div className="text-xs text-muted">{t.account_name}</div></div> },
+              { wrap: true, className: 'min-w-[200px]', key: 'description', label: 'Description', render: (t) => <div className="min-w-[180px]"><div>{t.description || '—'}</div><div className="text-xs text-muted">{t.account_name}</div>
+                {t.previous_category&&<div className="text-xs text-muted">Recent matching payments used {t.previous_category}</div>}
+                {t.rule_result&&<div className="text-xs">{Number(t.unexplained_amount)?'Check recurring rule in FreeAgent':t.rule_result==='explained'?'Explained by your recurring rule':'Reviewed in FreeAgent'}</div>}
+              </div> },
               { key:'property_name', label:'Property', render:t=>t.property_name || '—' },
               { key: 'category', label: 'Category', render: (t) => <CategoryCell line={t} categories={categoriesOf(t.entity_id)} onSaved={recategorised} onOpen={(l) => setOpen(l.id)} /> },
               { key: 'entity', label: 'Entity', render: (t) => <EntityChip id={t.entity_id} /> },

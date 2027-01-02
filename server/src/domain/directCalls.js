@@ -111,6 +111,8 @@ export async function startDirectCall(db, body = {}, { actor, env = process.env,
   if (body.contactId && !contact) throw notFound('That contact was not found.');
   const to = normalizePhone(body.phone || contact?.phone);
   if (!E164.test(to)) throw badRequest('Enter a full phone number, such as 07700 900100.');
+  const restricted=await db.query('SELECT phone FROM contacts WHERE phone IS NOT NULL AND (deleted_at IS NOT NULL OR do_not_call)');
+  if (restricted.rows.some(row=>normalizePhone(row.phone)===to)) throw badRequest('This number is archived or marked do not call.');
   const known = contact || await findContactByPhone(db, to);
   if (known?.do_not_call) throw badRequest(`${known.name} is marked do not call.`);
   const has = async (table, id) => (id && (await db.query(`SELECT id FROM ${table} WHERE id = $1`, [text(id, 80)])).rows[0]?.id) || null;

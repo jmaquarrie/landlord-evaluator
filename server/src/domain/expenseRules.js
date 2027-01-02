@@ -29,6 +29,7 @@ export async function applyExpenseRules(db,cfg,entityId,ids,fetchImpl) {
     WHERE t.id=ANY($1) AND t.entity_id=$2 AND t.dated_on>r.created_at::date AND t.unexplained_amount=t.amount AND t.match_status='unmatched'
     AND NOT EXISTS (SELECT 1 FROM bank_transactions other WHERE other.bank_account_id=t.bank_account_id AND other.id<>t.id AND other.dated_on=t.dated_on AND other.description=t.description AND other.amount=t.amount)
     AND t.explanation_status='none' AND NOT EXISTS(SELECT 1 FROM approvals WHERE dedupe_key='freeagent_explain:'||t.id AND status IN ('pending','approved'))
+    AND NOT EXISTS (SELECT 1 FROM freeagent_rule_attempts tried WHERE tried.transaction_id=t.id)
     ORDER BY t.dated_on,t.id LIMIT 25`,[ids,entityId]);
   for(const r of candidates.rows) {
     const claim=await db.query('INSERT INTO freeagent_rule_attempts(transaction_id,rule_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING transaction_id',[r.id,r.rule_id]);

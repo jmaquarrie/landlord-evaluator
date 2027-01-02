@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { connectMemory, migrate } from '../src/db.js';
 import { FULL_ACCESS } from '../src/domain/access.js';
-import { agentWatch, decideFinding, draftQuestions, findQuestions, rentOn, saveAgentTerms, scanAgents } from '../src/domain/agentWatch.js';
+import { decide } from '../src/domain/approvals.js';
+import { coordinateAgents, agentWatch, decideFinding, draftQuestions, findQuestions, rentOn, saveAgentTerms, scanAgents } from '../src/domain/agentWatch.js';
 import { dueItems } from '../src/domain/attention.js';
 import { runChasers } from '../src/domain/chasers.js';
 
@@ -166,6 +167,18 @@ describe('agencies (F-430)', () => {
 });
 
 describe('asking', () => {
+  it('coordinates once, explains the draft and never lets automated releases through', async()=>{
+    expect(await coordinateAgents(db,{on:ON})).toEqual({drafted:1,failed:0});
+    expect((await coordinateAgents(db,{on:ON})).drafted).toBe(0);
+    const [a]=(await q("SELECT * FROM approvals WHERE way='assistant'")).rows;
+    expect(a).toMatchObject({status:'pending',auto_approve_at:null,requested_by:'Maestro'});
+    expect(a.summary).toContain('£');
+    const response=await app.inject({method:'GET',url:'/api/maestro/work'});
+    expect(response.json()).toMatchObject({pending:[{id:a.id,why:a.summary}]});
+    for(const place of [null,'links','telegram'])await expect(decide(db,a.id,{decision:'approve'},{actor:'automation',place})).rejects.toThrow(/Maestro/);
+    await decide(db,a.id,{decision:'reject'},{actor:'owner',place:'app'});
+    expect((await coordinateAgents(db,{on:ON})).drafted).toBe(0);
+  });
   beforeEach(async () => {
     await statement('10', good());
     await statement('11', [['p1', 'Rent', 'Rent', 700], ['p1', 'Letting agent fees', 'Management fee', -84], ['p1', 'Repairs', 'New gutter', -900]]);

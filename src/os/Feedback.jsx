@@ -5,6 +5,7 @@ import { todayIso } from './format.js';
 import { Button, Segmented, cx, IconButton, Heading, TextBox } from '../components/ui.jsx';
 import { api } from './api.js';
 import { confirmDialog } from './ConfirmDialog.jsx';
+import changes from '../lib/changelog.json';
 import { useSession } from './session.jsx';
 
 // Sections whose second part is a record id, not a tab.
@@ -98,6 +99,7 @@ export function FeedbackItem({ item, onSaved, onDeleted, showPage = false }) {
     <li className="rounded-lg border border-line bg-paper/50 p-2">
       <div className="mb-1.5 flex items-center justify-between text-2xs text-muted">
         <span className="font-mono">F-{item.number}</span>
+        {changes.filter(pr=>pr.feedback?.includes(item.number)&&Date.parse(item.created_at)<=Date.parse(pr.mergedAt)).map(pr=><a key={pr.number} href={'https://github.com/jmaquarrie/landlord-evaluator/pull/'+pr.number} target="_blank" rel="noreferrer">PR #{pr.number}</a>)}
         <span>{new Date(item.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}{showPage && item.context ? ` · ${item.context}` : ''}</span>
       </div>
       <TextBox value={body} onChange={(e) => setBody(e.target.value)} rows={4} aria-label="Feedback" autoFocus

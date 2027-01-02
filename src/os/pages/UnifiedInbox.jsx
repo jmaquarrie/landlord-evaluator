@@ -30,18 +30,19 @@ export default function UnifiedInbox({ source, selected }) {
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkErr, setBulkErr] = useState(null);
 
-  const email = useLoad(() => api.get('/api/email', { conversations: 'true', limit: 100 }), 'feed-email', { topics: ['email'] });
+  const [limit,setLimit]=useState(100);
+  const email = useLoad(() => api.get('/api/email', { conversations: 'true', limit }), 'feed-email-'+limit, { topics: ['email'] });
   const phone = useLoad(
     () =>
       session.isOwner && session.can('calls')
-        ? api.get('/api/calls', { media: 'all', inbox: 'new,read,forwarded,actioned', limit: 100 })
+        ? api.get('/api/calls', { media: 'all', inbox: 'new,read,forwarded,actioned', limit })
         : Promise.resolve([]),
-    'feed-phone',
+    'feed-phone-'+limit,
     { topics: ['calls'] },
   );
   const wa = useLoad(
-    () => (session.isOwner && session.canOpen('whatsapp') ? api.get('/api/whatsapp/threads', { limit: 100 }) : Promise.resolve([])),
-    'feed-wa',
+    () => (session.isOwner && session.canOpen('whatsapp') ? api.get('/api/whatsapp/threads', { limit }) : Promise.resolve([])),
+    'feed-wa-'+limit,
     { topics: ['whatsapp'] },
   );
 
@@ -276,6 +277,7 @@ export default function UnifiedInbox({ source, selected }) {
                     </li>
                   );
                 })}
+                {sources.some(s=>s.data?.length>=limit)&&<li className="p-2 text-xs text-muted">{limit<500?<Button disabled={sources.some(s=>s.loading)} onClick={()=>setLimit(n=>n+100)}>Load older messages</Button>:'Showing up to 500 per channel. Open the individual channel for earlier history.'}</li>}
               </ul>
             )}
           </div>

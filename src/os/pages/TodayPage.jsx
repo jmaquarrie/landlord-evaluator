@@ -26,6 +26,7 @@ import { useVersion } from '../useVersion.js';
 import { cardsInOrder } from '../../lib/todayCards.js';
 import { useTodayCards } from '../useTodayCards.js';
 const BusinessBriefing = lazy(() => import('../components/BusinessBriefing.jsx'));
+const MaestroWork = lazy(()=>import('../components/MaestroWork.jsx'));
 const TodayReport = lazy(() => import('../components/TodayReport.jsx'));
 // The approvals strip loads after the first paint, not before it.
 const PendingApprovalsStrip = lazy(() => import('../components/CallsInbox.jsx').then((m) => ({ default: m.PendingApprovalsStrip })));
@@ -62,6 +63,7 @@ export default function TodayPage() {
   const version = useVersion();
   const allPriorities=window.location.hash.split('?')[0]==='#/today/priorities';
   const ready = session.status === 'ready';
+  if(ready&&session.isAdmin&&window.location.hash.split('?')[0]==='#/today/maestro')return <MaestroWork/>;
   const date = new Date().toLocaleDateString('en-GB', { timeZone: 'Europe/London', weekday: 'long', day: 'numeric', month: 'long' });
   return (
     <>
@@ -403,9 +405,10 @@ function Dashboard({ allPriorities }) {
       <ErrorNotice error={data.error} />
       {alerts}
       {showFigures && <FocusFigures added={boxIds} cards={cards} previous={briefing.data?.cashflow?.months?.at(-2)} tiles={[...tiles, ...boxIds.map(addedTile)]} work={work} scoped={!!session.entity} />}
-      {summary && <div className="panel flex items-center gap-2.5 px-3 py-2 text-sm">
+      {(summary || session.isAdmin) && <div className="panel flex items-center gap-2.5 px-3 py-2 text-sm">
         <MaestroPortrait />
         <span className="min-w-0 flex-1 truncate text-ink" title={summary}>{summary}</span>
+        {session.isAdmin&&<TextButton href="#/today/maestro">Review Maestro</TextButton>}
       </div>}
       <div className="report-grid report-focus">
         <FocusReport id="focus:priorities" title="Priorities" columns={scheduled ? 8 : 12} cards={cards}>

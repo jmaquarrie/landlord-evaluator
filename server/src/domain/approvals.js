@@ -5,6 +5,7 @@ import {reviewEngagement} from './engagementReview.js';
 import {pageChange,prepareChange,applyChange} from './pageChanges.js';
 import { audit } from './audit.js';
 import { badRequest, conflict, notFound } from './errors.js';
+import { forbidden } from './access.js';
 import { newId } from './ids.js';
 import { createFollowUp, isFollowUp, prepareFollowUp } from './followUps.js';
 import { withReplyCode } from './replyCode.js';
@@ -201,10 +202,17 @@ async function get(db, id) {
 export async function decide(db, id, { decision, note = null, payload = undefined, choice = undefined, text = undefined }, { actor, edits = null, storage = null, place = null, cover = null, env = process.env, fetchImpl = fetch }) {
   const by = { place, cover };
   const before = await get(db, id);
+  if (before.way === 'assistant' && decision === 'approve' && place !== 'app') throw forbidden('Review this Maestro request in NectarOS.');
   if (before.status !== 'pending') throw conflict(`Already ${before.status}`);
   const normDecision = decision === 'deny' ? 'reject' : decision;
   if (!['approve', 'reject'].includes(normDecision)) throw badRequest('decision is approve or reject');
   const status = normDecision === 'approve' ? 'approved' : 'rejected';
+  if (status==='approved' && before.way==='assistant' && before.requested_by==='Maestro' && before.dedupe_key?.startsWith('agent_watch:')) {
+    const checks=await db.query(`SELECT f.status,c.email,c.deleted_at FROM agent_findings f
+      JOIN contacts c ON c.id=f.agent_contact_id WHERE f.approval_id=$1`,[id]);
+    if (!checks.rows.length || checks.rows.some(r=>r.deleted_at || r.status!=='open' || r.email!==before.payload.to))
+      throw conflict('Agent details or questions changed. Reject this draft and review the current findings.');
+  }
   let nextPayload = payload && typeof payload === 'object' && normDecision === 'approve' ? payload : before.payload;
   if (choice !== undefined && normDecision === 'approve') {
     nextPayload = { ...(nextPayload && typeof nextPayload === 'object' ? nextPayload : {}), choice };
@@ -322,6 +330,17 @@ export async function complete(db, id, { ok = true, result = null }, { actor }) 
     'UPDATE approvals SET status = $2, executed_at = now(), result = $3, updated_at = now() WHERE id = $1 RETURNING *',
     [id, ok ? 'done' : 'failed', result === null ? null : JSON.stringify(result)],
   );
+  const request=before.payload?.viewingRequest;
+  if(ok && before.kind==='email' && before.way==='direct_email' && before.record_type==='deal'
+      && request && ['book','cancel'].includes(request.purpose) && before.record_id===before.payload.dealId){
+    const changed=await db.query(`UPDATE deals SET data=data||jsonb_build_object('awaitingViewing',$1::boolean),updated_at=now()
+      WHERE id=$2 AND data->>'stage' IS NOT DISTINCT FROM $3 AND stage IS NOT DISTINCT FROM $4
+      AND lower(trim(data->>'agentEmail'))=lower($5)
+      AND (data->>'awaitingViewing') IS NOT DISTINCT FROM $6 RETURNING id`,
+      [request.purpose==='book',before.record_id,request.dataStage,request.stage,before.payload.to?.[0],request.previous]);
+    if(changed.rows.length)await audit(db,{actor,action:'update',recordType:'deals',recordId:before.record_id,
+      after:{awaitingViewing:request.purpose==='book',approvalId:id}});
+  }
   await audit(db, { actor, action: ok ? 'done' : 'failed', recordType: 'approvals', recordId: id, before, after: rows[0] });
   return rows[0];
 }

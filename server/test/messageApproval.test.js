@@ -22,7 +22,7 @@ const api = async (method, url, payload, auth = token, headers = {}) => {
   return { status: res.statusCode, body: res.body ? JSON.parse(res.body) : null };
 };
 const set = async (ways = {}, places = {}) => { const r = await api('PUT', '/api/message-approval', { ways, places }); expect(r.status, JSON.stringify(r.body)).toBe(200); return r.body; };
-const defaults = { direct_whatsapp: 'send', direct_email: 'send', direct_call: 'send', direct_rent: 'ask', direct_agents: 'ask', direct_signing: 'ask', recipe_email: 'ask', recipe_text: 'ask', recipe_call: 'ask', recipe_whatsapp: 'ask', auto_chasers: 'ask', auto_repairs: 'ask', auto_quotes: 'ask', auto_outreach: 'ask', assistant: 'ask' };
+const defaults = { direct_whatsapp: 'send', direct_email: 'send', direct_call: 'send', direct_rent: 'ask', direct_agents: 'ask', direct_signing: 'ask', recipe_email: 'ask', recipe_text: 'ask', recipe_call: 'ask', recipe_whatsapp: 'ask', auto_chasers: 'ask', auto_repairs: 'ask', auto_quotes: 'ask', auto_outreach: 'ask' };
 const rows = async (sql, params = []) => (await db.query(sql, params)).rows;
 const waiting = () => rows("SELECT * FROM approvals WHERE status = 'pending' ORDER BY created_at, id");
 const email = (more = {}) => ({ kind: 'email', title: 'Sample', executor: 'n8n', payload: { action: 'send_email', to: ['agent@sample.example'], subject: 'Hello', body: 'Sample message', mailbox: 'owner@sample.example' }, ...more });

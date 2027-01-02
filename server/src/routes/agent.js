@@ -147,6 +147,7 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
   app.post('/api/approvals/:id/decide', async (req) => {
     const access = accessOf(req);
     requireOwner(access);
+    if (access.manager && (await db.query("SELECT id FROM approvals WHERE id=$1 AND way='assistant'",[req.params.id])).rows.length) throw forbidden('Only the owner can review Maestro requests.');
     const viaHa = sameSecret(req.headers['x-approval-token'], approvalToken);
     if (access.automation && !viaHa) throw forbidden('Approvals need a person: sign in, or use the phone callback (X-Approval-Token)');
     const actor = viaHa && access.automation ? `${access.actor} (phone)` : actorOf(req);
@@ -270,6 +271,12 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
     const indexed = (await db.query("SELECT text_status, count(*)::int AS n FROM attachments GROUP BY text_status")).rows;
     const docsAi = await resolveAiForFunction(db, 'documents', { fallbackAi: askAi });
     return {
+      recentActivity: (await db.query(`SELECT
+        (SELECT max(sent_at) FROM vapi_sms WHERE provider='telnyx' AND direction='inbound') AS "Telnyx SMS",
+        (SELECT max(started_at) FROM call_records WHERE provider='vapi') AS "Vapi calls",
+        (SELECT max(received_at) FROM emails WHERE direction='in') AS "Incoming mail",
+        (SELECT max(updated_at) FROM viewings WHERE source LIKE 'google:%') AS "Google calendar entries",
+        (SELECT max(last_sync_at) FROM freeagent_connections) AS "FreeAgent sync"`)).rows[0],
       homeAssistant: Boolean(process.env.HA_URL && process.env.HA_TOKEN && process.env.HA_NOTIFY_SERVICE), approvalWebhook: Boolean(process.env.APPROVAL_WEBHOOK_URL), approvalToken: Boolean(approvalToken), askAiModel: docsAi?.name || docsAi?.model || askAi?.model || null, ocr: await ocrAvailable(),
       documents: Object.fromEntries(indexed.map((r) => [r.text_status || 'not_read', r.n])),
     };

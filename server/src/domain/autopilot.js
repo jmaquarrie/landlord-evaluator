@@ -17,7 +17,7 @@ import { certificateCounts, certificateWaits, letOnlyKeys, standsEmpty } from '.
 import { syncDirectCalendar, syncDirectGmail, googleDirectStatus } from './googleDirect.js';
 import { decide } from './approvals.js';
 import { advanceJobs } from './maintenance.js';
-import { scanAgents } from './agentWatch.js';
+import { scanAgents, coordinateAgents } from './agentWatch.js';
 import { warmRegions } from './rentalLaw.js';
 import { getMaestroSettings, refreshMaestroBrief } from './maestro.js';
 import { publishEvent } from './events.js';
@@ -371,8 +371,9 @@ export async function runAutopilotJob(db, jobKey, { env = process.env, fetchImpl
       return r;
     }
     if (jobKey === 'maestro_brief') {
+      const coordination = await coordinateAgents(db,{on:calendarDay(now.getTime())});
       const snap = await refreshMaestroBrief(db, { trigger: 'scheduled', actor: 'autopilot', fetchImpl, env });
-      await recordAutopilotRun(db, jobKey, { ok: true, summary: `Maestro brief refreshed (${snap.via}): ${snap.headline}` });
+      await recordAutopilotRun(db, jobKey, { ok: true, summary: `Prepared ${coordination.drafted} agent drafts for owner review. ${coordination.failed} need attention. Maestro brief refreshed (${snap.via}): ${snap.headline}` });
       return snap;
     }
     throw badRequest(`Unknown autopilot job: ${jobKey}`);

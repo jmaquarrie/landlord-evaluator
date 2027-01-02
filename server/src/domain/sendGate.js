@@ -140,6 +140,7 @@ export async function modeFor(db, way) {
 
 /** Only a person signed in, or a place they switched on, can approve a message. */
 export async function mayApproveFrom(db, a, place) {
+  if (a.way === 'assistant') return place === 'app';
   if (place === 'app' || (!isMessage(a) && !coversMessages(a))) return true;
   return (await messageApproval(db)).places[place] === true;
 }
