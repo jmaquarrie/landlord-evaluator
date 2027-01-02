@@ -24,6 +24,7 @@ import { DealScore } from '../components/DealScore.jsx';
 import SignalTags from '../components/SignalTags.jsx';
 import { navigate } from '../router.js';
 import { showToast } from '../os/toast.js';
+import { showTool } from '../lib/workspaceFocus.js';
 import { DEAL_TABS, findSection, tabsFor } from '../lib/pageSections.js';
 import { useDealEvidence } from '../lib/data/useDealEvidence.js';
 import FormModal, { Fields, More } from '../os/components/FormModal.jsx';
@@ -105,19 +106,22 @@ function DealFigures({ deal, a, buyBox, perSqFt }) {
   return (
     <div className="space-y-2">
       <FigureRow three label="Key figures">
+        <Stat label="Purchase price" value={gbp(a.inputs.purchasePrice)} />
+        <Stat label="Cash required" value={gbp(brr.cashIn)} hint="Before refinancing" />
+        <Stat label="Total investment" value={gbp(r.cost)} hint="Price, works and buying costs" />
         <Stat label="Money left in" value={gbpK(brr.moneyLeftIn)} tone={brr.moneyLeftIn <= buyBox.maxLeftIn ? 'success' : 'danger'} hint={`Target ≤ ${gbpK(buyBox.maxLeftIn)}`} />
         <Stat label="Cash each month" value={gbp(monthly)} tone={monthlyTone} hint={`Refinanced, after tax. Target ${gbp(buyBox.minCashflow)}`} />
         <Stat label="Cash on cash" value={r.allCashOut ? 'All cash out' : pct(r.cashOnCash, 1)} tone={r.yearly < 0 ? 'danger' : 'neutral'} hint={r.allCashOut ? `${gbp(r.yearly)} a year` : `${gbp(r.yearly)} a year on ${gbpK(r.leftIn)}`} info="A year’s cash after the mortgage and tax, divided by your money left in." />
+        {all && <>
         <Stat label="Net yield" value={pct(r.netYield, 1)} hint={`After costs, on ${gbpK(r.cost)} all in`} info="Rent less running costs, before the mortgage, divided by the price, works and buying costs." />
         <Stat label={`${r.years}-year IRR`} value={r.irr == null ? '—' : pct(r.irr, 1)} tone={r.irr == null ? 'neutral' : r.irr >= target ? 'success' : 'warning'} hint={`Target ${pct(target, 0)}`} info="The yearly return on all your cash, counting when it goes in and comes back, then a sale. After tax." />
         <Stat label="Price per sq ft" value={perSqFt ? gbp(perSqFt) : '—'}
           hint={perSqFt ? `${Math.round(deal.floorArea * SQ_FT)} sq ft (${Number(deal.floorArea)} m²)` : <a className="underline" href={`#/deal/${deal.id}/notes`}>Add the floor area</a>} />
-        {all && <>
           <Stat label="Capital recycled" value={pct(brr.recycledPct, 0)} hint={`${gbpK(brr.released)} of ${gbpK(brr.cashIn)} back`} />
           <Stat label={`NPV at ${pct(r.need, 0)}`} value={gbp(r.npv)} tone={r.npv < 0 ? 'danger' : 'success'} hint={r.npv < 0 ? 'Less than an index fund' : 'More than an index fund'} info={`What the deal is worth to you today above putting the same cash in an index fund at ${pct(r.need, 0)} a year.`} />
         </>}
       </FigureRow>
-      <TextButton aria-expanded={all} onClick={() => setAll((v) => !v)}>{all ? 'Fewer figures' : 'More figures: capital recycled, NPV'}</TextButton>
+      <TextButton aria-expanded={all} onClick={() => setAll((v) => !v)}>{all ? 'Hide advanced analysis' : 'Advanced analysis'}</TextButton>
     </div>
   );
 }
@@ -186,7 +190,7 @@ export default function DealPage({ id, tab = 'numbers' }) {
   const stageIndex = stages.indexOf(deal.stage);
   const perSqFt = pricePerSqFt(deal);
   const props = { deal, a, update, evidence, assumptions, buyBox };
-  const tabs = tabsFor(DEAL_TABS, session);
+  const tabs = tabsFor(DEAL_TABS, session).map(t=>({...t,sections:t.sections.filter(s=>showTool(session.preferences,s.id,tab))}));
   const { tab: activeTab, section } = findSection(tabs, tab);
   const emailAgent = !deal.sample && <Button onClick={() => setContact(deal.agentEmail ? 'email' : 'ask')}>Email agent</Button>;
   const ownersOnly = (what) => <Notice>{serverConfigured() ? `Only account owners can see ${what}.` : `Connect to NectarOS to see ${what}.`}</Notice>;

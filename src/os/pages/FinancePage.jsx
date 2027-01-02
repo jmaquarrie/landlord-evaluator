@@ -1,16 +1,17 @@
 import FinanceVisual,{VisualSettings} from '../components/FinanceVisual.jsx';
-import { PositionSummary, usePosition } from '../components/FinancePosition.jsx';
-import OnToday, { ShowOnToday, useShowOnToday } from '../components/OnToday.jsx';
+import { usePosition } from '../components/FinancePosition.jsx';
+import OnToday from '../components/OnToday.jsx';
 import ReportPart, { OnePart, PartLayout, ReportFrame, WholeOnly, useOnlyPart } from '../components/ReportPart.jsx';
-import ReportEdit, { useReportFilter } from '../components/ReportEdit.jsx';
+import { useReportFilter } from '../components/ReportEdit.jsx';
 import { REPORTS, wholeReport } from '../../lib/todayCards.js';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ChartTooltip } from '../../components/ChartTooltip.jsx';
-import { Picker, Button, Card, Notice, Tabs, Sections, Segmented, Stat, Tag, cx, Heading, DataTable, Chip, FigureRow, Answer, Modal, TextButton, Toggle } from '../../components/ui.jsx';
+import { Picker, Button, Card, Notice, Tabs, Sections, Segmented, Stat, Tag, cx, Heading, DataTable, Chip, FigureRow, Answer, Modal, TextButton } from '../../components/ui.jsx';
+import {showTool} from '../../lib/workspaceFocus.js';
 import { FINANCE_TABS, findSection } from '../../lib/pageSections.js';
 import { groupAgencies, isLettingCompany } from '../../lib/agencies.js';
-import { usePhone } from '../../lib/phone.js';
+
 import { navigate, hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
@@ -21,9 +22,9 @@ import { RecordModal, RecordSection } from '../records.jsx';
 import { INSURANCE_FIELDS, LOAN_FIELDS, money } from '../fields.js';
 import { dayMonth, dueTone, todayIso } from '../format.js';
 import { DefaultDates, useFinancePeriod } from '../components/FinancePeriod.jsx';
-import { gridStyle } from '../../lib/reportWidths.js';
-import { CashflowReport, FreeAgentPnl, useReportWidths } from '../components/MoneyReports.jsx';
-import { OVERVIEW_REPORTS, hiddenReports, toggleReport } from '../../lib/financeOverview.js';
+
+
+
 import { Behind } from '../components/Behind.jsx';
 import { CategoryList, MonthsChart, PropertyTable, SyncBar, Transactions, gbp, useBehindBooks, useBooks } from './Books.jsx';
 import ReportMenu, { useReport } from '../components/ReportMenu.jsx';
@@ -138,7 +139,7 @@ function Finance({ address }) {
             {parts[section || (address==='suppliers'?'statements':'rent-ledger')]()}
           </>
           : tab.id === 'borrowing' ? <>
-            <Tabs label="Borrowing" tabs={tab.sections} active={section || 'loans'} onChange={(id) => navigate('/finance/' + id)} />
+            <Tabs label="Borrowing" tabs={tab.sections.filter(s=>showTool(session.preferences,s.id,section))} active={section || 'loans'} onChange={(id) => navigate('/finance/' + id)} />
             {parts[section || 'loans']()}
           </>
           : tab.id === 'invoices' ? <InvoicesPanel key={filter.entity_id || 'all'} entityId={filter.entity_id || null} />
@@ -263,141 +264,42 @@ function FinanceOverview({ properties,filter, period, picker, onDefaultDates }) 
   const selectedProperty=properties.find(p=>p.id===property);
   const scope=selectedProperty?{property_id:property,entity_id:selectedProperty.entity_id}:filter;
   const books = useBooks({...scope,detail:'overview'}, period);
-  const config=session.preferences?.financeVisual || {enabled:!!selectedProperty || !!books.data?.connected.length,hidden:['wealth'],order:[]};
-  const visual=config.enabled;
+  const config={hidden:['wealth'],order:[],...session.preferences?.financeVisual,enabled:true};
   const [saveError,setSaveError]=useState(null);
   const save=async financeVisual=>{
     setSaveError(null);
-    try {
-      await session.updatePreferences({financeVisual});
-      if(!financeVisual.enabled)setProperty('');
-    } catch (e) {setSaveError(e);}
+    try { await session.updatePreferences({financeVisual}); }
+    catch(e) {setSaveError(e);}
   };
-  const vacancies = useVacancies(filter, period, !!books.data && !visual);
-  const settings = useLoad(() => visual || !books.data ? {} : api.get('/api/config/settings').catch(() => ({})), 'dash-cfg-'+Boolean(books.data && !visual));
-  const sized = useReportWidths();
-  const [customising, setCustomising] = useState(false);
-  const [order, setOrder] = useState(() => {
-    try {
-      const raw = JSON.parse(localStorage.getItem('nectar.finance.overview.order') || '[]');
-      return Array.isArray(raw) ? raw : [];
-    } catch { return []; }
-  });
-  const [dragKey, setDragKey] = useState(null);
-  const report = useReport({ title: 'Finance overview', about: period.label, disabled: !books.data });
+  const [customising,setCustomising]=useState(false);
+  const report=useReport({title:'Finance overview',about:period.label,disabled:!books.data});
   const current=todayIso().slice(0,7);
-  const position = usePosition(scope.entity_id,scope.property_id, visual && period.to.slice(0,7)<current ? period.to.slice(0,7) : current);
-  const saved = settings.data?.dashboards || (books.data?.connected.length ? {hidden:['freeagent_pnl','performance','vacancies','project_costs','cashflow']} : undefined);
-  const hidden = hiddenReports(saved);
-  const toggle = async (id) => {
-    await api.put('/api/config/settings/dashboards', { value: toggleReport(saved, id) });
-    settings.reload();
-  };
-  const phone = usePhone();
-  const today = useShowOnToday('finance:figures');
-  const noFigures = visual || !books.data || hidden.includes('kpis') || (!books.data.connected.length && !books.data.totals.income && !books.data.totals.costs);
-  const header = <PageHeader title="Finance" info="Mirrored from FreeAgent" actions={!phone && !noFigures && <><ReportEdit id="finance:figures" title="Finance figures" />{!phone && <ShowOnToday id="finance:figures" />}</>}
-    menu={[...report.items, !noFigures && phone && { ...today, icon: 'home' }, { label: 'Customise', onClick: () => setCustomising(true) }]} />;
-
-  if (books.loading || (settings.loading && !settings.data)) return <>{header}<div className="space-y-4"><SkeletonStats count={4} /><SkeletonTable rows={5} cols={4} /></div></>;
-  if (books.error) return <div className="space-y-3 sm:space-y-4">{header}{picker}<ErrorNotice error={books.error} onRetry={books.reload} /></div>;
-
-  const saveOrder = (next) => {
-    setOrder(next);
-    try { localStorage.setItem('nectar.finance.overview.order', JSON.stringify(next)); } catch { /* ignore */ }
-  };
-
-  const b = books.data;
-  const noBooks = !b.connected.length && !b.totals.income && !b.totals.costs;
-  const allCards = visual ? [] : [
-    !noBooks && !hidden.includes('kpis') && { key: 'kpis', id: 'finance:figures', wide: true, node: <BooksCard id="finance:figures" {...{ b, period, filter }} /> },
-    !noBooks && !hidden.includes('pnl_months') && { key: 'pnl_months', id: 'finance:months', wide: false, node: <BooksCard id="finance:months" {...{ b, period, filter }} /> },
-    !noBooks && !hidden.includes('rent_by_property') && { key: 'rent_by_property', id: 'finance:properties', wide: false, node: <BooksCard id="finance:properties" {...{ b, period, filter }} /> },
-    !noBooks && !hidden.includes('costs_by_category') && { key: 'costs_by_category', id: 'finance:costs', wide: false, node: <BooksCard id="finance:costs" {...{ b, period, filter }} /> },
-    !hidden.includes('vacancies') && { key: 'vacancies', id: 'finance:vacancies', wide: true, node: <VacancyReportCard state={vacancies} label={period.label} /> },
-    session.isOwner && b.connected.length > 0 && !hidden.includes('freeagent_pnl') && { key: 'freeagent_pnl', id: 'dashboard:freeagent', wide: true, node: <FreeAgentPnl connected={b.connected} from={period.from} to={period.to} /> },
-    !hidden.includes('performance') && { key: 'performance', id: 'finance:performance/overall', wide: true },
-    !hidden.includes('cashflow') && { key: 'cashflow', id: 'dashboard:cashflow', wide: false, node: <CashflowReport filter={filter} months={12} /> },
-    session.can('work') && !hidden.includes('project_costs') && { key: 'project_costs', id: 'finance:projects', wide: true, node: <ProjectCostsCard filter={filter} /> },
-  ].filter(Boolean);
-
-  const orderedCards = [...allCards].sort((a, z) => {
-    const ia = order.indexOf(a.key);
-    const iz = order.indexOf(z.key);
-    if (ia === -1 && iz === -1) return 0;
-    if (ia === -1) return 1;
-    if (iz === -1) return -1;
-    return ia - iz;
-  });
-
-  const moveCard = (fromKey, toKey) => {
-    if (!fromKey || !toKey || fromKey === toKey) return;
-    const keys = orderedCards.map((c) => c.key);
-    const from = keys.indexOf(fromKey);
-    const to = keys.indexOf(toKey);
-    if (from < 0 || to < 0) return;
-    keys.splice(to, 0, keys.splice(from, 1)[0]);
-    saveOrder(keys);
-  };
-
+  const position=usePosition(scope.entity_id,scope.property_id,period.to.slice(0,7)<current?period.to.slice(0,7):current);
+  const header=<PageHeader title="Finance" menu={[...report.items,{label:'Customise',onClick:()=>setCustomising(true)}]}/>;
+  const b=books.data;
+  if(books.error)return <>{header}{picker}<ErrorNotice error={books.error} onRetry={books.reload}/></>;
+  if(!b)return <>{header}<FinanceFallback/></>;
+  const noBooks=!b.connected.length && !b.totals.income && !b.totals.costs;
   return (
     <div ref={report.area} className="space-y-3 pb-4 sm:space-y-4">
       {header}
-      <SyncBar books={b} onSynced={() => { books.reload(); vacancies.reload(); position.reload(); }}>{visual && properties.length>0 && session.can('properties') && <Picker aria-label="Filter finance by property" className="max-w-40" value={property} onChange={e=>setProperty(e.target.value)}>
-        <option value="">All properties</option>
-        {properties.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
-      </Picker>}{picker}</SyncBar>
-      {visual ? <FinanceVisual filter={scope} key={JSON.stringify([scope,period.key,b.connected.map(c=>c.last_sync_at)])}
-        {...{b,period,config,save,position}}/> : noBooks ? (
-        <Answer label="Your money" title="Connect FreeAgent to see your profit, costs and cash" body="Your books stay in FreeAgent and are read from there."
-          actions={session.isOwner && <Button href="#/settings/freeagent">Connect FreeAgent</Button>} />
-      ) : <>
-        {b.connected.length>0 && session.can('properties') && <PositionSummary books={b} position={position} filter={filter}/>}
-        {b.connected.length>0 && !session.can('properties') && b.unexplained.count>0 &&
-          <Button href="#/finance/transactions?review=1">Review {b.unexplained.count} unexplained transactions</Button>}
-        {!b.connected.length && session.isOwner && <Suspense fallback={null}>
-          <UntiedLines key={filter.entity_id || 'all'} entityId={filter.entity_id || null} onSaved={()=>{books.reload();vacancies.reload();}}/>
-        </Suspense>}
-      </>}
-      {orderedCards.length > 0 && (
-        <div className="report-grid report-xl">
-          {orderedCards.map((c) => {
-            const sz = sized(c.id, c.wide);
-            return (
-              <div
-                key={c.key}
-                draggable
-                onDragStart={() => setDragKey(c.key)}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={() => { moveCard(dragKey, c.key); setDragKey(null); }}
-                onDragEnd={() => setDragKey(null)}
-                style={gridStyle(sz.size)}
-                className={cx('report-slot group relative min-w-0', dragKey === c.key && 'opacity-60')}
-                title="Drag to reorder report"
-              >
-                {c.key === 'performance' ? (
-                  <Suspense fallback={<SkeletonStats count={4} />}>
-                    <PortfolioReturns booked={noBooks ? null : b.totals} period={period.label} filter={filter} size={sz.size} wide={sz.wide} onWide={sz.onWide} />
-                  </Suspense>
-                ) : <OnToday editable {...sz}>{c.node}</OnToday>}
-              </div>
-            );
-          })}
-        </div>
-      )}
-      {customising && (
-        <Modal open title="Customise Overview" onClose={() => setCustomising(false)}>
-          <ErrorNotice error={saveError}/>
-          <Toggle label="Visual overview" checked={visual} onChange={()=>save({...config,enabled:!visual})}/>
-          {visual ? <VisualSettings config={config} save={save}/> : session.isOwner && <fieldset>
-            <legend className="mb-1 text-sm font-medium">Show</legend>
-            {OVERVIEW_REPORTS.map((r) => (
-              <div key={r.id} className="py-1"><Toggle label={r.label} checked={!hidden.includes(r.id)} onChange={() => toggle(r.id)} /></div>
-            ))}
-          </fieldset>}
-          <DefaultDates className="mt-3 border-t border-line pt-3" onSaved={onDefaultDates} />
-        </Modal>
-      )}
+      <SyncBar books={b} onSynced={()=>{books.reload();position.reload();}}>
+        {properties.length>0 && session.can('properties') && <Picker aria-label="Filter finance by property" className="max-w-40" value={property} onChange={e=>setProperty(e.target.value)}>
+          <option value="">All properties</option>
+          {properties.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+        </Picker>}{picker}
+      </SyncBar>
+      {noBooks ? <Answer label="Your money" title="Connect FreeAgent to see your profit, costs and cash" body="Your books stay in FreeAgent and are read from there."
+        actions={session.isOwner && <Button href="#/settings/freeagent">Connect FreeAgent</Button>} /> :
+        <FinanceVisual filter={scope} key={JSON.stringify([scope,period.key,b.connected.map(c=>c.last_sync_at)])} {...{b,period,config,save,position}}/>}
+      {!b.connected.length && session.isOwner && !selectedProperty && <Suspense fallback={null}>
+        <UntiedLines key={filter.entity_id || 'all'} entityId={filter.entity_id || null} onSaved={books.reload}/>
+      </Suspense>}
+      {customising && <Modal open title="Customise Overview" onClose={()=>setCustomising(false)}>
+        <ErrorNotice error={saveError}/>
+        <VisualSettings config={config} save={save}/>
+        <DefaultDates className="mt-3 border-t border-line pt-3" onSaved={onDefaultDates}/>
+      </Modal>}
     </div>
   );
 }

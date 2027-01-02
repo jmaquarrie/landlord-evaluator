@@ -2,6 +2,7 @@
 
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
+- [x] Reply through Telnyx, manage contacts from calls and texts, bring messages together, and simplify property, appraisal, automation and finance navigation.
 - [x] Share record actions across properties, projects, deals, contacts, companies and tasks. Keep task creation and event shortcuts together.
 - [x] Personalise menus, Today figures and suggested connections. Batch multi-entity cashflow forecasts.
 - [x] Streamline sidebar, settings, Today and automation entry points. Reuse unchanged scheduled Maestro summaries and reduce dashboard reads.

@@ -1,3 +1,4 @@
+import PhoneConversation, {PhoneContact} from '../components/PhoneConversation.jsx';
 import { SelectVisible, InboxActions, useInboxBatch } from '../components/InboxBatch.jsx';
 import { watchFallback } from '../refreshFallback.js';
 import { InlineNote } from '../components/Activity.jsx';
@@ -497,9 +498,7 @@ function SmsDetail({id,back,changed}) {
     <ErrorNotice error={error||detail.error}/>
     {sms && <>
       <InlineNote type="sms" id={sms.id} />
-      <p className="font-semibold">{sms.direction==='inbound'?'From':'To'} {sms.contact_phone}</p>
-      <p className="text-xs text-muted">{new Date(sms.started_at).toLocaleString('en-GB')} · {PROVIDER_META[sms.provider]?.label}</p>
-      <p className="my-4 whitespace-pre-wrap break-words">{sms.summary}</p>
+      <PhoneConversation path={path} selected={id} changed={changed}/>
       <div className="flex gap-2">
         <RemindMenu remindAt={sms.remind_at} onPick={at=>save({inbox_state:'new',remind_at:at})}/>
         <Button onClick={()=>save({inbox_state:sms.inbox_state==='archived'?'read':'archived'})}>{sms.inbox_state==='archived'?'Restore':'Archive'}</Button>
@@ -520,6 +519,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
   const [callbackOpen, setCallbackOpen] = useState(false);
   const [taskFor, setTaskFor] = useState(null); // { about? } while the task form is open
   const [runModalOpen, setRunModalOpen] = useState(false);
+  const [editPerson,setEditPerson]=useState(false);
   const [linkModalOpen, setLinkModalOpen] = useState(false);
   const markedReadRef = useRef(false);
 
@@ -580,6 +580,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
     : patchCall({ inbox_state: 'archived' }, 'Archived.'));
   const phone = phoneOf(call);
   const dialHref = telHref(phone);
+  const knownId = call.contact_id || call.matched_contact_id;
   const callerTitle = call.contact_name || phone || 'Unknown caller';
   const attr = callerAttribution(call);
   const urgency = call.triage?.urgency || 'normal';
@@ -649,8 +650,14 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
           </div>
 
           <div className="flex items-center gap-1.5">
+          {editPerson && <PhoneContact id={knownId} phone={phone} name={call.caller_name} onClose={()=>setEditPerson(false)} onSaved={async person=>{
+            setEditPerson(false);
+            if(!call.contact_id) await patchCall({contact_id:person.id},'Contact linked.');
+            detail.reload();onChanged();
+          }}/>}
           <ObjectActions>
-            {!call.contact_id && can('contacts') && <Button onClick={() => navigate('/contacts?' + new URLSearchParams({ new: 'contact', phone: phone || '', name: call.caller_name || '' }))}>Create contact</Button>}
+            {can('contacts') && <Button onClick={()=>setEditPerson(true)}>{knownId?'Edit contact':'Create contact'}</Button>}
+
 
             {can('recipes') && <Button disabled={!!busy} onClick={() => setAiModalOpen(true)}>
               <SparkleGlyph />

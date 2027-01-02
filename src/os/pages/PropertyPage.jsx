@@ -68,7 +68,7 @@ function Property({ id, address }) {
   if (prop.error) return <RecordError error={prop.error} name="Property" onRetry={prop.reload} back={{ label: 'properties', href: '#/portfolio' }} />;
   const p = prop.data;
   const canWrite = session.canWrite(p.entity_id);
-  const tabs = tabsFor(PROPERTY_TABS, session).map((t) => (t.id === 'maintenance' ? { ...t, count: repairs.data } : t));
+  const tabs = tabsFor(PROPERTY_TABS, session).map((t) => (t.id === 'projects' ? { ...t, count: repairs.data } : t));
   const { tab, section } = findSection(tabs, address);
   const parts = {
     projects: () => <PropertyProjects p={p} />,
@@ -174,7 +174,7 @@ function PropertyFrame({ p, canWrite, reload, tabs, tab, children }) {
           <RecordOwner path="properties" id={p.id} owner={p.owner_user_id} onSaved={reload} />
         </RecordActions>
       </>}
-      note={tab !== 'maintenance' && p.postcode && <Suspense fallback={null}><AreaFlags postcode={p.postcode} /></Suspense>}
+      note={tab !== 'projects' && p.postcode && <Suspense fallback={null}><AreaFlags postcode={p.postcode} /></Suspense>}
       details={<>
         <Details rows={[
           ...homeRows(p),

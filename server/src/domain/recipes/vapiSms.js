@@ -47,8 +47,8 @@ export async function receiveTelnyx(db, data, number) {
   if (data?.event_type !== 'message.received') return null;
   const m = data.payload;
   if (!number) throw badRequest('Set the receiving Telnyx number first.');
-  if (m?.direction !== 'inbound' || !Array.isArray(m.to) ||
-      !m.to.some(recipient => normalizePhone(recipient?.phone_number) === number)) return null;
+  if (m?.direction !== 'inbound' || !Array.isArray(m.to) || !m.to.some((recipient) => normalizePhone(recipient?.phone_number) === number))
+    return null;
   const phone = m.from?.phone_number;
   const sent = Date.parse(m.received_at || data.occurred_at);
   if (typeof phone !== 'string' || !phone || typeof m.id !== 'string' || !m.id || !Number.isFinite(sent)) {
@@ -56,10 +56,21 @@ export async function receiveTelnyx(db, data, number) {
   }
   if (typeof m.text !== 'string' || !m.text.trim()) return null;
   const id = 'sms-telnyx-' + m.id;
-  const { added } = await storeTexts(db, [{
-    id, session: 'telnyx:' + number + ':' + phone, phone, direction: 'inbound', body: m.text, at: new Date(sent).toISOString(),
-  }], 'telnyx');
-  return added ? {provider:'telnyx', messageId:m.id, from:phone, to:number, body:m.text, status:'received'} : null;
+  const { added } = await storeTexts(
+    db,
+    [
+      {
+        id,
+        session: 'telnyx:' + number + ':' + phone,
+        phone,
+        direction: 'inbound',
+        body: m.text,
+        at: new Date(sent).toISOString(),
+      },
+    ],
+    'telnyx',
+  );
+  return added ? { provider: 'telnyx', messageId: m.id, from: phone, to: number, body: m.text, status: 'received' } : null;
 }
 
 async function storeTexts(db, texts, provider) {
@@ -98,7 +109,7 @@ export async function listTexts(db, q) {
     q.deal_id ||
     q.runId ||
     q.hasRecording ||
-    (q.provider && !['vapi','telnyx'].includes(q.provider))
+    (q.provider && !['vapi', 'telnyx'].includes(q.provider))
   )
     return [];
   const args = [];
@@ -112,13 +123,16 @@ export async function listTexts(db, q) {
       const phone = normalizePhone(contact.phone);
       if (phone) unique.set(phone, unique.has(phone) ? null : contact);
     }
-    const propertyFor = await propertyResolver(db, { contactIds: [...unique.values()].filter(Boolean).map(c => c.id), runIds: [] });
-    const owned = q.entity_id ? new Set((await db.query(
-      'SELECT id FROM properties WHERE entity_id=$1', [q.entity_id])).rows.map(p => p.id)) : null;
-    const phones = (await db.query('SELECT DISTINCT phone FROM vapi_sms')).rows.filter(r => {
-      const property = propertyFor({}, unique.get(normalizePhone(r.phone)));
-      return property && (!owned || owned.has(property)) && (!q.property_id || property === q.property_id);
-    }).map(r => r.phone);
+    const propertyFor = await propertyResolver(db, { contactIds: [...unique.values()].filter(Boolean).map((c) => c.id), runIds: [] });
+    const owned = q.entity_id
+      ? new Set((await db.query('SELECT id FROM properties WHERE entity_id=$1', [q.entity_id])).rows.map((p) => p.id))
+      : null;
+    const phones = (await db.query('SELECT DISTINCT phone FROM vapi_sms')).rows
+      .filter((r) => {
+        const property = propertyFor({}, unique.get(normalizePhone(r.phone)));
+        return property && (!owned || owned.has(property)) && (!q.property_id || property === q.property_id);
+      })
+      .map((r) => r.phone);
     if (!phones.length) return [];
     where.push('phone = ANY($' + args.push(phones) + ')');
   }
@@ -134,8 +148,12 @@ export async function listTexts(db, q) {
   }
   return (
     await db.query(
-      'SELECT ' + fields + ' FROM vapi_sms WHERE ' + where.join(' AND ') +
-        ' ORDER BY sent_at DESC,id DESC LIMIT 500 OFFSET $' + args.push(q.media === 'sms' ? Math.max(0, parseInt(q.offset,10) || 0) : 0),
+      'SELECT ' +
+        fields +
+        ' FROM vapi_sms WHERE ' +
+        where.join(' AND ') +
+        ' ORDER BY sent_at DESC,id DESC LIMIT 500 OFFSET $' +
+        args.push(q.media === 'sms' ? Math.max(0, parseInt(q.offset, 10) || 0) : 0),
       args,
     )
   ).rows;
@@ -154,4 +172,82 @@ export async function readText(db, id, patch) {
   const row = (await db.query('SELECT ' + fields + ' FROM vapi_sms WHERE id=$1', [id])).rows[0];
   if (!row) throw notFound('SMS not found');
   return row;
+}
+
+// Resolve the recipient from the stored message. Never accept a destination from the composer.
+export async function textThread(db, id, line) {
+  const row = (await db.query('SELECT * FROM vapi_sms WHERE id=$1', [id])).rows[0];
+  if (!row) throw notFound('SMS not found');
+  const phone = normalizePhone(row.phone);
+  const local = 'telnyx:' + line.fromNumber + ':' + phone;
+  const contacts = (await db.query('SELECT id,name,phone,deleted_at,do_not_call FROM contacts WHERE phone IS NOT NULL')).rows.filter(
+    (c) => normalizePhone(c.phone) === phone,
+  );
+  const contact = contacts.length === 1 && !contacts[0].deleted_at ? contacts[0] : null;
+  const blocked = contacts.some((c) => c.deleted_at || c.do_not_call);
+  const messages = (
+    await db.query(
+      'SELECT ' +
+        fields +
+        ',send_status FROM vapi_sms WHERE (phone=$1 AND provider=$2 AND session_id=$3) OR (phone=$6 AND provider=$4 AND session_id=$5) ORDER BY sent_at DESC,id DESC LIMIT 150',
+      [row.phone, row.provider, row.session_id, 'telnyx', local, phone],
+    )
+  ).rows;
+  if (!messages.some((m) => m.id === id)) messages.push(await readText(db, id));
+  const latest = messages.find((m) => m.direction === 'inbound');
+  const reason = blocked
+    ? 'This number is archived or marked Do not call.'
+    : !line.hasKey || !line.fromNumber
+      ? 'Set your Telnyx API key and number in Phone and messaging.'
+      : row.provider === 'telnyx' && row.session_id !== local
+        ? 'This conversation belongs to another Telnyx line.'
+        : !/^\+[1-9]\d{7,14}$/.test(phone) || phone === line.fromNumber
+          ? 'This number cannot receive a reply.'
+          : /^(stop|unsubscribe|cancel|end|quit)$/i.test(latest?.summary?.trim())
+            ? 'The recipient opted out.'
+            : '';
+  return {
+    messages: messages.reverse(),
+    phone,
+    from: line.fromNumber,
+    reason,
+    contact_id: contact?.id,
+    contact_name: contact?.name,
+    ambiguous: contacts.length > 1,
+    blocked,
+  };
+}
+
+export async function replyText(db, id, body, { line, key, fetchImpl }) {
+  const text = typeof body?.text === 'string' ? body.text.trim() : '';
+  if (!text || text.length > 1600 || !/^[a-f0-9-]{36}$/i.test(body?.requestId || ''))
+    throw badRequest('Enter a reply of up to 1,600 characters.');
+  const thread = await textThread(db, id, line);
+  if (thread.reason || !key || body.from !== thread.from) throw badRequest(thread.reason || 'Check the sending line and reload.');
+  const to = thread.phone,
+    from = thread.from;
+  const replyId = 'sms-reply-' + body.requestId;
+  const reserved = await db.query(
+    "INSERT INTO vapi_sms(id,provider,session_id,phone,direction,body,sent_at,inbox_state,send_status) VALUES($1,'telnyx',$2,$3,'outbound',$4,now(),'read','pending') ON CONFLICT(id) DO NOTHING RETURNING id",
+    [replyId, 'telnyx:' + from + ':' + to, to, text],
+  );
+  if (!reserved.rows.length) throw badRequest('Already submitted. Check the conversation before sending again.');
+  let result,
+    status = 'unknown';
+  try {
+    const response = await fetchImpl('https://api.telnyx.com/v2/messages', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from, to, text }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (response.ok) {
+      result = (await response.json()).data?.id;
+      if (result) status = 'accepted';
+    } else if (response.status < 500) status = 'rejected';
+  } catch {
+    /* A timeout can happen after acceptance. Do not automatically retry. */
+  }
+  await db.query('UPDATE vapi_sms SET send_status=$2,provider_message_id=$3 WHERE id=$1', [replyId, status, result || null]);
+  return { id: replyId, status };
 }

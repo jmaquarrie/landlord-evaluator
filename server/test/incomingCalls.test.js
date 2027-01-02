@@ -16,6 +16,10 @@ const VAPI = 'sip:sample-line@sip.vapi.ai';
 const LAPTOP = 'device-laptop'; const DESK = 'device-desk-pc';
 let db; let app; let owner; let asked = []; let made = 0; let sid = 0;
 const fetchImpl = async (url, init = {}) => {
+  if (String(url).endsWith('/v2/messages')) {
+    asked.push(JSON.parse(init.body));
+    return new Response(JSON.stringify({data:{id:'mock-sent'}}), {status:200});
+  }
   asked.push(`${init.method} ${url}`);
   if (init.method === 'DELETE') return new Response('{}', { status: 200 });
   if (String(url).endsWith('/token')) return new Response('header.payload.signature', { status: 201 });
@@ -168,6 +172,14 @@ it('accepts signed inbound SMS for the configured number once, even with browser
   expect(await ok('GET','/api/calls?media=sms&provider=vapi')).toEqual([]);
   const mixed = await ok('GET', '/api/calls?media=all&inbox=new');
   expect(mixed.some(m => m.id === 'sms-telnyx-sample-text')).toBe(true);
+  const path='/api/calls/sms-telnyx-sample-text';
+  const reply={text:'Thank you',from:'+441632960000',requestId:'12345678-1234-4234-8234-123456789012',to:'+441111111111'};
+  expect((await send('POST',path+'/reply',{...reply,text:''})).status).toBe(400);
+  expect((await send('POST',path+'/reply',reply,TOKEN)).status).toBe(403);
+  expect(await ok('POST',path+'/reply',reply)).toMatchObject({status:'accepted'});
+  expect((await send('POST',path+'/reply',reply)).status).toBe(400);
+  expect(asked).toEqual([{from:reply.from,to:'+447700900200',text:'Thank you'}]);
+  expect((await ok('GET',path+'/texts')).messages.map(m=>m.summary)).toEqual(['Keys delivered','Thank you']);
   const before = await ok('GET','/api/calls/summary');
   await ok('PATCH','/api/calls/sms-telnyx-sample-text',{inbox_state:'archived'});
   expect((await ok('GET','/api/calls/summary')).unread).toBe(before.unread-1);

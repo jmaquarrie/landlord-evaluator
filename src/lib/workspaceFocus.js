@@ -44,3 +44,16 @@ export function mobileDefaults(selection) {
     ]),
   ].slice(0, 4);
 }
+
+// Optional entry points only. Bookmarked reports and access checks are unchanged.
+export const workspaceTools = {
+  strategy: 'HMO and serviced accommodation modelling',
+  'long-term': 'Index fund comparisons',
+  capital: 'Equity release',
+  incorporation: 'Incorporation modelling',
+  'lender-pack': 'Lender pack',
+  workshop: 'Agent workshop',
+};
+export function showTool(prefs,id,active) {
+ return id===active || !Object.hasOwn(workspaceTools,id) || !!prefs?.workspaceTools?.includes(id);
+}
