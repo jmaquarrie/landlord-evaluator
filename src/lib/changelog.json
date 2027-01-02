@@ -1,5 +1,10 @@
 [
   {
+    "number": 240,
+    "mergedAt": "2027-01-02T15:59:03Z",
+    "title": "Today Maestro box: 1-line critical comment (remove Ask Maestro link)"
+  },
+  {
     "number": 238,
     "mergedAt": "2027-01-02T15:01:46Z",
     "title": "Rebuild Global Inbox with Email-style split pane for all comms"
