@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { WAYS } from '../../src/lib/messageApproval.js';
 import { buildApp } from '../src/app.js';
 import { connectMemory, migrate } from '../src/db.js';
-import { createApproval, decide, listApprovals } from '../src/domain/approvals.js';
+import { complete, createApproval, decide, listApprovals } from '../src/domain/approvals.js';
 import { processDueUndoApprovals } from '../src/domain/autopilot.js';
 import { claimOutbox, requeue } from '../src/domain/outbox.js';
 import { askFirst } from '../src/domain/recipes/askFirst.js';
@@ -119,6 +119,22 @@ describe('messages you send yourself', () => {
   it('always waits when an automation key asks for the same thing', async () => {
     expect((await say('automation')).body).toMatchObject({ status: 'pending', way: 'outside' });
     expect(out).toHaveLength(0);
+  });
+
+  it('tracks a viewing only after successful delivery, unless the deal moved on', async()=>{
+    await set({direct_email:'ask'});
+    const to='agent@sample.example';
+    await db.query("INSERT INTO deals(id,data) VALUES ('visit',$1)",[JSON.stringify({agentEmail:to})]);
+    const waiting=async()=> (await db.query("SELECT data FROM deals WHERE id='visit'")).rows[0].data.awaitingViewing;
+    for(const outcome of ['failed','moved','sent']){
+      const {body}=await api('POST','/api/email/compose',{dealId:'visit',viewingPurpose:'book',to,mailbox:'owner@sample.example',subject:'Visit '+outcome,body:'Can we book?'});
+      expect(body.status).toBe('waiting');
+      await decide(db,body.id,{decision:'approve'},{actor:'owner',place:'app'});
+      expect(await waiting()).toBeUndefined();
+      if(outcome==='moved')await db.query("UPDATE deals SET stage='Offer' WHERE id='visit'");
+      await complete(db,body.id,{ok:outcome!=='failed'},{actor:'test'});
+      expect(await waiting()).toBe(outcome==='sent'?true:undefined);
+    }
   });
 
   it('sends or holds a new email the same way', async () => {

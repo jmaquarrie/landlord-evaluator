@@ -221,6 +221,18 @@ export default function FeedbackTab({ route }) {
 
 /** Settings > Enhancements: every item grouped by page, and the download for an AI agent. */
 export function EnhancementsSettings() {
+  const [progress,setProgress]=useState(null);
+  useEffect(()=>{
+    let active=true;
+    const refresh=async()=>{
+      if(document.hidden)return;
+      const result=await api.get('/api/feedback/releases/open').catch(()=>({unavailable:true}));
+      if(active)setProgress(result);
+    };
+    refresh();
+    const timer=setInterval(refresh,60000);
+    return ()=>{active=false;clearInterval(timer)};
+  },[]);
   const [items, setItems] = useState(null);
   const [filter, setFilter] = useState('open');
   const [error, setError] = useState(null);
@@ -279,6 +291,11 @@ export function EnhancementsSettings() {
 
   return (
     <div className="panel-inset">
+      {progress?.unavailable&&<p className="p-3 text-xs">Could not check open GitHub changes. Feedback is still available.</p>}
+      {progress?.pulls?.map(pr=><div key={pr.number} className="px-5 py-2 text-sm">
+        <a className="text-brand" href={'https://github.com/jmaquarrie/landlord-evaluator/pull/'+pr.number} target="_blank" rel="noreferrer">In review · PR #{pr.number} · {pr.revision}</a>
+        {' · '+pr.feedback.map(id=>'F-'+id).join(', ')}
+      </div>)}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
         <div>
           <Heading as="h2" size="title">Enhancements</Heading>

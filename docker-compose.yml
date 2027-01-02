@@ -30,6 +30,8 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgres://property:${POSTGRES_PASSWORD}@db:5432/property
+      FEEDBACK_RELEASE_SYNC: ${FEEDBACK_RELEASE_SYNC:-false}
+      FEEDBACK_GITHUB_TOKEN: ${FEEDBACK_GITHUB_TOKEN:-}
       API_TOKEN: ${API_TOKEN:-}
       ATTACHMENTS_DIR: /data/attachments
     ports:

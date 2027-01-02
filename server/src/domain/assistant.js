@@ -572,7 +572,7 @@ async function saveCard(db, conversationId, card) {
 }
 
 /** Runs one round of actions in order. Each stands alone: one failing doesn't undo the others. */
-export async function runActions(db, actions, { actor, conversationId, emailId = null, count = { changes: 0 }, storage = null, onPicture = () => {}, stopped = () => false, onStep = () => {}, onCard = () => {}, log = null }) {
+export async function runActions(db, actions, { actor, request = null, conversationId, emailId = null, count = { changes: 0 }, storage = null, onPicture = () => {}, stopped = () => false, onStep = () => {}, onCard = () => {}, log = null }) {
   const results = [];
   for (const { tool, args, reason } of actions) {
     if (stopped()) break;
@@ -586,6 +586,7 @@ export async function runActions(db, actions, { actor, conversationId, emailId =
       for (const card of cards.filter(Boolean)) {
         count.changes += 1;
         const why = text(reason, 500) || text(a.reason, 500) ||
+          (request ? 'In response to your request “'+text(request, 180)+'”' : null) ||
           (card.approval_id ? 'You requested help contacting someone. This draft needs your approval.' :
             'To carry out your request in this conversation, I used the '+tool.replaceAll('_',' ')+' action.');
         const row = await saveCard(db, conversationId, {...card,detail:{...card.detail,why}});
