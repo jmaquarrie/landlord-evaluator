@@ -7,7 +7,7 @@ import { useDialogFocus } from '../lib/dialogFocus.js';
 
 export { Info };
 // Shared UI building blocks — ClickUp 3.0 inspired density, crisp micro-borders and mobile-friendly touch targets.
-import { Children, createContext, forwardRef, isValidElement, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Children, createContext, forwardRef, isValidElement, memo, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 export function cx(...parts) {
   return parts.filter(Boolean).join(' ');
@@ -366,7 +366,7 @@ export function LinePicture({ min = 0, max, limit, marks = [], says, fill, goal 
  * A status word straight from the server (“awaiting_approval”) is shown as words (“Awaiting approval”).
  * Grey, with a dot for its tone. `soft` colours the whole tag, for what kind of thing it is, not how it is doing.
  */
-export function Tag({ tone = 'neutral', soft, children, className, title }) {
+export const Tag = memo(function Tag({ tone = 'neutral', soft, children, className, title }) {
   const plain = !soft && tone !== 'solidDanger';
   return (
     <span title={title} className={cx('chip', plain ? TONES.neutral : TONES[tone] || TONES.neutral, className)}>
@@ -374,12 +374,12 @@ export function Tag({ tone = 'neutral', soft, children, className, title }) {
       {typeof children === 'string' ? <span className="min-w-0 truncate">{/^[a-z][a-z_ ]*$/.test(children) ? children[0].toUpperCase() + children.slice(1).replaceAll('_', ' ') : children}</span> : children}
     </span>
   );
-}
+});
 
 const FACES = ['bg-sky-100 text-sky-800', 'bg-violet-100 text-violet-800', 'bg-emerald-100 text-emerald-800', 'bg-amber-100 text-amber-900', 'bg-rose-100 text-rose-800', 'bg-indigo-100 text-indigo-800'];
 
 /** A person's or company's letters, always in the same colour for the same name. People are round, companies square. */
-export function Avatar({ name, company, size = 'sm', className, title }) {
+export const Avatar = memo(function Avatar({ name, company, size = 'sm', className, title }) {
   const said = String(name || '').trim();
   const letters = said.split(/\s+/).filter(Boolean).slice(0, company ? 1 : 2).map((w) => w[0].toUpperCase()).join('');
   const face = said ? FACES[[...said].reduce((n, c) => (n * 31 + c.codePointAt(0)) % 997, 7) % FACES.length] : 'bg-paper text-muted';
@@ -387,17 +387,17 @@ export function Avatar({ name, company, size = 'sm', className, title }) {
     <span aria-hidden="true" title={title} className={cx('inline-flex shrink-0 items-center justify-center font-semibold', company ? 'rounded-md' : 'rounded-full',
       size === 'lg' ? 'h-10 w-10 text-sm' : size === 'xs' ? 'h-5 w-5 text-2xs' : 'h-6 w-6 text-2xs', face, className)}>{letters || '–'}</span>
   );
-}
+});
 
 const TILES = {
   portfolio: ['home', 'bg-sky-100 text-sky-800'], deals: ['board', 'bg-violet-100 text-violet-800'], projects: ['check', 'bg-emerald-100 text-emerald-800'],
   contacts: ['people', 'bg-amber-100 text-amber-900'], companies: ['folder', 'bg-indigo-100 text-indigo-800'],
 };
 /** The small coloured square that stands for one kind of record, the same in the menu, over its list and on its page. */
-export function RecordTile({ kind, className }) {
+export const RecordTile = memo(function RecordTile({ kind, className }) {
   const [icon, look] = TILES[kind] || TILES.portfolio;
   return <span aria-hidden="true" className={cx('inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px]', look, className)}><Glyph name={icon} className="!h-3 !w-3" /></span>;
-}
+});
 export const hasTile = (kind) => kind in TILES;
 
 export function Metric({ label, value, hint, tone = 'neutral', size = 'md' }) {
@@ -422,18 +422,19 @@ function withMenuIcon(children, danger) {
   return <><Glyph name={menuIcon(parts.filter((c) => !isValidElement(c)).join(''))} className={danger ? undefined : 'text-muted'} /><span className="min-w-0 flex-1 text-left">{children}</span></>;
 }
 
+const BUTTON_STYLES = {
+  solid: 'bg-paper text-ink border-edge hover:bg-line/70 font-semibold',
+  primary: 'bg-brand-soft text-brand border-brand/30 hover:bg-brand/15 hover:border-brand/50',
+  secondary: 'bg-surface text-ink hover:bg-paper border-edge',
+  danger: 'bg-surface text-status-bad-ink hover:bg-status-bad-soft border-rose-200',
+  dangerSolid: 'bg-status-bad-soft text-status-bad-ink border-rose-300 hover:bg-rose-100 font-semibold',
+  inverse: 'bg-white/10 text-white hover:bg-white/20 border-white/10',
+};
+
 /** Every button. Pass `href` for one that goes somewhere, so it is a real link that looks the same. */
 export function Button({ variant = 'secondary', className, children, href, ...props }) {
   const inner = useContext(InMenu) ? withMenuIcon(children, variant === 'danger') : children;
-  const styles = {
-    solid: 'bg-brand-bright text-onbright border-transparent hover:opacity-90',
-    primary: 'bg-brand-soft text-brand border-brand/30 hover:bg-brand/15 hover:border-brand/50',
-    secondary: 'bg-surface text-ink hover:bg-paper border-edge',
-    danger: 'bg-surface text-rose-700 hover:bg-rose-50 border-rose-200',
-    dangerSolid: 'bg-rose-50 text-rose-700 border-rose-300 hover:bg-rose-100 font-semibold',
-    inverse: 'bg-white/10 text-white hover:bg-white/20 border-white/10',
-  };
-  const look = cx('inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 font-medium transition active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100', CONTROL, styles[variant], className);
+  const look = cx('inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 font-medium transition active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100', CONTROL, BUTTON_STYLES[variant], className);
   if (href) return <a href={href} className={look} {...props}>{inner}</a>;
   return <button type="button" className={look} {...props}>{inner}</button>;
 }
@@ -510,13 +511,13 @@ const GLYPHS = {
   chart: 'M2.5 13.5h11M4.3 11V7.5M8 11V3M11.7 11V5.5',
 };
 
-export function Glyph({ name, filled, className }) {
+export const Glyph = memo(function Glyph({ name, filled, className }) {
   return (
-    <svg viewBox="0 0 16 16" className={cx('h-3.5 w-3.5 shrink-0', className)} fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={['more', 'grip'].includes(name) ? 2.2 : 1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 16 16" className={cx('h-3.5 w-3.5 shrink-0', className)} fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={name === 'more' || name === 'grip' ? 2.2 : 1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={GLYPHS[name]} />
     </svg>
   );
-}
+});
 
 /** A star that turns on and off: core team, pinned fields, followed people. */
 export function StarButton({ on, label, className, ...props }) {
@@ -1107,15 +1108,17 @@ export function EmptyState({ icon, title, body, action, as = 'h2' }) {
   );
 }
 
-export function Notice({ tone = 'neutral', children }) {
-  const styles = {
-    neutral: 'border-line bg-paper text-ink/80',
-    warning: 'border-amber-200 bg-amber-50 text-amber-900',
-    danger: 'border-rose-200 bg-rose-50 text-rose-800',
-    success: 'border-emerald-200 bg-emerald-50 text-emerald-800',
-  };
-  return <div className={cx('rounded-lg border px-3 py-2 text-sm leading-snug', styles[tone])}>{children}</div>;
-}
+const NOTICE_STYLES = {
+  neutral: 'border-line bg-paper text-ink/80',
+  info: 'border-sky-200 bg-status-info-soft text-status-info-ink',
+  warning: 'border-amber-200 bg-status-warn-soft text-status-warn-ink',
+  danger: 'border-rose-200 bg-status-bad-soft text-status-bad-ink',
+  success: 'border-emerald-200 bg-status-good-soft text-status-good-ink',
+};
+
+export const Notice = memo(function Notice({ tone = 'neutral', children }) {
+  return <div className={cx('rounded-lg border px-3 py-2 text-sm leading-snug', NOTICE_STYLES[tone] || NOTICE_STYLES.neutral)}>{children}</div>;
+});
 
 export function Row({ label, value, strong, tone, hint, info }) {
   return (
