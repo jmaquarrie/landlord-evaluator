@@ -66,7 +66,7 @@ function RunsListView() {
     `runs:${statusFilter}`,
   );
 
-  const rows = Array.isArray(runsLoad.data) ? runsLoad.data : runsLoad.data?.runs || [];
+  const rows = (Array.isArray(runsLoad.data) ? runsLoad.data : runsLoad.data?.runs || []).filter(r=>r.status!=='failed'||!r.retired_recipe);
   const [skipError, setSkipError] = useState(null);
   const skip = async (r) => {
     if (!(await confirmDialog({

@@ -306,7 +306,7 @@ function CallsInboxView({ embedded,routeCallId }) {
         />
       </div>
 
-      <ListFrame>
+      <ListFrame className={embedded?"!mx-0":undefined}>
         {!embedded&&<><InboxBar name="Calls &amp; SMS" hideOnPhone={Boolean(selectedId)}
           show={{ value: bucket, onChange: setBucket, options: [
             { value: 'active', label: 'Active' },

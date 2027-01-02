@@ -294,7 +294,7 @@ function WhatsappInner({ embedded,phoneParam }) {
 
       />
 
-      <ListFrame>
+      <ListFrame className={embedded?"!mx-0":undefined}>
         {!embedded&&<><InboxBar name="WhatsApp" hideOnPhone={Boolean(selected)}
           show={{ value: filter.show, onChange: (show) => narrow({ show }), options: [
             { value: 'active', label: 'Active' },

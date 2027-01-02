@@ -97,7 +97,7 @@ function hidePrivate(r, access, row) {
 
 const SUMMARY_COLUMNS = {
   'entity-shares': ['id', 'entity_id', 'person_id', 'effective_from', 'effective_to', 'share'],
-  contacts: ['id', 'name', 'kind', 'company', 'company_id', 'email', 'phone', 'trades', 'tags', 'core_team', 'do_not_call', 'preferred_channel', 'owner_user_id'],
+  contacts: ['id', 'important', 'name', 'kind', 'company', 'company_id', 'email', 'phone', 'trades', 'tags', 'core_team', 'do_not_call', 'preferred_channel', 'owner_user_id'],
   companies: ['id', 'name', 'kind', 'website', 'email', 'phone', 'tags', 'owner_user_id'],
   properties: ['id', 'entity_id', 'name', 'address', 'postcode', 'status', 'strategy', 'beds', 'letting_agent_id', 'photo_id', 'owner_user_id'],
   projects: ['id', 'entity_id', 'property_id', 'deal_id', 'name', 'stage', 'owner_user_id'],

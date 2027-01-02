@@ -194,7 +194,7 @@ export function FocusFigures({ tiles, work, scoped, previous, added, cards }) {
 
 function PanelTitle({ title, href, link }) {
   return (
-    <div className="mb-3 flex items-center justify-between gap-2">
+    <div className="report-panel-heading mb-3 flex items-center justify-between gap-2">
       <Heading as="h2">{title}</Heading>
       {href && (
         <TextButton href={href}>

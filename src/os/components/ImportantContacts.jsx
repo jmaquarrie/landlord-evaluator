@@ -9,7 +9,7 @@ export const useImportant = () => useContext(Context);
 export function ImportantContacts({ children }) {
   const session = useSession();
   const allowed = session.status === 'ready' && session.canOpen('contacts');
-  const load = useLoad(() => (allowed ? api.get('/api/contacts', { limit: 5000 }) : Promise.resolve([])), 'channel-contacts-' + allowed, {
+  const load = useLoad(() => (allowed ? api.get('/api/contacts', { fields: 'summary', limit: 5000 }) : Promise.resolve([])), 'channel-contacts-' + allowed, {
     topics: ['contacts'],
   });
   const [error, fail] = useState('');

@@ -296,7 +296,7 @@ function Email({ embedded,id }) {
         menu={[selected && compose, showHermesCheck && { label: starting || running ? 'Checking…' : 'Check with Hermes', icon: 'refresh', disabled: starting || running, onClick: start }]}
         main={!selected && compose} />
       </div>
-      <ListFrame>
+      <ListFrame className={embedded?"!mx-0":undefined}>
         {!embedded&&<><InboxBar name="Email" hideOnPhone={Boolean(selected)}
           above={<>
             {synced && <p role="status" className="mb-2 text-xs text-muted">List refreshed.{session.isAdmin && <> To make n8n check your email too, <a className="font-medium text-ink underline decoration-edge underline-offset-2" href="#/settings/workflows">add its API key</a>.</>}</p>}

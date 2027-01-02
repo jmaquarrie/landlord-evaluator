@@ -16,7 +16,7 @@ const PROBLEMS = {
 };
 const CHOICES = [
   ['brief', 'Daily brief', 'Once a morning, when there is something to do'],
-  ['urgent', 'Urgent things', 'Legal and money deadlines that are close or missed, missing payments, urgent emails and calls'],
+  ['urgent', 'Urgent things', 'Legal and money deadlines that are close or missed, missing payments, urgent emails and calls, and new SMS when enabled'],
   ['decisions', 'Decisions waiting', 'When something needs your approval', true],
   ['details', 'Show names and addresses', 'Off: the lock screen only says what kind of thing it is'],
 ];

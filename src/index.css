@@ -803,3 +803,11 @@ table > thead th button {
 @media print {
   .report-grid .report-slot .report-content { height: auto; overflow: visible; }
 }
+
+/* Keep the move handle clear of edit, hide and link targets on report headers. */
+@media (min-width: 1024px) {
+  .report-slot:has(> .report-move) header:has(.report-edit):not(:has(.report-panel-heading)),
+  .report-slot:has(> .report-move) .report-content > .panel > :first-child:has(> a),
+  .report-slot:has(> .report-move) .report-panel-heading { padding-right: 2rem; }
+  .report-slot:has(> .report-move) .report-edit:last-child:not(header *) { margin-right: 1.75rem; }
+}

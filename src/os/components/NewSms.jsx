@@ -11,7 +11,7 @@ export default function NewSms({ contactId, phone, close }) {
   const [draft, setDraft] = useState(phone),
     [create, showCreate] = useState(false);
   const load = useLoad(
-    () => Promise.all([api.get('/api/settings/direct-calls'), api.get('/api/contacts', { limit: 5000, sort: 'name' })]),
+    () => Promise.all([api.get('/api/settings/direct-calls'), api.get('/api/contacts', { fields: 'summary', limit: 5000, sort: 'name' })]),
     'sms-picker',
   );
   const [line, contacts = []] = load.data || [];

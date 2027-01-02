@@ -678,7 +678,7 @@ function ReadyMadeTile({ refreshNonce, ...props }) {
   const card = { ...reportCard(report.id), title: report.name };
   const page = !dates ? null : dates.key ? dates : presetPeriod(dates.preset, todayIso(), DATE_OVERRIDE_OPTIONS.find((o) => o.value === dates.preset)?.label);
   const controls = (
-    <div className="flex items-center">
+    <div className="report-panel-heading flex items-center">
       {!editingLayout && <ReportEdit id={report.id} title={report.name} />}
       <TileControls {...props} open={{ label: 'Open in full', path: readyMadeHref(report.id).slice(1) }} />
     </div>
@@ -712,7 +712,7 @@ function OwnTile({ report, dates, refreshNonce, isOwner, onWide, ...controls }) 
       <Card
         title={report.name}
         subtitle={result ? `${result.objectLabel} · ${(result.totals?.totalRecords ?? 0).toLocaleString('en-GB')} ${result.totals?.totalRecords === 1 ? 'record' : 'records'}` : undefined}
-        actions={<div className="flex items-center">
+        actions={<div className="report-panel-heading flex items-center">
           {!controls.editingLayout && <ReportEdit id={`custom:${report.id}`} title={report.name} dates={dates} onSaved={runLoad.reload} />}
           <TileControls {...controls} report={report} isOwner={isOwner} onWide={onWide} open={{ label: 'Edit report', path: `/reports/${encodeURIComponent(report.id)}` }} />
         </div>}

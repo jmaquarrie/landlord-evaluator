@@ -187,7 +187,7 @@ export default function ResizeCorner({ box, title, size, onWide, moveOnly=false 
     };
   };
   return <>
-    <button type="button" className="report-move no-print absolute top-0 right-0 z-10 cursor-grab touch-none rounded-lg p-1.5 text-muted hover:bg-paper" title="Drag or use arrow keys to move. Double-click to reset." aria-label={'Move '+title}
+    <button type="button" className="report-move no-print absolute -top-1 -right-1 z-10 cursor-grab touch-none rounded-lg p-1.5 text-muted hover:bg-paper" title="Drag or use arrow keys to move. Double-click to reset." aria-label={'Move '+title}
       onPointerDown={grab} onDoubleClick={()=>onWide({columns:size.columns,rows:size.rows})}
       onKeyDown={event=>{
         const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
