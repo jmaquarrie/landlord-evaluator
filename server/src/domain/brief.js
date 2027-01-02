@@ -19,7 +19,7 @@ export const LEGAL = new Set(['deposit', 'compliance', 'rental_rule', 'filing'])
 export const KIND_LABELS = {
   deposit: 'Deposits', compliance: 'Certificates', rental_rule: 'Rental rules', filing: 'Company filings', email_urgent: 'Urgent emails',
   call_urgent: 'Urgent calls', insurance: 'Insurance', loan: 'Mortgages', payment_missing: 'Missing payments', maintenance: 'Repairs',
-  agent_watch: 'Letting agent questions', email_unsent: 'Emails not sent', backup_late: 'Backups', email: 'Emails', recipe: 'Recipes', tenancy: 'Tenancies', empty_visit: 'Empty properties', scan: 'Scans',
+  agent_watch: 'Letting agent questions', email_unsent: 'Emails not sent', backup_late: 'Backups', email: 'Emails', recipe: 'Recipes', tenancy: 'Tenancies', empty_visit: 'Empty properties', scan: 'Scans', opportunity: 'Opportunities',
   advice: 'What to do with a property', task: 'Tasks', details: 'Missing details', follow_up: 'Follow-ups',
 };
 const PER_KIND = 2;
@@ -111,13 +111,15 @@ async function inboxCandidates(db, { ids, propertyId, access }) {
   const where = [];
   if (propertyId) where.push(`c.property_id = $${params.push(propertyId)}`);
   else if (ids) where.push(`p.entity_id = ANY($${params.push(ids)})`);
-  const [emails, runs, calls] = await Promise.all([
+  const [emails, runs, calls, oppRow] = await Promise.all([
     can(access, 'email') ? attentionEmails(db, { ids, propertyId }) : [],
     can(access, 'recipes') ? attentionRuns(db, { ids, propertyId }) : [],
     !can(access, 'calls') ? [] : db.query(`SELECT c.id, c.summary, c.from_number, ct.name AS contact_name, p.name AS property_name, p.entity_id, c.property_id
         FROM call_records c LEFT JOIN contacts ct ON ct.id = c.contact_id LEFT JOIN properties p ON p.id = c.property_id
        WHERE c.inbox_state = 'new' AND (c.remind_at IS NULL OR c.remind_at <= now()) AND c.triage->>'urgency' = 'urgent'${where.map((w) => ` AND ${w}`).join('')} ORDER BY c.started_at DESC LIMIT 20`, params).then((r) => r.rows),
+    (!propertyId && can(access, 'deals')) ? db.query("SELECT count(*)::int AS n FROM deal_candidates WHERE status = 'new'").then((r) => r.rows[0]).catch(() => ({ n: 0 })) : { n: 0 },
   ]);
+  const newOpps = Number(oppRow?.n || 0);
   return [
     ...emails.map((e) => ({
       key: `email:${e.id}`, kind: e.needs_attention && e.attention_level === 'urgent' ? 'email_urgent' : 'email', due_on: null,
@@ -133,6 +135,13 @@ async function inboxCandidates(db, { ids, propertyId, access }) {
       key: `call:${c.id}`, kind: 'call_urgent', due_on: null, title: `Urgent call · ${c.contact_name || c.from_number || 'Unknown caller'}`,
       why: sentences(c.property_name, c.summary || 'No summary yet'), action: { label: 'Open call', href: at('calls', c.id) }, entity_id: c.entity_id, property_id: c.property_id,
     })),
+    ...(newOpps > 0 ? [{
+      key: 'opportunities:new', kind: 'opportunity', due_on: null,
+      title: `${newOpps} new opportunity ${newOpps === 1 ? 'match' : 'matches'} to review`,
+      why: 'Listings matched your saved searches and have not been reviewed yet.',
+      action: { label: 'Open opportunities', href: '#/deal-inbox?status=new' },
+      entity_id: null, property_id: null,
+    }] : []),
   ];
 }
 

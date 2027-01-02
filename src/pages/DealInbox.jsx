@@ -446,7 +446,9 @@ function Inbox({ item: itemProp }) {
       <Tabs label="Opportunity tools" active={section} onChange={switchTab} tabs={[
         {id:'opportunities',label:'Opportunities'},{id:'saved',label:'Saved searches'},{id:'templates',label:'Search templates'}
       ]}/>
-      <SearchWorkspace searches={searches} section={section} creating={creating} close={()=>setCreating(false)} saved={()=>switchTab('saved')}/>
+      {(section !== 'opportunities' || creating) && (
+        <SearchWorkspace searches={searches} section={section} creating={creating} close={()=>setCreating(false)} saved={()=>switchTab('saved')}/>
+      )}
       {section==='opportunities' && <>
       <ListFrame className="mb-3 sm:mb-4">
         <ListBar

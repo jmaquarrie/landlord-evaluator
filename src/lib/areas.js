@@ -10,10 +10,10 @@ export const AREAS = [
   { id: 'properties', group: 'Property', label: 'Properties and tenancies', hint: 'Rents, certificates, documents and rental rules', pages: ['portfolio', 'rental-rules'] },
   { id: 'work', group: 'Property', label: 'Projects, tasks and repairs', hint: 'With their budgets', pages: ['projects', 'tenant-projects', 'maintenance'] },
   { id: 'deals', group: 'Property', label: 'Deals and research', hint: 'Deals include your buying assumptions', pages: ['deals', 'deal-inbox', 'areas', 'rents'] },
-  { id: 'contacts', group: 'People', label: 'Contacts and companies', pages: ['contacts', 'companies'] },
+  { id: 'contacts', group: 'People', label: 'Contacts and companies', pages: ['contacts', 'tenants', 'companies'] },
   { id: 'owners', group: 'People', label: 'Owners', hint: 'Who owns what, and their other income', pages: ['owners'] },
   { id: 'finance', group: 'Money', label: 'Finance and reports', hint: 'Mortgages, insurance, transactions, the strategy planner and dashboards, which name owners, projects and deals',
-    pages: ['finance', 'finance-transactions', 'finance-suppliers', 'finance-invoices', 'finance-borrowing', 'finance-reports', 'growth', 'strategy', 'dashboards', 'reports'] },
+    pages: ['finance', 'finance-transactions', 'finance-suppliers', 'finance-invoices', 'finance-borrowing', 'finance-reports', 'strategy', 'dashboards', 'reports'] },
   { id: 'recipes', group: 'Automations', label: 'Recipes, one-shots and tables', hint: 'A recipe can read any record, send email and place calls', pages: ['recipes', 'one-shots', 'call', 'engagement', 'tables'] },
 ];
 
@@ -54,6 +54,6 @@ export function getsAlert(can, type, recordType = null) {
   return recordType ? can(RENEWAL_AREA[recordType] || 'owner-only') : Object.values(RENEWAL_AREA).some(can);
 }
 
-const BOX_AREA = { whatsapp: 'email', deals: 'deals', properties: 'properties', compliance: 'properties', tenancies: 'properties', tasks: 'work', contacts: 'contacts', loans: 'finance', insurance: 'finance', profit: 'finance', recipes: 'recipes' };
+const BOX_AREA = { inbox: 'email', whatsapp: 'email', deals: 'deals', properties: 'properties', compliance: 'properties', tenancies: 'properties', tasks: 'work', contacts: 'contacts', loans: 'finance', insurance: 'finance', profit: 'finance', recipes: 'recipes' };
 /** The area a figure box on Today (src/lib/todayBoxes.js) counts. */
 export const boxArea = (id) => (id === 'deals:viewings' ? 'calendar' : BOX_AREA[String(id).split(':')[0]] || 'owner-only');
