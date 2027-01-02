@@ -1,5 +1,10 @@
 [
   {
+    "number": 239,
+    "mergedAt": "2027-01-02T15:01:32Z",
+    "title": "Add weak ETag and 304 Not Modified caching for GET /api/* responses"
+  },
+  {
     "number": 237,
     "mergedAt": "2027-01-02T14:44:48Z",
     "title": "Brand guidelines, UX style matrix, and semantic status tokens"
