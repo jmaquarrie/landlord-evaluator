@@ -109,6 +109,7 @@ const RecipeMarketplace = lazy(() => import('./os/pages/RecipeMarketplace.jsx'))
 const TablesPage = lazy(() => import('./os/pages/TablesPage.jsx'));
 const DataAutomationPage = lazy(() => import('./os/pages/DataAutomationPage.jsx'));
 const QueuePage = lazy(() => import('./os/pages/QueuePage.jsx'));
+const UiGalleryPage = lazy(() => import('./os/pages/UiGalleryPage.jsx'));
 const RecipesPage = lazy(() => import('./os/pages/RecipesPage.jsx'));
 
 const icon = (d) => (
@@ -1300,6 +1301,7 @@ function Shell() {
     case 'workflows': page = <Redirect to="/settings/workflows" />; break;
     case 'recipes': page = id==='marketplace' ? <RecipeMarketplace /> : id==='tables' ? <TablesPage id={tab} /> : id==='data' ? <DataAutomationPage key={window.location.hash} /> : <RecipesPage id={id} tab={id === 'runs' ? 'runs' : undefined} initialTab={id === 'runs' ? 'runs' : undefined} runId={id === 'runs' ? tab : undefined} />; break;
     case 'queue': page = <QueuePage />; break;
+    case 'dev': page = id === 'ui' ? <UiGalleryPage /> : <Redirect to="/" />; break;
     case 'call': page = <RecipesPage id="one-shots" />; break;
     case 'buy-box': page = <AssumptionsPage />; break;
     case 'deals': page = <InboxPage />; break;

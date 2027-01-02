@@ -230,25 +230,27 @@ function PlainCard({ title, subtitle, info, actions, children, className, padded
 const TONES = {
   neutral: 'bg-paper text-ink/80',
   accent: 'bg-brand-soft text-brand',
-  success: 'bg-emerald-50 text-emerald-700',
-  warning: 'bg-amber-50 text-amber-800',
-  danger: 'bg-rose-50 text-rose-700',
-  info: 'bg-sky-50 text-sky-700',
+  success: 'bg-status-good-soft text-status-good-ink',
+  warning: 'bg-status-warn-soft text-status-warn-ink',
+  danger: 'bg-status-bad-soft text-status-bad-ink',
+  info: 'bg-status-info-soft text-status-info-ink',
   purple: 'bg-indigo-50 text-indigo-700',
-  solidDanger: 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200',
+  solidDanger: 'bg-status-bad-soft text-status-bad-ink ring-1 ring-inset ring-rose-200',
 };
 
 // A status is a grey tag with a dot in its colour. The dot is told apart from the words, so nothing rests on colour alone.
-const DOTS = { accent: 'bg-brand', success: 'bg-emerald-600', warning: 'bg-amber-500', danger: 'bg-rose-600', info: 'bg-sky-600', purple: 'bg-indigo-500', neutral: 'bg-ink/30' };
-export const Dot = ({ tone = 'neutral', className }) => <span aria-hidden="true" className={cx('h-1.5 w-1.5 shrink-0 rounded-full', DOTS[tone] || DOTS.neutral, className)} />;
+const DOTS = { accent: 'bg-brand', success: 'bg-status-good', warning: 'bg-status-warn', danger: 'bg-status-bad', info: 'bg-status-info', purple: 'bg-indigo-500', neutral: 'bg-ink/30' };
+export const Dot = memo(function Dot({ tone = 'neutral', className }) {
+  return <span aria-hidden="true" className={cx('h-1.5 w-1.5 shrink-0 rounded-full', DOTS[tone] || DOTS.neutral, className)} />;
+});
 
 export const TONE_TEXT = {
   neutral: 'text-ink',
-  success: 'text-emerald-700',
-  warning: 'text-amber-700',
-  danger: 'text-rose-700',
+  success: 'text-status-good-ink',
+  warning: 'text-status-warn-ink',
+  danger: 'text-status-bad-ink',
   accent: 'text-brand',
-  info: 'text-sky-700',
+  info: 'text-status-info-ink',
   purple: 'text-indigo-700',
 };
 
