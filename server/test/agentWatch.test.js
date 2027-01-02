@@ -174,6 +174,7 @@ describe('asking', () => {
     expect(a).toMatchObject({status:'pending',auto_approve_at:null,requested_by:'Maestro'});
     expect(a.summary).toContain('£');
     const response=await app.inject({method:'GET',url:'/api/maestro/work'});
+    expect((await app.inject({method:'GET',url:'/api/agent/config'})).json().recentActivity).toHaveProperty('Telnyx SMS');
     expect(response.json()).toMatchObject({pending:[{id:a.id,why:a.summary}]});
     for(const place of [null,'links','telegram'])await expect(decide(db,a.id,{decision:'approve'},{actor:'automation',place})).rejects.toThrow(/Maestro/);
     await decide(db,a.id,{decision:'reject'},{actor:'owner',place:'app'});

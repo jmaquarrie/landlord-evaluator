@@ -250,7 +250,7 @@ async function pendingDecisions(db, { ids, account, access }) {
   const params = [account];
   const scope = ids ? ` AND (a.entity_id IS NULL OR a.entity_id = ANY($${params.push(ids)}))` : '';
   return (await db.query(
-    `SELECT a.id, a.title, a.created_at, a.kind, a.record_type, a.payload, s.until_at AS put_off_until FROM approvals a LEFT JOIN decision_snoozes s ON s.approval_id = a.id AND s.account_key = $1
+    `SELECT a.id, a.title, a.created_at, a.way, a.kind, a.record_type, a.payload, s.until_at AS put_off_until FROM approvals a LEFT JOIN decision_snoozes s ON s.approval_id = a.id AND s.account_key = $1
       WHERE a.status = 'pending' AND (a.expires_at IS NULL OR a.expires_at > now()) AND (s.until_at IS NULL OR s.until_at <= now())${scope}
       ORDER BY a.created_at DESC LIMIT 200`, params)).rows
     .filter((a) => can(access, approvalArea(a))).map(({ kind: _k, record_type: _r, payload: _p, ...a }) => a);

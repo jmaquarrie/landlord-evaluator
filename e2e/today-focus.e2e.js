@@ -100,3 +100,13 @@ test('workspace focus filters Today and can be reset', async ({page, open}) => {
   }
   expect(errors).toEqual([]);
 });
+
+test('owner can review Maestro work from Today', async ({page,open})=>{
+  const errors=await open('/');
+  await page.getByRole('link',{name:'Review Maestro'}).click();
+  await expect(page.getByText('Needs your approval',{exact:false}).first()).toBeVisible();
+  await expect(page.getByText('Letting agent checks',{exact:true})).toBeVisible();
+  await page.getByRole('link',{name:'Back to Today'}).click();
+  await expect(page.getByRole('heading',{name:'Portfolio health'})).toBeVisible();
+  expect(errors).toEqual([]);
+});

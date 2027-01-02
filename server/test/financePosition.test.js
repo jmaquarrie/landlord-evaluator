@@ -74,3 +74,15 @@ it('separates operating expenses from refunds and only shows confirmed balance h
  await db.query("UPDATE freeagent_connections SET books_from=current_date-365 WHERE entity_id=$1",[entity.id]);
  expect((await booksReport(db,query)).history.at(-1)?.actual).toBe(2000);
 });
+
+it('stages feedback only once and preserves owner decisions',async()=>{
+ const {recordReleases}=await import('../src/domain/feedbackReleases.js');
+ await db.query("INSERT INTO feedback(id,number,page,body,status) VALUES ('first',333,'#/','first','open'),('second',334,'#/','second','done')");
+ const releases=[{number:42,mergedAt:'2099-01-01',feedback:[333,334]}];
+ const states=async()=>(await db.query("SELECT status FROM feedback WHERE number IN(333,334) ORDER BY number")).rows.map(r=>r.status);
+ await recordReleases(db,releases);
+ expect(await states()).toEqual(['uat','done']);
+ await db.query("UPDATE feedback SET status='open' WHERE number=333");
+ await recordReleases(db,releases);
+ expect(await states()).toEqual(['open','done']);
+});
