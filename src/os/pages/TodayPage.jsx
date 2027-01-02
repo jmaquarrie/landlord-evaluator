@@ -1,5 +1,5 @@
 import { watchFallback } from '../refreshFallback.js';
-import { Automations, FocusFigures, FocusHeader, Health, Schedule, ScheduleList, TodaySettings } from '../components/TodayFocus.jsx';
+import { Automations, FocusFigures, FocusHeader, Health, Schedule, ScheduleList } from '../components/TodayFocus.jsx';
 import HiddenReports from '../components/HiddenReports.jsx';
 import { calendarDay, todaySchedule } from '../../lib/calendar.js';
 import { FocusReport } from '../components/ResizeCorner.jsx';
@@ -7,11 +7,12 @@ import { reportSize } from '../../lib/reportWidths.js';
 import { NoReportMenu } from '../components/ReportMenu.jsx';
 import LinkedText from '../components/LinkedText.jsx';
 import { createContext,lazy,Suspense,useContext,useEffect,useState } from 'react';
-import { Button, Card as BaseCard, Tag, cx, TextButton, Heading, Caret, IconButton, TodayCardFold } from '../../components/ui.jsx';
+import { Button, Card as BaseCard, Tag, cx, TextButton, Heading, Caret, TodayCardFold } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
+import { inWorkspace } from '../../lib/workspaceFocus.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
-import { ConnectPanel, EntityChip, ErrorNotice, Loading, PageHeader, SkeletonCards, SkeletonStats } from '../components.jsx';
+import { ConnectPanel, ErrorNotice, Loading, PageHeader, SkeletonCards, SkeletonStats } from '../components.jsx';
 import { dayMonth, dueLabel } from '../format.js';
 import { money } from '../fields.js';
 import { isInactiveDeal } from '../../lib/defaults.js';
@@ -19,17 +20,15 @@ import { useResearchSummary } from '../research.js';
 
 import DailyBrief from '../components/DailyBrief.jsx';
 import TodayGrid from '../components/TodayGrid.jsx';
-import AddBox from '../components/AddBox.jsx';
 import { PROFIT_THIS_MONTH, boxById, canShowBox } from '../../lib/todayBoxes.js';
 import { useVersion } from '../useVersion.js';
-import { cardsFor, cardsInOrder, inOrder, moveCard } from '../../lib/todayCards.js';
+import { cardsInOrder } from '../../lib/todayCards.js';
 import { useTodayCards } from '../useTodayCards.js';
 const BusinessBriefing = lazy(() => import('../components/BusinessBriefing.jsx'));
 const TodayReport = lazy(() => import('../components/TodayReport.jsx'));
 // The approvals strip loads after the first paint, not before it.
 const PendingApprovalsStrip = lazy(() => import('../components/CallsInbox.jsx').then((m) => ({ default: m.PendingApprovalsStrip })));
 
-const BRIEF = 'Do these first'; // its saved name; the heading is Requires your attention (F-405)
 const DayContext=createContext(null);
 function TodayLayout({children}) {
   const cards=useTodayCards();
@@ -61,19 +60,19 @@ export default function TodayPage() {
   const name = session.me?.user?.name?.split(' ')[0];
   const version = useVersion();
   const allPriorities=window.location.hash.split('?')[0]==='#/today/priorities';
-  const focus = session.status === 'ready' && (allPriorities || session.preferences?.todayLayout !== 'original');
+  const ready = session.status === 'ready';
   const date = new Date().toLocaleDateString('en-GB', { timeZone: 'Europe/London', weekday: 'long', day: 'numeric', month: 'long' });
   return (
     <>
       <div className="mx-auto max-w-[1180px]">
-      {focus ? <FocusHeader date={date} welcome={name ? greeting()+", "+name : greeting()} /> : <PageHeader
+      {ready ? <FocusHeader date={date} welcome={name ? greeting()+", "+name : greeting()} /> : <PageHeader
         eyebrow={`${date}${session.entity ? ` · ${session.entity.name}` : ''}`}
         title={`${greeting()}${name ? `, ${name}` : ''}.`}
         actions={<>{version && <span className="mt-4 block text-xs tabular-nums text-muted lg:hidden">v{version}</span>}
-          {session.status === 'ready' && <TodaySettings focus={false} />}</>}
+</>}
       />}
       </div>
-      {session.status === 'ready' ? <TodayLayout><Dashboard allPriorities={allPriorities} focus={focus} /></TodayLayout> : (
+      {session.status === 'ready' ? <TodayLayout><Dashboard allPriorities={allPriorities} /></TodayLayout> : (
         <div className="space-y-2.5">
           <OfflineDealSummary />
           {session.status === 'loading' ? <Loading /> : <ConnectPanel />}
@@ -86,82 +85,12 @@ export default function TodayPage() {
 /** The figures share one box, split by thin lines, like `FigureRow` on every other page. */
 const KpiRow = ({ children }) => <div className="panel overflow-hidden"><div className="-ml-px -mt-px flex flex-wrap">{children}</div></div>;
 
-// The heading folds the box away; the figure opens what it counts.
-function KpiLink({ id, href, label, name = label, value, hint, tone = 'neutral', drag }) {
-  const cards=useContext(DayContext);
-  const key=id || label; // id: a figure you added, which the cross takes off again
-  const closed=!!cards?.hidden.includes(key);
-  if (cards?.removed.includes(label)) return null;
-  const valueTone = tone === 'danger' ? 'text-rose-700' : tone === 'accent' ? 'text-brand' : 'text-ink';
-  const heading = <span className="min-w-0 truncate text-xs font-medium text-muted">{name}</span>;
-  const control = 'opacity-0 focus:opacity-100 group-hover:opacity-100';
-  return (
-    <section {...drag?.target(key)} className={cx('group relative min-w-0 grow basis-[40%] border-l border-t border-line bg-surface px-3 py-2 transition hover:bg-paper/60 sm:basis-[max(8.5rem,14.28%)]', drag?.held === key && 'bg-brand-soft opacity-60')}>
-      {cards ? (
-        <>
-          <button type="button" aria-expanded={!closed} onClick={() => cards.toggle(key)} className="flex min-h-6 w-full min-w-0 items-center gap-1 text-left [@media(hover:none)]:pr-5">
-            {closed && <Caret open={false} />}{heading}
-          </button>
-          {/* Over the end of the name while you point at it, so the name has the whole width the rest of the time. */}
-          <div className="absolute right-0.5 top-0.5 hidden sm:flex items-center rounded-md group-hover:bg-surface">
-            <IconButton icon="close" label={`${id ? 'Remove' : 'Hide'} ${name}`} onClick={() => (id ? cards.dropBox(id) : cards.remove(label))}
-              className={cx(control, '[@media(hover:none)]:opacity-60')} />
-            {drag && <IconButton icon="grip" label={`Move ${name}. Drag it, or use the arrow keys`} {...drag.handle(key, name)}
-              className={cx(control, 'cursor-grab [@media(hover:none)]:hidden')} />}
-          </div>
-        </>
-      ) : heading}
-      {!closed && <a className="block" href={href}>
-      <div className={cx('mt-0.5 truncate font-display text-xl font-semibold leading-tight tabular-nums', valueTone)}>
-        {value}
-      </div>
-      {hint && <div className="truncate text-2xs text-muted">{hint}</div>}
-      </a>}
-    </section>
-  );
-}
-
-/** The headline figures, put in any order by dragging their dotted handle. Computers only (F-570). */
-function Figures({ tiles }) {
-  const cards = useContext(DayContext);
-  const [move, setMove] = useState(null); // { id, order } while one is being dragged
-  const [said, setSaid] = useState('');
-  const idOf = (t) => t.id || t.label;
-  const shown = inOrder(tiles, move?.order || cards.figures, idOf);
-  const ids = shown.map(idOf);
-  const drag = {
-    held: move?.id,
-    handle: (id, label) => ({
-      draggable: true,
-      onDragStart: (e) => {
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/figure', id);
-        e.dataTransfer.setDragImage(e.currentTarget.closest('section'), 20, 20);
-        setMove({ id, order: ids });
-      },
-      onDragEnd: () => setMove(null),
-      onKeyDown: (e) => {
-        const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
-        if (!step) return;
-        e.preventDefault();
-        const seen = ids.filter((x) => !cards.removed.includes(x));
-        const over = seen[seen.indexOf(id) + step];
-        if (!over) return;
-        cards.setFigures(moveCard(ids, id, over));
-        setSaid(`${label} moved to place ${seen.indexOf(over) + 1} of ${seen.length}`);
-      },
-    }),
-    target: (id) => ({
-      onDragOver: (e) => { if (move) { e.preventDefault(); if (id !== move.id) setMove((m) => m && { ...m, order: moveCard(m.order, m.id, id) }); } },
-      onDrop: (e) => { if (move) { e.preventDefault(); cards.setFigures(move.order); setMove(null); } },
-    }),
-  };
-  return (
-    <div className="mt-1.5">
-      <KpiRow>{shown.map((t) => <KpiLink key={idOf(t)} {...t} drag={drag} />)}</KpiRow>
-      <p role="status" className="sr-only">{said}</p>
-    </div>
-  );
+function KpiLink({ href, label, value, hint }) {
+  return <a href={href} className="min-w-0 grow basis-[40%] border-l border-t border-line bg-surface px-3 py-2 hover:bg-paper sm:basis-1/4">
+    <span className="block text-xs text-muted">{label}</span>
+    <span className="block font-display text-xl font-semibold tabular-nums">{value}</span>
+    <span className="block text-xs text-muted">{hint}</span>
+  </a>;
 }
 
 const RUN_STATUS = {
@@ -340,27 +269,29 @@ function OfflineDealSummary() {
   );
 }
 
-function Dashboard({ focus, allPriorities }) {
+function Dashboard({ allPriorities }) {
   const [expanded, setExpanded] = useState(false);
   const cards=useContext(DayContext);
   const {day}=cards;
   const session = useSession();
   const { deals, settings } = useStore();
-  const health = session.isOwner && session.can('finance');
-  const showBriefing = health && (focus || cards.boxes.includes('tenancies:rent') || (!cards.hidden.includes('Business briefing') && !cards.removed.includes('Business briefing')));
-  const showFigures = focus || (!cards.hidden.includes('figures') && !cards.removed.includes('figures'));
-  const researchSummary = useResearchSummary(showFigures && session.canOpen('deal-inbox'));
+  const inFocus = id => inWorkspace(session.preferences?.workspaceFocus, id);
+  const reviewAllowed = session.isOwner && session.can('finance');
+  const health = reviewAllowed && inFocus('finance');
+  const showBriefing = health;
+  const showFigures = !cards.removed.includes('figures');
+  const researchSummary = useResearchSummary(showFigures && inFocus('deal-inbox') && session.canOpen('deal-inbox'));
   const filter = { ...entityFilter(session), property_id: session.property?.id };
-  const review = useLoad(()=>health ? api.get('/api/invoicing/review',filter) : null, health && 'review-'+JSON.stringify([filter,day]));
+  const review = useLoad(()=>reviewAllowed ? api.get('/api/invoicing/review',filter) : null, reviewAllowed && 'review-'+JSON.stringify([filter,day]));
   useEffect(()=>{
-    if (!health) return;
+    if (!reviewAllowed) return;
     const refresh=()=>review.reload();
     window.addEventListener('focus',refresh);
     window.addEventListener('nectar:today',refresh);
     window.addEventListener('nectar:approvals',refresh);
     const timer=setInterval(refresh,60000);
     return ()=>{clearInterval(timer);window.removeEventListener('nectar:approvals',refresh);window.removeEventListener('focus',refresh);window.removeEventListener('nectar:today',refresh);};
-  },[health,review.reload]);
+  },[reviewAllowed,review.reload]);
   const briefing = useLoad(() => showBriefing ? api.get('/api/today/briefing', filter) : null,
     showBriefing && `today-briefing-${JSON.stringify([filter, day])}`, { remember: true });
   useEffect(() => {
@@ -369,11 +300,11 @@ function Dashboard({ focus, allPriorities }) {
     return () => window.removeEventListener('nectar:today', briefing.reload);
   }, [showBriefing, briefing.reload]);
   // One request answers the whole screen; the server decides what needs attention (attention.js).
-  const data = useLoad(() => api.get('/api/today', { ...filter, view: focus ? 'focus' : undefined }), `today-${JSON.stringify([filter, day, focus])}`, { remember: true });
+  const data = useLoad(() => api.get('/api/today', { ...filter, view: 'focus' }), `today-${JSON.stringify([filter, day, 'focus'])}`, { remember: true });
   const boxIds = cards.boxes.filter((id) => boxById(id) && canShowBox(session, boxById(id)));
   // Reuse Performance's scoped snapshot. Only request a separate profit tile without a briefing.
   const useBriefProfit = showBriefing && !briefing.error && (!briefing.data || 'profit' in briefing.data);
-  const figureIds = useBriefProfit ? boxIds.filter(id => id !== 'tenancies:rent') : [PROFIT_THIS_MONTH, ...boxIds];
+  const figureIds = !inFocus('finance') ? boxIds : useBriefProfit ? boxIds.filter(id => id !== 'tenancies:rent') : [PROFIT_THIS_MONTH, ...boxIds];
   const figures = useLoad(() => showFigures && figureIds.length ? api.get('/api/today/boxes', { ...filter, ids: figureIds.join(',') }) : null, showFigures && `today-boxes-${JSON.stringify([filter, day, figureIds])}`);
   useEffect(()=>{
     const refresh = () => { if(!document.hidden) { data.reload(); figures.reload(); window.dispatchEvent(new Event('nectar:today')); } };
@@ -395,8 +326,7 @@ function Dashboard({ focus, allPriorities }) {
   const noticePanel = entries => entries.length > 0 && <section aria-label="Automation notices" className="rounded-xl border-2 border-brand bg-brand-soft p-3">
     <RecipeRuns prominent runs={[]} notices={entries.map(n => ({ ...n, next: recent.find(r => r.id === n.run_id)?.next }))} onCleared={id => data.setData(d => ({ ...d, notices: d.notices.filter(n => n.id !== id) }))} />
   </section>;
-  const prioritiesVisible=focus || (!cards.hidden.includes(BRIEF) && !cards.removed.includes(BRIEF));
-  const alerts=noticePanel(notices.filter(n=>!n.as_priority || !prioritiesVisible));
+  const alerts=noticePanel(notices.filter(n=>!n.as_priority));
   const flagged = noticePanel(notices.filter(n=>n.as_priority));
   const priorities = (flagged || review.error || review.data?.drafts?.length) ? <>
     {flagged}<ErrorNotice error={review.error} onRetry={review.reload}/>
@@ -416,7 +346,7 @@ function Dashboard({ focus, allPriorities }) {
     { page: 'projects', label: 'Live projects', href: '#/tasks', value: String(work.live), hint: work.behind ? 'Some behind plan' : 'On plan' },
     { page: 'email', label: 'Emails waiting', href: '#/email?unread=1', value: waiting?.emails ?? '—', hint: 'Unread emails' },
     { page: 'calls', label: 'Calls', href: '#/calls?unread=1', value: waiting?.calls ?? '—', hint: 'Unread calls' },
-  ].filter((t) => session.canOpen(t.page));
+  ].filter((t) => inFocus(t.page) && session.canOpen(t.page));
   const addedTile = (id) => {
     const box = boxById(id);
     const n = figures.data?.[id];
@@ -432,39 +362,20 @@ function Dashboard({ focus, allPriorities }) {
   };
   const briefRows = <ul className="divide-y divide-line">{attention.map((i) => <DueRow key={i.key} i={i} />)}</ul>;
   const parts = {
-    figures: () => (boxIds.length > 0 || tiles.some((t) => !cards.removed.includes(t.label))) && (
-      <section>
-        <div className="flex items-center gap-1">
-        <button type="button" aria-expanded={!cards.hidden.includes('figures')} onClick={() => cards.toggle('figures')} className="flex min-h-[32px] items-center gap-2 text-left">
-          <span className="flex w-4 shrink-0 items-center justify-center"><Caret open={!cards.hidden.includes('figures')} /></span><Heading as="h2">Headline figures</Heading>
-        </button>
-        </div>
-        {!cards.hidden.includes('figures') && <Figures tiles={[...tiles, ...boxIds.map(addedTile)]} />}
-      </section>
-    ),
-    [BRIEF]: () => cards.hidden.includes(BRIEF) ? (
-      <Card section={BRIEF} title={<>Requires your attention{attention.length > 0 && <Tag tone="neutral">{attention.length}</Tag>}</>} />
-    ) : (
-      <DailyBrief notices={priorities} Card={Card} section={BRIEF} title="Requires your attention" filter={filter} count={attention.length}>
-        {briefRows}
-      </DailyBrief>
-    ),
     'From your recipes': () => <RecipeRuns runs={recent} notices={notices} onCleared={(id) => data.setData((d) => ({ ...d, notices: d.notices.filter((n) => n.id !== id) }))} />,
     'Coming up': () => (session.canOpen('projects') || items.some((i) => !i.alert)) && <TasksCard items={items.filter((i) => !i.alert)} all={session.canOpen('projects')} />,
     Calendar: () => <CalendarCard entries={coming} day={day} />,
-    'Business briefing': () => cards.hidden.includes('Business briefing')
-      ? <Card title="Business briefing" />
-      : <Suspense fallback={<SkeletonCards count={1} />}><BusinessBriefing key={`${session.entityId}:${session.propertyId}`} Card={Card} day={day} briefing={briefing} /></Suspense>,
   };
-  const all = cardsInOrder(cards, session);
-  const visible = all.filter((c) => c.added || !cards.removed.includes(c.id)).map((c) => ({ ...c, closed: cards.hidden.includes(c.id), size: reportSize(cards.widths[c.id], c.wide) }));
-  const hiddenCards = [...cardsFor(session).map((c) => ({ id: c.id, title: c.title })), ...tiles.map((t) => ({ id: t.label, title: t.label }))]
-    .filter((c) => cards.removed.includes(c.id));
-
-  const shownCards = focus ? visible.filter(c => c.added) : visible;
+  // Old layout choices now opt into extra lists on the same dashboard.
+  const extras=session.preferences?.todayLayout==='original';
+  const all=cardsInOrder(cards,session);
+  const extraList=c=>extras && (c.id==='Calendar' || (c.id==='Coming up' && session.canOpen('projects')));
+  const shownCards=all.filter(c=>c.added || (extraList(c) && !cards.removed.includes(c.id)))
+    .map(c=>({...c,closed:cards.hidden.includes(c.id),size:reportSize(cards.widths[c.id],c.wide)}));
+  const hiddenCards=[...all.filter(c=>extraList(c)||c.id==='figures'),...tiles.map(t=>({id:t.label,title:t.label}))]
+    .filter(c=>cards.removed.includes(c.id));
   const grid = (
-      <TodayGrid cards={shownCards} order={all.map((c) => c.id)} onOrder={cards.setOrder} onHide={cards.remove} onRemove={cards.dropReport} onWide={cards.setWidth}
-        tools={{ figures: <AddBox added={boxIds} onAdd={cards.addBox} /> }}>
+      <TodayGrid cards={shownCards} order={all.map((c) => c.id)} onOrder={cards.setOrder} onHide={cards.remove} onRemove={cards.dropReport} onWide={cards.setWidth}>
         {(card) => (card.added ? (
           <TodayCardFold.Provider value={{ id: card.id, closed: cards.hidden.includes(card.id), toggle: () => cards.toggle(card.id) }}>
             <NoReportMenu.Provider value><Suspense fallback={<SkeletonCards count={1} />}><TodayReport card={card} /></Suspense></NoReportMenu.Provider>
@@ -472,13 +383,12 @@ function Dashboard({ focus, allPriorities }) {
         ) : parts[card.id]())}
       </TodayGrid>
   );
-  if (focus) {
   if (allPriorities) return <div className="mx-auto max-w-3xl space-y-4">
     <a className="text-brand" href="#/">Back to Today</a>
     <DailyBrief expanded notices={priorities} focus Card={BaseCard} title="All priorities" filter={filter} count={attention.length}>{briefRows}</DailyBrief>
   </div>;
     const automation = data.data.automation;
-    const needsAutomation = automation && (automation.next || notices.length || recent.some(r=>r.status==='failed'));
+    const needsAutomation = automation && (automation.next || notices.length || recent.length);
     const check=briefing.data?.rent?.checks?.[0];
     const summary=briefing.data?.rent?.incomplete?'Check the FreeAgent sync before acting on rent figures.':
       check ? [check.property,check.why||check.status].filter(Boolean).join(' · '):
@@ -488,7 +398,7 @@ function Dashboard({ focus, allPriorities }) {
     return <div className="mx-auto max-w-[1180px] space-y-3 sm:space-y-4">
       <ErrorNotice error={data.error} />
       {alerts}
-      <FocusFigures added={boxIds} cards={cards} previous={briefing.data?.cashflow?.months?.at(-2)} tiles={[...tiles, ...boxIds.map(addedTile)]} work={work} scoped={!!session.entity} />
+      {showFigures && <FocusFigures added={boxIds} cards={cards} previous={briefing.data?.cashflow?.months?.at(-2)} tiles={[...tiles, ...boxIds.map(addedTile)]} work={work} scoped={!!session.entity} />}
       {summary && <div className="panel flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
         <TextButton onClick={()=>window.dispatchEvent(new CustomEvent('nectar:ask',{detail:'Help me decide what to do next. '+summary}))}>Ask Maestro</TextButton>
         <span className="min-w-0 flex-1 truncate">{summary}</span>
@@ -516,21 +426,6 @@ function Dashboard({ focus, allPriorities }) {
       </Suspense>}
 
       {!!shownCards.length && grid}
-    </div>;
-  }
-  return (
-    <div className="flat-cards mx-auto max-w-[1180px] space-y-3 sm:space-y-4">
-      {alerts}
-      {session.isOwner && <Suspense fallback={null}><PendingApprovalsStrip bank={review.data?.bank} refreshBank={review.reload} cards={cards} onChanged={data.reload} /></Suspense>}
-      <ErrorNotice error={data.error} onRetry={data.reload} />
-      {grid}
       <HiddenReports reports={hiddenCards} onShow={cards.show} />
-
-      {session.entity && (
-        <p className="text-xs text-muted">
-          Showing <EntityChip id={session.entity.id} /> only. Pick Household to see everything.
-        </p>
-      )}
-    </div>
-  );
+    </div>;
 }

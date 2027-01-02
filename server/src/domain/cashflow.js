@@ -89,34 +89,63 @@ export function forecast({ from, months = 12, startCash = 0, reserveTarget = 0, 
 }
 
 /** Load an entity's data and run the base case and the stress case. */
-export async function forecastFor(db, entityId, { from, months = 12, stress: overrides = {}, position } = {}) {
+export async function forecastFor(db, entityId, options = {}) {
+  return (await forecastsFor(db, [entityId], options))[0];
+}
+
+// One request-scoped snapshot for the authorised entities, including both scenarios.
+export async function forecastsFor(db, entityIds, { from, months = 12, stress: overrides = {}, positions } = {}) {
+  if (!entityIds.length) return [];
   const settings = await latestSettings(db, from);
   const cfg = settings.cashflow || {};
-  const entity = (await db.query('SELECT * FROM entities WHERE id = $1', [entityId])).rows[0];
-  const properties = (await db.query("SELECT id, name, purchase_price FROM properties WHERE entity_id = $1 AND status <> 'sold'", [entityId])).rows;
-  const ids = properties.map((p) => p.id);
-  const tenancies = ids.length ? (await db.query("SELECT * FROM tenancies WHERE property_id = ANY($1) AND status <> 'ended'", [ids])).rows : [];
-  const loans = (await db.query('SELECT * FROM loans WHERE entity_id = $1 AND (property_id IS NULL OR property_id=ANY($2))', [entityId,ids])).rows;
-  const insurance = (await db.query('SELECT * FROM insurance_policies WHERE entity_id = $1 AND (property_id IS NULL OR property_id=ANY($2))', [entityId,ids])).rows;
-  const licences = ids.length ? (await db.query(`SELECT c.* FROM compliance_items c WHERE c.property_id = ANY($1) AND c.area_id IS NOT NULL AND ${certificateCounts('c')}`, [ids])).rows
-    .map((c) => licenceCost(c, settings.area_rules, from)).filter(Boolean) : [];
-  const funds = position || (await cashPositions(db, [entity])).get(entityId);
-  const startCash = funds.cash ?? 0;
-  // Valued today, as everywhere else, even when the forecast starts at the beginning of the month.
-  const values = await valuesOn(db, properties, from > today() ? from : today());
-  const { reserve: reserveTarget, unknown } = ownerReserve(settings.reserves, properties.map((p) => ({ ...p, value: values.get(p.id).value })));
-  const stress = { ...(cfg.stress || {}), ...overrides };
-  const input = { from, months, startCash, reserveTarget, properties, tenancies, loans, insurance, licences, cfg, agentFeePercent: Number(settings.letting_agent_fee?.percentOfRent) || 0 };
-  const missing = [...funds.cashMissing];
-  for (const p of properties) if (!tenancies.some((t) => t.property_id === p.id)) missing.push(`${p.name}: no tenancy recorded, so no rent is counted`);
-  for (const name of unknown) missing.push(`${name}: no value recorded, so no reserve is held back for it`);
-  for (const l of loans) if (!l.balance || l.rate == null) missing.push(`${l.lender}: balance or rate missing`);
-  return {
-    entity_id: entityId, name: entity.name, kind: entity.kind,
-    startCash, cashKnown: funds.cash != null, cashSource: funds.cashSource, cashOn: funds.cashOn,
-    reserveTarget, stress,
-    base: forecast(input),
-    stressed: forecast({ ...input, stress }),
-    missing,
+  const entities = (await db.query('SELECT * FROM entities WHERE id = ANY($1)', [entityIds])).rows;
+  const all = (await db.query("SELECT id, entity_id, name, purchase_price FROM properties WHERE entity_id = ANY($1) AND status <> 'sold'", [entityIds])).rows;
+  const ids = all.map(p => p.id);
+  const leases = ids.length ? (await db.query("SELECT * FROM tenancies WHERE property_id = ANY($1) AND status <> 'ended'", [ids])).rows : [];
+  const debts = (await db.query('SELECT * FROM loans WHERE entity_id = ANY($1) AND (property_id IS NULL OR property_id=ANY($2))', [entityIds,ids])).rows;
+  const policies = (await db.query('SELECT * FROM insurance_policies WHERE entity_id = ANY($1) AND (property_id IS NULL OR property_id=ANY($2))', [entityIds,ids])).rows;
+  const items = ids.length ? (await db.query(`SELECT c.* FROM compliance_items c WHERE c.property_id = ANY($1) AND c.area_id IS NOT NULL AND ${certificateCounts('c')}`, [ids])).rows : [];
+  const balances = positions ?? await cashPositions(db, entities);
+  const values = await valuesOn(db, all, from > today() ? from : today());
+  const byId = new Map(entities.map(e => [e.id,e]));
+  const grouped = (rows,key) => {
+    const groups = new Map();
+    for(const row of rows) {
+      if(!groups.has(row[key])) groups.set(row[key],[]);
+      groups.get(row[key]).push(row);
+    }
+    return id => groups.get(id) || [];
   };
+  const propertiesOf = grouped(all,'entity_id');
+  const loansOf = grouped(debts,'entity_id');
+  const insuranceOf = grouped(policies,'entity_id');
+  const tenantsOf = grouped(leases,'property_id');
+  const itemsOf = grouped(items,'property_id');
+  return entityIds.filter(id => byId.has(id)).map(entityId => {
+    const entity = byId.get(entityId);
+    const properties = propertiesOf(entityId);
+    const owned = new Set(properties.map(p=>p.id));
+    const belongs = row => row.property_id == null || owned.has(row.property_id);
+    const loans = loansOf(entityId).filter(belongs);
+    const insurance = insuranceOf(entityId).filter(belongs);
+    const tenancies = properties.flatMap(p=>tenantsOf(p.id));
+    const licences = properties.flatMap(p=>itemsOf(p.id)).map(c=>licenceCost(c,settings.area_rules,from)).filter(Boolean);
+    const funds = balances.get(entityId);
+    const startCash = funds.cash ?? 0;
+    const { reserve: reserveTarget, unknown } = ownerReserve(settings.reserves, properties.map((p) => ({ ...p, value: values.get(p.id).value })));
+    const stress = { ...(cfg.stress || {}), ...overrides };
+    const input = { from, months, startCash, reserveTarget, properties, tenancies, loans, insurance, licences, cfg, agentFeePercent: Number(settings.letting_agent_fee?.percentOfRent) || 0 };
+    const missing = [...funds.cashMissing];
+    for (const p of properties) if (!tenantsOf(p.id).length) missing.push(`${p.name}: no tenancy recorded, so no rent is counted`);
+    for (const name of unknown) missing.push(`${name}: no value recorded, so no reserve is held back for it`);
+    for (const l of loans) if (!l.balance || l.rate == null) missing.push(`${l.lender}: balance or rate missing`);
+    return {
+      entity_id: entityId, name: entity.name, kind: entity.kind,
+      startCash, cashKnown: funds.cash != null, cashSource: funds.cashSource, cashOn: funds.cashOn,
+      reserveTarget, stress,
+      base: forecast(input),
+      stressed: forecast({ ...input, stress }),
+      missing,
+    };
+  });
 }

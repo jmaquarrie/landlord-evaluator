@@ -1,5 +1,4 @@
-import ObjectActions from './ObjectActions.jsx';
-import EventLink from './EventLink.jsx';
+import RecordActions from './RecordActions.jsx';
 import StageInput from './StageInput.jsx';
 import { projectStages, stageMatches } from '../../lib/projectStages.js';
 // Shared popup modal for creating and editing tasks across TasksPage, ProjectPage,
@@ -169,14 +168,14 @@ export default function TaskEditorModal({
     <FormModal open={!asking} owner={{ value: form.owner_user_id, onChange: (v) => set({ owner_user_id: v }) }} title={task.id ? 'Task details' : form.parent_id ? 'New subtask' : 'New task'} onClose={close}
       save={save} busy={busy} error={error} canWrite={canWrite} needs={!form.name.trim() && 'a name'}
       left={task.id && (canWrite || isOwner) && (
-        <ObjectActions>
+        <RecordActions type="task" record={task} canWrite={canWrite}
+          last={<>
+            <ActivityButton type="task" id={task.id} />
+            {canWrite && onDelete && <Button variant="danger" disabled={busy} onClick={remove}>Delete</Button>}
+          </>}>
           {isOwner && <Button disabled={busy} onClick={() => window.dispatchEvent(new CustomEvent('nectar:ask-task', { detail: task.id }))}>Ask AI</Button>}
-          <EventLink/>
           {isOwner && onOneShot && <Button disabled={busy} onClick={() => { close(); onOneShot(); }}>Enrol in a one-shot</Button>}
-          <hr />
-          <ActivityButton type="task" id={task.id} />
-          {canWrite && onDelete && <Button variant="danger" disabled={busy} onClick={remove}>Delete</Button>}
-        </ObjectActions>
+        </RecordActions>
       )}>
       <fieldset disabled={busy || !canWrite} className="min-w-0 space-y-3">
         <TextInput autoFocus label="Task name" placeholder="What needs doing?" {...field('name')} />

@@ -1,3 +1,4 @@
+import { WorkspaceSetup } from './WorkspaceSetup.jsx';
 import { BookLines } from './Behind.jsx';
 import AddBox from './AddBox.jsx';
 import { useState } from 'react';
@@ -9,8 +10,16 @@ import { money } from '../fields.js';
 import EventLink from './EventLink.jsx';
 import { OwnerMark } from './RecordOwner.jsx';
 
-export function TodaySettings({ focus }) {
+export function TodaySettings() {
   const session = useSession();
+  const [setup, setSetup] = useState(() => {
+    try { return !!session.me?.user?.id && sessionStorage.getItem('nectar:welcome') === session.me.user.id; }
+    catch { return false; }
+  });
+  function closeSetup() {
+    setSetup(false);
+    try { sessionStorage.removeItem('nectar:welcome'); } catch { /* optional */ }
+  }
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   async function select(layout) {
@@ -27,13 +36,15 @@ export function TodaySettings({ focus }) {
   return (
     <>
       <ErrorNotice error={error} />
+      {setup && <WorkspaceSetup onClose={closeSetup} />}
       <ActionsMenu
         label="Today settings"
         icon="settings"
         disabled={saving}
         items={[
-          { label: 'Focus view', icon: 'cards', selected: focus, onClick: () => select('focus') },
-          { label: 'Original view', icon: 'table', selected: !focus, onClick: () => select('original') },
+          { label: 'Personalise workspace', icon: 'settings', onClick: () => setSetup(true) },
+          { label: 'Separate task and calendar lists', icon: 'table', selected: session.preferences?.todayLayout === 'original',
+            onClick: () => select(session.preferences?.todayLayout === 'original' ? 'focus' : 'original') },
         ]}
       />
     </>
@@ -67,7 +78,7 @@ export function FocusHeader({ date, welcome }) {
         />
       </div>
       <div className="ml-auto flex items-center md:ml-0">
-        <TodaySettings focus />
+        <TodaySettings />
       </div>
     </div>
   );

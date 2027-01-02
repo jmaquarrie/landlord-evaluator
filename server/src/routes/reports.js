@@ -18,7 +18,7 @@ import { balanceSheet, mtdPack, profitAndLoss, taxYearOf, vacancyReport } from '
 import { rentPosition } from '../domain/financePosition.js';
 import { today } from '../domain/ids.js';
 import { accessOf } from './records.js';
-import { forecastFor } from '../domain/cashflow.js';
+import { forecastsFor } from '../domain/cashflow.js';
 import { performance } from '../domain/performance.js';
 import { netWorth } from '../domain/networth.js';
 import { projectCosts } from '../domain/capital.js';
@@ -140,9 +140,7 @@ export default async function reportRoutes(app, { db }) {
     if (req.query.stressFixed !== undefined) stress.stressFixed = req.query.stressFixed === 'true';
     let ids = req.query.entity_id ? [String(req.query.entity_id)] : (await db.query('SELECT id FROM entities WHERE archived_at IS NULL ORDER BY name')).rows.map((r) => r.id);
     if (!access.isOwner) ids = ids.filter((id) => access.read.has(id));
-    const out = [];
-    for (const id of ids) out.push(await forecastFor(db, id, { from: today(), months, stress }));
-    return out;
+    return forecastsFor(db, ids, { from: today(), months, stress });
   });
 
   // Value, debt and equity on a date (default today). Members: their entities, no per-person view.

@@ -28,7 +28,7 @@ test('Focus keeps priorities available with no approvals', async ({ page, open }
 
 test.describe('Account layout', () => {
   test.use({ signedInAs: 'managerCookie' });
-  test('Focus and Original views persist through reload and support the same settings button', async ({ page, open }) => {
+  test('Extra lists persist without losing the main schedule', async ({ page, open }) => {
     const errors = await open('/');
     const settings = page.getByRole('button', { name: 'Today settings' });
     const focus = page.getByRole('heading', { name: 'Today’s schedule' });
@@ -39,14 +39,14 @@ test.describe('Account layout', () => {
       await page.getByRole('menuitem', { name, exact: true }).click();
     };
     try {
-      await choose('Original view');
-      await expect(page.getByText('Headline figures', { exact: true })).toBeVisible();
+      await choose('Separate task and calendar lists');
+      const tasks = page.getByRole('link', {name:'All tasks',exact:true});
+      await expect(tasks).toBeVisible();
       await page.reload();
-      await expect(page.getByText('Headline figures', { exact: true })).toBeVisible();
-      await expect(focus).toBeHidden();
-      await choose('Focus view');
+      await expect(tasks).toBeVisible();
       await expect(focus).toBeVisible();
-      await page.reload();
+      await choose('Separate task and calendar lists');
+      await expect(tasks).toBeHidden();
       await expect(focus).toBeVisible();
       expect(errors).toEqual([]);
     } finally {
@@ -83,5 +83,20 @@ test('Focus shows booked rent and signed profit by entity', async ({ page, open 
   await expect(page.getByText('Rent received by entity')).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Expand message'})).toHaveCount(0);
   await expect(page.getByRole('heading',{name:/Good (morning|afternoon|evening)/i})).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('workspace focus filters Today and can be reset', async ({page, open}) => {
+  await page.route('**/api/auth/preferences', route => route.fulfill({json:{preferences:route.request().postDataJSON()}}));
+  const errors = await open('/');
+  const health = page.getByRole('heading', { name: 'Portfolio health' });
+  await expect(health).toBeVisible();
+  for (const label of ['Manage refurbishments','Everything']) {
+    await page.getByRole('button',{name:'Today settings'}).click();
+    await page.getByRole('menuitem',{name:'Personalise workspace'}).click();
+    await page.getByText(label,{exact:true}).last().click();
+    await page.getByRole('button',{name:'Save workspace'}).click();
+    await expect(health).toHaveCount(label === 'Everything' ? 1 : 0);
+  }
   expect(errors).toEqual([]);
 });
