@@ -280,7 +280,7 @@ function Dashboard({ allPriorities }) {
   const daily=useLoad(()=>session.isOwner?api.get('/api/maestro/brief'):null,session.isOwner&&'today-maestro-'+day);
   const snapshot=daily.data?.snapshot;
   const headline=snapshot?.created_at&&calendarDay(Date.parse(snapshot.created_at))===day&&!session.entity&&!session.property
-    ? snapshot.summary?.trim().split(/(?<=[.!?])\s+/).slice(0,2).join(' ') : '';
+    ? (snapshot.headline?.trim() || snapshot.summary?.trim().split(/(?<=[.!?])\s+/)[0] || '') : '';
   const reviewAllowed = session.isOwner && session.can('finance');
   const health = reviewAllowed && inFocus('finance');
   const showBriefing = health;
@@ -403,10 +403,9 @@ function Dashboard({ allPriorities }) {
       <ErrorNotice error={data.error} />
       {alerts}
       {showFigures && <FocusFigures added={boxIds} cards={cards} previous={briefing.data?.cashflow?.months?.at(-2)} tiles={[...tiles, ...boxIds.map(addedTile)]} work={work} scoped={!!session.entity} />}
-      {summary && <div className="panel flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
-        <MaestroPortrait/><TextButton onClick={()=>window.dispatchEvent(new CustomEvent('nectar:ask',{detail:'Help me decide what to do next. '+summary}))}>Ask Maestro</TextButton>
-        <span className="min-w-0 flex-1 break-words">{summary}</span>
-        <TextButton href={check||briefing.data?.rent?.incomplete?'#/finance/rent-ledger':attention.length?'#/today/priorities':'#/viewings'}>Review</TextButton>
+      {summary && <div className="panel flex items-center gap-2.5 px-3 py-2 text-sm">
+        <MaestroPortrait />
+        <span className="min-w-0 flex-1 truncate text-ink" title={summary}>{summary}</span>
       </div>}
       <div className="report-grid report-focus">
         <FocusReport id="focus:priorities" title="Priorities" columns={scheduled ? 8 : 12} cards={cards}>
