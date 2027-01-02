@@ -367,7 +367,7 @@ export function RecordFiles({
       {canWrite && (
         <div className={"mt-2 grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-1.5"}>
           {add('upload', 'clip', 'Upload', () => uploadRef.current?.click())}
-          {session.isAdmin && add('drive', 'external', 'Google Drive', fromDrive)}
+          {session.isAdmin && drive.data?.connected && add('drive', 'external', 'Google Drive', fromDrive)}
           {add('link', 'link', 'Add link', () => setDialog('link'))}
           {add('photo', 'camera', 'Take photo', () => photoRef.current?.click())}
           <input ref={uploadRef} type="file" multiple className="hidden" onChange={(e) => { upload([...e.target.files]); e.target.value = ''; }} />

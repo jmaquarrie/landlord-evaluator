@@ -125,7 +125,7 @@ export default function MaestroSettingsCard() {
       info="Pulls updates across properties, letting agents, rent, compliance and tasks"
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          <Button disabled={saving || playing} onClick={() => window.dispatchEvent(new Event('nectar:voice-maestro'))}>Open voice</Button>
+          {/* Voice UI disabled until ready for prime time */}
           <RefreshButton label="Refresh brief now" busy={refreshing} onClick={refreshNow} />
         </div>
       }

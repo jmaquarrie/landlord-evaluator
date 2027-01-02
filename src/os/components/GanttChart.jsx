@@ -1081,7 +1081,13 @@ export default function GanttChart({
                       <span className="w-4 text-center text-muted" aria-hidden="true">
                         <Caret open={!collapsedGroups.has(row.project.id)} />
                       </span>
-                      <span className="truncate">{row.project.name}</span>
+                      <a
+                        href={`#/project/${encodeURIComponent(row.project.id)}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="truncate hover:text-brand hover:underline"
+                      >
+                        {row.project.name}
+                      </a>
                       <Tag tone="neutral" className="ml-auto shrink-0 tabular-nums">
                         {row.count}
                       </Tag>

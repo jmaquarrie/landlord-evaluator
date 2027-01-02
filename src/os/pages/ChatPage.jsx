@@ -849,7 +849,7 @@ function ContextChat({ hideOnPhone, canOpenAsk, sidebarCollapsed = false }) {
 
               </div>
               <div className="flex shrink-0 items-center gap-1">
-                <IconButton icon="mic" label="Talk to Property Maestro" onClick={() => window.dispatchEvent(new Event('nectar:voice-maestro'))} />
+                {/* Voice UI disabled until ready for prime time */}
                 {convo && <Button onClick={() => setConvo(null)}>New</Button>}
                 {canOpenAsk && <IconButton icon="clip" label="Documents" onClick={() => { setOpen(false); window.location.hash = '#/ask'; }} />}
                 <IconButton icon="external" label="Full page" onClick={() => { setOpen(false); window.location.hash = convo ? `#/chat/${convo}` : '#/chat'; }} />

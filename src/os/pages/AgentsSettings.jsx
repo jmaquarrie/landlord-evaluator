@@ -1,4 +1,5 @@
 // Automations > Agents: named agents built on your Hermes profiles, used by Chat, research and recipes.
+import MaestroPortrait from '../components/MaestroPortrait.jsx';
 import { useState } from 'react';
 import { Button, Card, Notice, Select, TextInput, Tag, cx, Heading, TextBox, Glyph, TextButton, RefreshButton } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
@@ -277,7 +278,7 @@ export default function AgentsSettings() {
           </Card>
           <div className="grid gap-4 lg:grid-cols-2">
 
-            {!archived && <Card><Heading as="h3">Property Maestro</Heading><p className="mb-3 text-sm text-muted">Default agent</p><a className="text-brand" href="#/settings/ai">Edit settings</a></Card>}
+            {!archived && <Card><div className="flex items-center gap-2"><MaestroPortrait /><Heading as="h3">Property Maestro</Heading></div><p className="mb-3 mt-1 text-sm text-muted">Default agent</p><a className="text-brand" href="#/settings/ai">Edit settings</a></Card>}
             {rows
               .filter((r) => r.archived === archived)
               .map((row) => (
