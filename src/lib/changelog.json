@@ -1,5 +1,10 @@
 [
   {
+    "number": 238,
+    "mergedAt": "2027-01-02T15:01:46Z",
+    "title": "Rebuild Global Inbox with Email-style split pane for all comms"
+  },
+  {
     "number": 239,
     "mergedAt": "2027-01-02T15:01:32Z",
     "title": "Add weak ETag and 304 Not Modified caching for GET /api/* responses"
