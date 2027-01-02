@@ -63,3 +63,29 @@ test('SMS detail opens the contact editor and sends once via the selected line',
   expect(requests).toEqual([expect.objectContaining({text:'Thank you',from:'+441632960000'})]);
   expect(errors).toEqual([]);
 });
+
+test('Inbox keeps the email in context and offers contact importance',async({page,open})=>{
+  const errors=await open('/inbox');
+  await page.locator('main a[href^="#/inbox/email/"]').filter({hasText:'EICR for 12 Sample Street'}).first().click();
+  await expect(page).toHaveURL(/#\/inbox\/email\//);
+  await expect(page.getByRole('button',{name:'Mark contact important'}).first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('New SMS confirms the selected contact and line before sending',async({page,open})=>{
+  const sent=[];
+  await page.route('**/api/settings/direct-calls',route=>route.fulfill({json:{fromNumber:'+441632960000',hasKey:true}}));
+  await page.route('**/api/calls/new-sms',route=>{
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({json:{status:'rejected'}});
+  });
+  const errors=await open('/calls');
+  await page.getByRole('button',{name:'New SMS',exact:true}).first().click();
+  const dialog=page.getByRole('dialog',{name:'New SMS'});
+  await dialog.getByRole('button',{name:/^Priya Agent/}).click();
+  await dialog.getByLabel('Message',{exact:true}).fill('Hello');
+  await dialog.getByRole('button',{name:'Send SMS'}).click();
+  await expect(dialog).toContainText('Telnyx rejected');
+  expect(sent).toEqual([expect.objectContaining({text:'Hello',phone:'+441253000001',from:'+441632960000'})]);
+  expect(errors).toEqual([]);
+});

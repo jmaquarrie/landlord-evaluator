@@ -126,6 +126,7 @@ function DealCard({ deal, a, move, highlight }) {
           className="line-clamp-2 text-sm font-semibold leading-snug text-ink hover:underline"
         >
           {deal.address}
+          {deal.awaitingViewing&&<span className="block text-xs font-medium text-brand">Awaiting viewing booking</span>}
         </a>
         {!thumb && <ScoreRing score={a.score} needsAppraisal={a.needsAppraisal} />}
       </div>

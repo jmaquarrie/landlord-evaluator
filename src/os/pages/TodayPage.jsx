@@ -1,3 +1,4 @@
+import MaestroPortrait from '../components/MaestroPortrait.jsx';
 import { watchFallback } from '../refreshFallback.js';
 import { Automations, FocusFigures, FocusHeader, Health, Schedule, ScheduleList } from '../components/TodayFocus.jsx';
 import HiddenReports from '../components/HiddenReports.jsx';
@@ -276,6 +277,10 @@ function Dashboard({ allPriorities }) {
   const session = useSession();
   const { deals, settings } = useStore();
   const inFocus = id => inWorkspace(session.preferences?.workspaceFocus, id);
+  const daily=useLoad(()=>session.isOwner?api.get('/api/maestro/brief'):null,session.isOwner&&'today-maestro-'+day);
+  const snapshot=daily.data?.snapshot;
+  const headline=snapshot?.created_at&&calendarDay(Date.parse(snapshot.created_at))===day&&!session.entity&&!session.property
+    ? snapshot.summary?.trim().split(/(?<=[.!?])\s+/).slice(0,2).join(' ') : '';
   const reviewAllowed = session.isOwner && session.can('finance');
   const health = reviewAllowed && inFocus('finance');
   const showBriefing = health;
@@ -360,7 +365,6 @@ function Dashboard({ allPriorities }) {
       hint: figures.error ? 'Couldn’t load' : n === null ? 'Not counted for one owner' : box.hint,
     };
   };
-  const briefRows = <ul className="divide-y divide-line">{attention.map((i) => <DueRow key={i.key} i={i} />)}</ul>;
   const parts = {
     'From your recipes': () => <RecipeRuns runs={recent} notices={notices} onCleared={(id) => data.setData((d) => ({ ...d, notices: d.notices.filter((n) => n.id !== id) }))} />,
     'Coming up': () => (session.canOpen('projects') || items.some((i) => !i.alert)) && <TasksCard items={items.filter((i) => !i.alert)} all={session.canOpen('projects')} />,
@@ -375,7 +379,7 @@ function Dashboard({ allPriorities }) {
   const hiddenCards=[...all.filter(c=>extraList(c)||c.id==='figures'),...tiles.map(t=>({id:t.label,title:t.label}))]
     .filter(c=>cards.removed.includes(c.id));
   const grid = (
-      <TodayGrid cards={shownCards} order={all.map((c) => c.id)} onOrder={cards.setOrder} onHide={cards.remove} onRemove={cards.dropReport} onWide={cards.setWidth}>
+      <TodayGrid cards={shownCards} order={all.map((c) => c.id)} onHide={cards.remove} onRemove={cards.dropReport} onWide={cards.setWidth}>
         {(card) => (card.added ? (
           <TodayCardFold.Provider value={{ id: card.id, closed: cards.hidden.includes(card.id), toggle: () => cards.toggle(card.id) }}>
             <NoReportMenu.Provider value><Suspense fallback={<SkeletonCards count={1} />}><TodayReport card={card} /></Suspense></NoReportMenu.Provider>
@@ -385,30 +389,30 @@ function Dashboard({ allPriorities }) {
   );
   if (allPriorities) return <div className="mx-auto max-w-3xl space-y-4">
     <a className="text-brand" href="#/">Back to Today</a>
-    <DailyBrief expanded notices={priorities} focus Card={BaseCard} title="All priorities" filter={filter} count={attention.length}>{briefRows}</DailyBrief>
+    <DailyBrief expanded notices={priorities} focus Card={BaseCard} title="All priorities" filter={filter} count={attention.length}/>
   </div>;
     const automation = data.data.automation;
     const needsAutomation = automation && (automation.next || notices.length || recent.length);
     const check=briefing.data?.rent?.checks?.[0];
-    const summary=briefing.data?.rent?.incomplete?'Check the FreeAgent sync before acting on rent figures.':
+    const summary=headline||(briefing.data?.rent?.incomplete?'Check the FreeAgent sync before acting on rent figures.':
       check ? [check.property,check.why||check.status].filter(Boolean).join(' · '):
       attention.length ? attention.length+' priorit'+(attention.length===1?'y needs':'ies need')+' review.':
-      coming.length ? 'Next on your schedule: '+(coming[0].title||coming[0].name||'Open calendar') : null;
+      coming.length ? 'Next on your schedule: '+(coming[0].title||coming[0].name||'Open calendar') : 'You have no urgent items to review today.');
     const scheduled = session.canOpen('projects') || (session.isOwner && session.can('calendar'));
     return <div className="mx-auto max-w-[1180px] space-y-3 sm:space-y-4">
       <ErrorNotice error={data.error} />
       {alerts}
       {showFigures && <FocusFigures added={boxIds} cards={cards} previous={briefing.data?.cashflow?.months?.at(-2)} tiles={[...tiles, ...boxIds.map(addedTile)]} work={work} scoped={!!session.entity} />}
       {summary && <div className="panel flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
-        <TextButton onClick={()=>window.dispatchEvent(new CustomEvent('nectar:ask',{detail:'Help me decide what to do next. '+summary}))}>Ask Maestro</TextButton>
-        <span className="min-w-0 flex-1 truncate">{summary}</span>
+        <MaestroPortrait/><TextButton onClick={()=>window.dispatchEvent(new CustomEvent('nectar:ask',{detail:'Help me decide what to do next. '+summary}))}>Ask Maestro</TextButton>
+        <span className="min-w-0 flex-1 break-words">{summary}</span>
         <TextButton href={check||briefing.data?.rent?.incomplete?'#/finance/rent-ledger':attention.length?'#/today/priorities':'#/viewings'}>Review</TextButton>
       </div>}
       <div className="report-grid report-focus">
         <FocusReport id="focus:priorities" title="Priorities" columns={scheduled ? 8 : 12} cards={cards}>
           <section className="panel min-w-0 p-3 sm:p-4">
             {session.isOwner && <Suspense fallback={<Loading />}><PendingApprovalsStrip bank={review.data?.bank} refreshBank={review.reload} focus onChanged={data.reload} /></Suspense>}
-            <DailyBrief notices={priorities} focus Card={BaseCard} title="Priorities" filter={filter} count={attention.length}>{briefRows}</DailyBrief>
+            <DailyBrief notices={priorities} focus Card={BaseCard} title="Priorities" filter={filter} count={attention.length}/>
           </section>
         </FocusReport>
         {scheduled && <FocusReport id="focus:schedule" title="Schedule" columns={4} cards={cards}>

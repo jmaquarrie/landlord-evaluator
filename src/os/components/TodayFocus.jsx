@@ -56,7 +56,7 @@ export function FocusHeader({ date, welcome }) {
   const properties = s.properties.filter((p) => !s.entity || p.entity_id === s.entity.id);
   return (
     <div className="mx-auto max-w-[1180px] mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
-      <div className="flex flex-wrap items-baseline gap-x-3">
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-3">
         <Heading as="h1" size="page">{welcome}</Heading>
         <span className="text-sm text-muted">{date}</span>
       </div>
@@ -194,7 +194,7 @@ export function FocusFigures({ tiles, work, scoped, previous, added, cards }) {
 
 function PanelTitle({ title, href, link }) {
   return (
-    <div className="mb-3 flex items-center justify-between gap-2">
+    <div className="report-panel-heading mb-3 flex items-center justify-between gap-2">
       <Heading as="h2">{title}</Heading>
       {href && (
         <TextButton href={href}>

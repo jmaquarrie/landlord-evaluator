@@ -80,7 +80,7 @@ function watchGrid(grid) {
   };
 }
 
-export default function ResizeCorner({ box, title, size, onWide }) {
+export default function ResizeCorner({ box, title, size, onWide, moveOnly=false }) {
   useEffect(()=>watchGrid(box.current?.closest('.report-grid')),[box,size.x,size.y,size.moved,size.columns,size.rows]);
   const place=(x,y)=>onWide({...size,x:Math.min(12-size.columns,Math.max(0,x)),y:Math.min(500,Math.max(0,y)),moved:Date.now()});
   function position() {
@@ -94,18 +94,41 @@ export default function ResizeCorner({ box, title, size, onWide }) {
     if(e.button || !e.isPrimary) return;
     e.stopPropagation();
     e.preventDefault();
-    const start=position();
-    const node=e.currentTarget;
-    node.setPointerCapture(e.pointerId);
-    const update=ev=>{
-      const dx=ev.clientX-e.clientX, dy=ev.clientY-e.clientY;
-      node.style.transform='translate('+dx+'px,'+dy+'px)';
+    const report=box.current, handle=e.currentTarget;
+    const grid=report.closest('.report-grid');
+    const rect=report.getBoundingClientRect();
+    const {step}=position();
+    const original=report.style.cssText;
+    let next;
+    const move=ev=>{
+      if(ev.pointerId!==e.pointerId)return;
+      const bounds=grid.getBoundingClientRect();
+      const left=rect.left+ev.clientX-e.clientX,top=rect.top+ev.clientY-e.clientY;
+      const x=Math.max(0,Math.min(12-size.columns,Math.round((left-bounds.left)/step)));
+      const y=Math.max(0,Math.min(500,Math.round((top-bounds.top)/ROW)));
+      next={x,y};
+      Object.assign(report.style,{transform:'translate('+(ev.clientX-e.clientX)+'px,'+(ev.clientY-e.clientY)+'px)',zIndex:'60',opacity:'0.82',pointerEvents:'none'});
+      setDrag({moving:true,left:bounds.left+x*step,top:bounds.top+y*ROW,width:rect.width,height:rect.height,x:bounds.left,gridWidth:bounds.width,step});
     };
-    node.onpointermove=update;
-    node.onlostpointercapture=()=>{node.style.transform='';node.onpointermove=node.onpointerup=node.onlostpointercapture=null;};
-    node.onpointerup=ev=>{
-      place(start.x+Math.round((ev.clientX-e.clientX)/start.step),start.y+Math.round((ev.clientY-e.clientY)/ROW));
+    const end=keep=>{
+      cleanup.current?.();
+      setDrag(null);
+      if(keep&&next)place(next.x,next.y);
     };
+    const escape=ev=>{if(ev.key==='Escape')end(false)};
+    cleanup.current=()=>{
+      cleanup.current=null;
+      document.removeEventListener('keydown',escape);
+      handle.onpointerup=handle.onpointermove=handle.onlostpointercapture=null;
+      report.style.cssText=original;
+      if(handle.hasPointerCapture(e.pointerId))handle.releasePointerCapture(e.pointerId);
+    };
+    handle.setPointerCapture(e.pointerId);
+    handle.onpointermove=move;
+    handle.onpointerup=()=>end(true);
+    handle.onlostpointercapture=()=>end(false);
+    document.addEventListener('keydown',escape);
+    move(e);
   }
   const [drag, setDrag] = useState(null);
   const [said, setSaid] = useState('');
@@ -164,7 +187,7 @@ export default function ResizeCorner({ box, title, size, onWide }) {
     };
   };
   return <>
-    <button type="button" className="report-move no-print absolute bottom-0 right-7 z-10 cursor-grab touch-none rounded-lg p-1.5 text-muted hover:bg-paper" title="Drag or use arrow keys to move. Double-click to reset." aria-label={'Move '+title}
+    <button type="button" className="report-move no-print absolute -top-1 -right-1 z-10 cursor-grab touch-none rounded-lg p-1.5 text-muted hover:bg-paper" title="Drag or use arrow keys to move. Double-click to reset." aria-label={'Move '+title}
       onPointerDown={grab} onDoubleClick={()=>onWide({columns:size.columns,rows:size.rows})}
       onKeyDown={event=>{
         const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
@@ -173,7 +196,7 @@ export default function ResizeCorner({ box, title, size, onWide }) {
         const {x,y}=position();
         place(x+d[0],y+d[1]);
       }}><Glyph name="grip" className="!h-4 !w-4" /></button>
-    <button type="button" aria-label={'Resize ' + title + '. Drag it, or use the arrow keys. Enter for auto height.'}
+    {!moveOnly&&<button type="button" aria-label={'Resize ' + title + '. Drag it, or use the arrow keys. Enter for auto height.'}
       title="Drag to resize · Double-click for auto height" onPointerDown={begin}
       onDoubleClick={() => save({...size, rows:0})}
       onKeyDown={e => {
@@ -190,13 +213,13 @@ export default function ResizeCorner({ box, title, size, onWide }) {
       }}
       className="report-grip no-print absolute bottom-0 right-0 z-10 flex h-6 w-6 cursor-nwse-resize touch-none items-end justify-end rounded-br-xl p-1 text-muted opacity-0 transition hover:text-brand focus-visible:opacity-100 group-hover/card:opacity-100 [@media(hover:none)]:opacity-60">
       <svg viewBox="0 0 12 12" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"><path d="M11 3 3 11M11 7.5 7.5 11" /></svg>
-    </button>
+    </button>}
     {drag && createPortal(<div aria-hidden="true" className="pointer-events-none fixed inset-0 z-50">
       <div className="report-guide" style={{left:drag.x,width:drag.gridWidth,backgroundSize:drag.step+'px '+ROW+'px',backgroundPosition:'0 '+drag.top+'px'}}/>
-      <div className="absolute rounded-xl border-2 border-slate-400 bg-slate-200/20" style={{left:drag.left,top:drag.top,width:drag.width,height:drag.height}}/>
-      <span className="absolute rounded-lg bg-solid px-3 py-1 text-sm font-semibold text-white" style={{left:drag.badgeX,top:drag.badgeY}}>
+      <div className="absolute rounded-xl border-2 border-dashed border-brand bg-slate-200/20" style={{left:drag.left,top:drag.top,width:drag.width,height:drag.height}}/>
+      {!drag.moving&&<span className="absolute rounded-lg bg-solid px-3 py-1 text-sm font-semibold text-white" style={{left:drag.badgeX,top:drag.badgeY}}>
         {drag.stacked ? (drag.size.rows ? drag.size.rows+' rows' : 'Auto height') : describe(drag.size)}
-      </span>
+      </span>}
     </div>,document.body)}
     <span role="status" className="sr-only">{said}</span>
   </>;

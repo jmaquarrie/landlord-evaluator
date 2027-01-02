@@ -172,6 +172,8 @@ it('accepts signed inbound SMS for the configured number once, even with browser
   expect(await ok('GET','/api/calls?media=sms&provider=vapi')).toEqual([]);
   const mixed = await ok('GET', '/api/calls?media=all&inbox=new');
   expect(mixed.some(m => m.id === 'sms-telnyx-sample-text')).toBe(true);
+  const feed=await ok('GET','/api/notifications');
+  expect(feed.items).toContainEqual(expect.objectContaining({type:'sms_new',href:'#/calls/sms-telnyx-sample-text'}));
   const path='/api/calls/sms-telnyx-sample-text';
   const reply={text:'Thank you',from:'+441632960000',requestId:'12345678-1234-4234-8234-123456789012',to:'+441111111111'};
   expect((await send('POST',path+'/reply',{...reply,text:''})).status).toBe(400);
@@ -198,4 +200,17 @@ it('matches a local number without mixing other sessions and blocks contact opt-
   const blocked=await send('POST',path+'/reply',{text:'Test',from:thread.from,requestId:'12345678-1234-4234-8234-123456789022'});
   expect(blocked.status).toBe(400);
   expect(asked).toEqual([]);
+});
+
+it('sends a new SMS only to the confirmed active contact once',async()=>{
+ await settings();
+ const c=await ok('POST','/api/contacts',{name:'New recipient',phone:'07700 900269'});
+ const body={contactId:c.id,phone:'+447700900269',from:'+441632960000',text:'Hello',requestId:'12345678-1234-4234-8234-123456789088'};
+ const url='/api/calls/new-sms';
+ expect((await send('POST',url,{...body,phone:'+447700900270'})).status).toBe(400);
+ expect(await ok('POST',url,body)).toMatchObject({status:'accepted'});
+ expect((await send('POST',url,body)).status).toBe(400);
+ expect(asked).toEqual([{from:body.from,to:body.phone,text:body.text}]);
+ await ok('PATCH','/api/contacts/'+c.id,{important:true});
+ expect((await ok('GET','/api/contacts/'+c.id)).important).toBe(true);
 });

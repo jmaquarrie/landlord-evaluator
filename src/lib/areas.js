@@ -40,7 +40,7 @@ export function canOpenPage(who, page) {
 /** The area each kind of alert belongs to. A kind that isn't here is for owners. */
 const ALERT_AREA = {
   email_urgent: 'email', email_attention: 'email', email_reminder: 'email', email_new: 'email', email_unsent: 'email',
-  whatsapp_new: 'email', call_action: 'calls', call_transcript: 'calls', call_new: 'calls',
+  whatsapp_new: 'email', call_action: 'calls', call_transcript: 'calls', call_new: 'calls', sms_new: 'calls',
   task_due: 'work', maintenance: 'work', viewing_upcoming: 'calendar', follow_up: 'contacts', compliance: 'properties',
   rental_rule: 'properties', empty_visit: 'properties', payment_missing: 'finance', statement_draft: 'finance', agent_watch: 'finance',
   scan: 'scans', recipe_attention: 'recipes', opportunity_new: 'deals',

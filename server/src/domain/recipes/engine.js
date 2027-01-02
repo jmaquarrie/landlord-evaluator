@@ -740,6 +740,7 @@ export async function listRuns(db, { status = null, recipeId = null, recordType 
           ORDER BY s.created_at DESC LIMIT 1) END AS active_step_run_id,
        (SELECT coalesce(nullif(step->>'name', ''), step->>'label') FROM recipe_versions v, jsonb_array_elements(v.snapshot->'steps') step
         WHERE v.recipe_id = r.recipe_id AND v.version = r.recipe_version AND step->>'id' = r.current_step_id LIMIT 1) AS current_step_name,
+       (rec.id IS NULL OR (rec.hidden_after IS NOT NULL AND rec.hidden_after <= now())) AS retired_recipe,
        CASE WHEN r.status = 'failed' THEN
          (SELECT s.error FROM recipe_step_runs s WHERE s.run_id = r.id AND s.error IS NOT NULL ORDER BY s.updated_at DESC LIMIT 1) END AS error
      FROM recipe_runs r

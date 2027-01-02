@@ -117,7 +117,7 @@ export const RESOURCES = {
   contacts: {
     scope: 'shared',
     table: 'contacts',
-    columns: ['priority', 'kind', 'name', 'company', 'company_id', 'email', 'phone', 'trades', 'tags', 'core_team', 'custom', 'follow_up_days', 'next_follow_up_on', 'do_not_call', 'preferred_channel', 'notes'],
+    columns: ['priority', 'kind', 'name', 'company', 'company_id', 'email', 'phone', 'trades', 'tags', 'core_team', 'custom', 'follow_up_days', 'next_follow_up_on', 'do_not_call', 'important', 'preferred_channel', 'notes'],
     softDelete: true, // DELETE archives (deleted_at); purged after settings.archive.contactDays
     json: ['custom'],
     arrays: ['trades', 'tags'],

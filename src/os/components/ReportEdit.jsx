@@ -52,13 +52,13 @@ export default function ReportEdit({ id, title, dates, onSaved }) {
   const session = useSession();
   const { filters } = useTodayCards();
   const custom = customReportId(id);
-  if (custom) return <>{filter}{session.isOwner && <IconButton icon="edit" label={`Edit ${title}`} href={`#/reports/${encodeURIComponent(custom)}`} />}</>;
+  if (custom) return <>{filter}{session.isOwner && <IconButton className="report-edit" icon="edit" label={`Edit ${title}`} href={`#/reports/${encodeURIComponent(custom)}`} />}</>;
   const owner = session.entityById[filters[id]?.entity];
   return (
     <>
       {owner && <span className="mr-1 max-w-[9rem] truncate text-2xs text-muted">{owner.name}</span>}
       {filter}
-      <IconButton icon="edit" label={`Edit ${title}`} onClick={() => setOpen(true)} />
+      <IconButton className="report-edit" icon="edit" label={`Edit ${title}`} onClick={() => setOpen(true)} />
       {open && <EditDialog id={id} title={title} onClose={() => setOpen(false)} />}
     </>
   );

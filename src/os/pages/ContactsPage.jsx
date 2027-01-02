@@ -1,4 +1,4 @@
-import { startCall } from '../components/DirectCall.jsx';
+import { startCall, newSms } from '../components/DirectCall.jsx';
 // CRM table, HubSpot style: choose columns (custom fields included), sort, filter by trade,
 // star the core team, save views, act on many rows at once.
 import EnrolRecords from '../components/EnrolRecords.jsx';
@@ -150,6 +150,7 @@ function Contacts({ initialTab = 'contacts' }) {
       canWrite && { label: 'Edit', onClick: () => setEditing(c) },
       'divider',
       { label: 'Email', hint: c.email ? '' : 'no email', disabled: !c.email, onClick: () => { window.location.href = `mailto:${c.email}`; } },
+      session.isOwner&&session.can('calls')&&{label:'New SMS',disabled:!c.phone||c.do_not_call,onClick:()=>newSms(c.id,c.phone)},
       { label: 'Call', hint: c.phone ? '' : 'no phone', disabled: !c.phone || c.do_not_call, onClick: () => { window.location.href = `tel:${c.phone}`; } },
       { label: 'Copy email', disabled: !c.email, onClick: () => navigator.clipboard?.writeText(c.email) },
       { label: 'Copy phone', disabled: !c.phone, onClick: () => navigator.clipboard?.writeText(c.phone) },
@@ -267,6 +268,7 @@ function Contacts({ initialTab = 'contacts' }) {
       canWrite && { label: 'Edit', onClick: () => setEditingCompany(co) },
       'divider',
       { label: 'Email', hint: co.email ? '' : 'no email', disabled: !co.email, onClick: () => { window.location.href = `mailto:${co.email}`; } },
+      session.isOwner&&session.can('calls')&&{label:'New SMS',disabled:!co.phone,onClick:()=>newSms('',co.phone)},
       { label: 'Call', hint: co.phone ? '' : 'no phone', disabled: !co.phone, onClick: () => { window.location.href = `tel:${co.phone}`; } },
       canWrite && 'divider',
       canWrite && { label: 'Delete', danger: true, onClick: () => deleteCompany(co) },
@@ -767,7 +769,7 @@ function Contacts({ initialTab = 'contacts' }) {
                 allRows={rows} sort={{ key: view.sort, dir: view.dir }} onSort={sortBy}
                 rowProps={(c) => ({ onContextMenu: (e) => rowMenu(e, c), className: selected.has(c.id) ? 'bg-brand-soft/40' : undefined })}
                 phone={(c) => ({ tick: picking && tick(c), lead: <Avatar name={c.name} />, title: <>{c.kind==='Tenant' && <Glyph name="home" className="inline text-brand" />}{c.name}{c.core_team && <Glyph name="star" filled className="ml-1 inline !h-3 !w-3 align-baseline" />}</>, sub: [c.kind, companyFor(c)?.name || c.company, c.do_not_call && 'Do not call'].filter(Boolean).join(' · '),
-                  actions: <>{c.phone && !c.do_not_call && <IconButton icon="phone" label={`Call ${c.name}`} href={session.isOwner&&session.can('calls')?undefined:'tel:'+c.phone} onClick={session.isOwner&&session.can('calls')?()=>startCall({contactId:c.id,name:c.name,phone:c.phone,onEnded:contacts.reload}):undefined} />}<IconButton icon="more" label={`Actions for ${c.name}`} onClick={(e) => rowMenu(e, c)} /></> })}
+                  actions: <>{session.isOwner&&session.can('calls')&&c.phone&&!c.do_not_call&&<IconButton icon="mail" label={'New SMS to '+c.name} onClick={()=>newSms(c.id)}/>}{c.phone && !c.do_not_call && <IconButton icon="phone" label={`Call ${c.name}`} href={session.isOwner&&session.can('calls')?undefined:'tel:'+c.phone} onClick={session.isOwner&&session.can('calls')?()=>startCall({contactId:c.id,name:c.name,phone:c.phone,onEnded:contacts.reload}):undefined} />}<IconButton icon="more" label={`Actions for ${c.name}`} onClick={(e) => rowMenu(e, c)} /></> })}
                 onOpen={(c) => { rememberSequence('contact', rows.map((r) => r.id)); navigate(`/contact/${c.id}`); }}
                 onPeek={(c) => setPeek({ type: 'contact', id: c.id })}
                 quickAdd={canWrite ? { label: 'New contact', onClick: () => setEditing({}) } : undefined} />

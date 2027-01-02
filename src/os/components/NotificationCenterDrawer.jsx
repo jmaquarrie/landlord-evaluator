@@ -34,7 +34,7 @@ function TypeIcon({ type, tone }) {
         <path d="m3 7 9 6 9-6" />
       </>
     );
-  } else if (type === 'whatsapp_new') {
+  } else if (type === 'sms_new' || type === 'whatsapp_new') {
     path = (
       <path d="M21 11.5a8.5 8.5 0 0 1-12.5 7.5L3 20.5l1.6-5.2A8.5 8.5 0 1 1 21 11.5Z" />
     );

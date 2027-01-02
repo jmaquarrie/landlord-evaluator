@@ -283,6 +283,20 @@ describe('phone alerts', () => {
     expect(isQuiet('13:00', { quietFrom: '09:00', quietTo: '09:00' })).toBe(false);
   });
 
+  it('pushes new SMS once without the sender or message and respects disabled SMS alerts', async()=>{
+    await addDevice(db,p.body,me);
+    await db.query('UPDATE push_devices SET created_at=$1',[at('11:00')]);
+    const inbound=id=>db.query("INSERT INTO vapi_sms (id,session_id,phone,direction,body,sent_at,inbox_state) VALUES ($1,'test','+447700900000','inbound','Private text',$2,'new')",[id,at('12:00')]);
+    await inbound('sms-test');
+    expect((await run(at('13:00'))).sent).toBe(1);
+    expect(messages()[0]).toMatchObject({title:'New SMS',href:'#/calls/sms-test',body:'Open NectarOS to read your messages.'});
+    expect((await run(at('13:01'))).sent).toBe(0);
+    const {saveNotificationSettings}=await import('../src/domain/notifications.js');
+    await saveNotificationSettings(db,{disabledTypes:['sms_new']},me);
+    await inbound('sms-another');
+    expect((await run(at('13:02'))).sent).toBe(0);
+  });
+
   it('sends an encrypted alert that gives away no names, and only once', async () => {
     const d = await addDevice(db, p.body, me);
     await cert('gas_safety', inDays(1));

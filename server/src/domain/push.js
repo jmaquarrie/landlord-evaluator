@@ -13,7 +13,7 @@ import { FULL_ACCESS } from './access.js';
 import { KIND_LABELS, briefConfig, buildBrief, sentences } from './brief.js';
 import { HttpError, badRequest, notFound } from './errors.js';
 import { newId } from './ids.js';
-import { duePhrase, userKeyOf } from './notifications.js';
+import { duePhrase, userKeyOf, getNotificationSettings } from './notifications.js';
 import { open, seal } from './secrets.js';
 import { latestSettings } from './settings.js';
 
@@ -269,6 +269,25 @@ export async function runAlerts(db, { now = new Date(), fetchImpl = fetch, log =
       }
     }
     if (quiet) continue;
+    // SMS shares the immediate-alert switch. Never put the sender or message on a lock screen.
+    const phones = mine.filter(d => d.urgent);
+    if (phones.length && who.access.isOwner && (await getNotificationSettings(db,who)).types.some(t=>t.id==='sms_new'&&t.enabled)) {
+      const since = new Date(Math.max(now.getTime()-86400000,Math.min(...phones.map(d=>Date.parse(d.created_at)))));
+      const {rows: texts}=await db.query(
+        `SELECT id,sent_at FROM vapi_sms WHERE direction='inbound' AND inbox_state='new'
+          AND sent_at > $1 AND sent_at <= $2 AND (remind_at IS NULL OR remind_at <= $2)
+          AND 'sms_new:' || id NOT IN (SELECT item_key FROM notification_dismissals WHERE user_key=$3 AND (snoozed_until IS NULL OR snoozed_until > $2))
+          AND 'sms_new:' || id NOT IN (SELECT item_key FROM push_sent WHERE user_key=$3)
+          ORDER BY sent_at DESC LIMIT 50`, [since,now,userKey]);
+      const pending=[];
+      for(const text of texts) if(await claim(db,userKey,'sms_new:'+text.id)) pending.push(text);
+      if(pending.length){
+        const targets=phones.filter(d=>Date.parse(d.created_at)<Date.parse(pending[0].sent_at));
+        const ok=await deliver(targets,()=>({title:'New SMS',body:'Open NectarOS to read your messages.',
+          href:pending.length===1?'#/calls/'+encodeURIComponent(pending[0].id):'#/calls',tag:'sms'}),'high');
+        if(!ok)await release(pending.map(t=>'sms_new:'+t.id));
+      }
+    }
     const b = await buildBrief(db, { ...who, now, quick: true });
     const fresh = { urgent: [], decisions: [], keys: [] };
     const take = async (kind, item, key) => { if (await claim(db, userKey, key)) { fresh[kind].push(item); fresh.keys.push(key); } };

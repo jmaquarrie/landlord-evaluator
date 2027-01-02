@@ -1,3 +1,4 @@
+import {newSms} from '../components/DirectCall.jsx';
 import SourceEmails from '../components/SourceEmails.jsx';
 import { safeUrl } from '../../lib/safeUrl.js';
 import {ActivityList} from '../components/Activity.jsx';
@@ -156,6 +157,7 @@ function Company({ id, address }) {
         primary={co.email && <Button href={`mailto:${co.email}`}><Glyph name="mail" />Email</Button>}
         edit={open && <Button onClick={() => setEditing(true)}>Edit details</Button>}
         last={open && <Button variant="danger" onClick={remove}>Delete</Button>}>
+            {co.phone&&session.isOwner&&session.can('calls')&&<Button onClick={()=>newSms('',co.phone)}>New SMS</Button>}
             {co.phone && <Button href={`tel:${co.phone}`}>Call</Button>}
             {websiteHref && <Button href={websiteHref} target="_blank" rel="noreferrer">Open website</Button>}
             {open && <Button onClick={() => setAttaching(true)}>Attach contact</Button>}
