@@ -4,6 +4,8 @@ test('settings release keeps approvals, spending and diagnostic data off the AI 
   const seen = [];
   page.on('request', (r) => seen.push(r.url()));
   const errors = await open('/settings/ai');
+  await expect(page.getByText('AI agents by function',{exact:true})).toHaveCount(0);
+  await page.getByRole('button',{name:'Show advanced settings'}).click();
   await expect(page.getByText('AI agents by function', { exact: true }).first()).toBeVisible();
   expect(seen.some((url) => url.includes('/api/approvals?limit=50'))).toBe(false);
   await page.getByRole('navigation', { name: 'Related settings' }).getByText('Usage and spending').click();

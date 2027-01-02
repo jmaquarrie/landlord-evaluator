@@ -19,9 +19,9 @@ describe('mobileNav helpers', () => {
     expect(DEFAULT_MOBILE_NAV).toEqual(['today', 'email', 'portfolio', 'deals']);
     expect(activeTab(DEFAULT_MOBILE_NAV, 'calls')).toBe('email');
     expect(activeTab(DEFAULT_MOBILE_NAV, 'deals')).toBe('deals');
-    expect(activeTab(DEFAULT_MOBILE_NAV, 'viewings')).toBe('email');
+    expect(activeTab(DEFAULT_MOBILE_NAV, 'viewings')).toBeNull();
     expect(activeTab(['today', 'finance'], 'finance-borrowing')).toBe('finance');
-    expect(activeTab(DEFAULT_MOBILE_NAV, 'deal-inbox')).toBe('deals');
+    expect(activeTab(DEFAULT_MOBILE_NAV, 'deal-inbox')).toBeNull();
     expect(activeTab(DEFAULT_MOBILE_NAV, 'owners')).toBe('portfolio');
     expect(activeTab(['today', 'dashboards'], 'reports')).toBe('dashboards');
     expect(activeTab(['today', 'deals', 'portfolio'], 'deals')).toBe('deals');

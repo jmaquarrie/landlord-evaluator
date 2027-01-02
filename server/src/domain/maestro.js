@@ -470,7 +470,14 @@ export async function refreshMaestroBrief(
     }
     if (ai?.url && ai?.model) {
       try {
-        const out = await chatJson({
+        // Only reuse a scheduled synthesis when all facts (including the day), model
+        // and assigned agent still match. A manual refresh always asks the provider.
+        const previous=trigger==='scheduled' && agentId ? (await db.query(
+          `SELECT synthesis FROM (SELECT facts,via,agent_id,synthesis FROM maestro_snapshots
+            ORDER BY created_at DESC LIMIT 1) last_brief
+           WHERE via='ai' AND agent_id=$1 AND facts=$2::jsonb AND synthesis->>'model'=$3`,
+          [agentId,JSON.stringify(facts),ai.model])).rows[0]?.synthesis : null;
+        const out = previous || await chatJson({
           db,
           ai,
           fetchImpl,
@@ -488,6 +495,7 @@ export async function refreshMaestroBrief(
         if (out && typeof out === 'object' && (out.headline || out.summary)) {
           via = 'ai';
           synthesis = {
+            model:ai.model, reused:Boolean(previous),
             headline: String(out.headline || ruleSummary.headline).slice(0, 240),
             summary: String(out.summary || ruleSummary.summary).slice(0, 1200),
             topPriorities: Array.isArray(out.topPriorities)

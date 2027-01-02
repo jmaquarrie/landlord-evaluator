@@ -6,7 +6,7 @@ import MaestroPortrait from './os/components/MaestroPortrait.jsx';
 import { Component, Fragment, Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './os/api.js';
 import { createPortal } from 'react-dom';
-import { settingsGroups, settingsSection } from './lib/settingsMenu.js';
+import { settingsNavigation, settingsParent, settingsSection } from './lib/settingsMenu.js';
 
 import { SettingsResults, useSettingsSearch } from './os/components/SettingsSearch.jsx';
 import { goBack, navigate } from './router.js';
@@ -119,7 +119,7 @@ const RecordDecisions = lazy(() => import('./os/components/CallsInbox.jsx').then
 const NAV = [
   { id: 'growth', label: 'Capital and growth', href: '#/growth', icon: icon(<path d="M2 18l7-7 4 4 9-10M14 5h8v8" />) },
   { id: 'today', label: 'Today', href: '#/', icon: icon(<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z" />) },
-  { id: 'dashboards', label: 'Dashboards', href: '#/dashboards', icon: icon(<><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>) },
+  { id: 'dashboards', label: 'Reports', href: '#/dashboards', icon: icon(<><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>) },
   { id: 'reports', label: 'Reports', href: '#/reports', icon: icon(<><path d="M3 3v18h18" /><rect x="7" y="12" width="3" height="6" rx="0.5" /><rect x="12" y="8" width="3" height="10" rx="0.5" /><rect x="17" y="5" width="3" height="13" rx="0.5" /></>) },
   { id: 'calls', label: 'Calls & SMS', href: '#/calls', icon: icon(<path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3 5.2 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L9 11a16 16 0 0 0 4 4l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2.9Z" />) },
   { id: 'history', label: 'History', href: '#/history', icon: icon(<><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l3 2" /></>) },
@@ -154,7 +154,7 @@ const NAV = [
   { id: 'workshop', label: 'Agents', href: '#/workshop', icon: <Glyph name="people" /> },
   { id: 'tables', label: 'Tables', href: '#/recipes/tables', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9.5h18M3 14.5h18M9 9.5V20" /></>) },
   { id: 'data-automation', label: 'Data automation', href: '#/recipes/data', icon: icon(<><ellipse cx="12" cy="5.5" rx="7.5" ry="2.5" /><path d="M4.5 5.5v13c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-13M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5" /></>) },
-  { id: 'queue', label: 'Queue', href: '#/queue', icon: icon(<><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>) },
+  { id: 'queue', label: 'Scheduled', href: '#/queue', icon: icon(<><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>) },
   { id: 'settings', label: 'Settings', href: '#/settings', icon: icon(<><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>) },
 ];
 
@@ -180,7 +180,7 @@ function activePage(section, id) {
 // Breadcrumbs: [label, href] pairs, every part a link (F-263). Record pages add the list they belong to.
 const GROUP_HOME = {
   Home: '#/', Inbox: '#/email', Portfolio: '#/portfolio', Work: '#/tasks', Finance: '#/finance',
-  Deals: '#/deals', Contacts: '#/contacts', Automations: '#/recipes', Data: '#/recipes/tables', Ask: '#/chat', System: '#/settings',
+  Opportunities:'#/deal-inbox', Deals: '#/deals', Contacts: '#/contacts', Automations: '#/recipes', Data: '#/recipes/tables', Ask: '#/chat', System: '#/settings',
 };
 const BREADCRUMB_LABELS = {
   '': ['Home', 'Today'],
@@ -197,24 +197,25 @@ const BREADCRUMB_LABELS = {
   owners: ['Portfolio', 'Owners'],
   deals: ['Deals', 'Pipeline'],
   deal: ['Deals', 'Pipeline', 'Deal'],
-  'deal-inbox': ['Deals', 'Opportunities'],
+  'deal-inbox': ['Home', 'Opportunities'],
   'buy-box': ['Deals', 'Buy box'],
   assumptions: ['Deals', 'Assumptions'],
   outreach: ['Deals', 'Outreach'],
-  areas: ['Deals', 'Area finder'],
-  rents: ['Deals', 'Rents'],
+  areas: ['Opportunities', 'Area finder'],
+  rents: ['Opportunities', 'Rents'],
   'rental-rules': ['Portfolio', 'Rental rules'],
   strategy: ['Portfolio', 'Strategy'],
   tasks: ['Work', 'Projects & tasks'],
   maintenance: ['Work', 'Maintenance projects'],
   'tenant-projects': ['Work', 'Tenant projects'],
   project: ['Work', 'Projects & tasks', 'Project'],
-  viewings: ['Inbox', 'Calendar'],
-  calendar: ['Inbox', 'Calendar'],
+  viewings: ['Home', 'Calendar'],
+  calendar: ['Home', 'Calendar'],
+  queue: ['Automations','Scheduled'],
   workshop: ['Automations','Agents'],
   recipes: ['Automations', 'Recipes'],
-  tables: ['Data', 'Tables'],
-  data: ['Data', 'Data automation'],
+  tables: ['Automations', 'Tables'],
+  data: ['Automations', 'Data automation'],
   engagement: ['Automations', 'Engagement'],
   'one-shots': ['Automations', 'One-shots'],
   call: ['Automations', 'One-shots'],
@@ -558,8 +559,9 @@ function SettingsMenu({ section }) {
   const active = !section && session.isAdmin ? 'overview' : settingsSection(section, session.status !== 'ready' || session.isAdmin);
   const row = 'flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm font-medium transition';
   const current = useRef(null);
-  const groups = settingsGroups(session.status !== 'ready' || session.isAdmin);
-  const mine = groups.find((g) => g.items.some((s) => s.id === active))?.label;
+  const groups = settingsNavigation(session.status !== 'ready' || session.isAdmin);
+  const parent = settingsParent(active);
+  const mine = groups.find((g) => g.items.some((s) => s.id === parent))?.label;
   const [open, setOpen] = useState(null); // a heading opened to look inside; the one you are in is always open
   const search = useSettingsSearch({ dark: true });
   useEffect(() => { current.current?.scrollIntoView({ block: 'nearest' }); }, [active]);
@@ -576,8 +578,8 @@ function SettingsMenu({ section }) {
             <span className="min-w-0 flex-1 truncate">{g.label}</span>{g.label !== mine && <Glyph name={open === g.label ? 'down' : 'right'} className="!h-3 !w-3 text-menu-ink/70" />}
           </button>
           {(g.label === mine || g.label === open) && g.items.map((s) => (
-            <a key={s.id} ref={active === s.id ? current : undefined} href={`#/settings/${s.id}`} aria-current={active === s.id ? 'page' : undefined}
-              className={cx(row, 'ml-2.5', active === s.id ? 'bg-menu-soft text-menu-ink' : 'text-menu-ink/80 hover:bg-menu-soft hover:text-menu-ink', 'scroll-my-2')}>
+            <a key={s.id} ref={parent === s.id ? current : undefined} href={`#/settings/${s.id}`} aria-current={parent === s.id ? 'page' : undefined}
+              className={cx(row, 'ml-2.5', parent === s.id ? 'bg-menu-soft text-menu-ink' : 'text-menu-ink/80 hover:bg-menu-soft hover:text-menu-ink', 'scroll-my-2')}>
               <span className="min-w-0 flex-1 truncate">{s.label}</span>
             </a>
           ))}
@@ -738,7 +740,7 @@ function Sidebar({ unused, active: here, settings, onNavigate, onOpenSearch, onO
                 >
                   <MenuPicture nav={links[0]} />
                   {!collapsed && <span className="truncate">{entry.groupLabel}</span>}
-                  {entry.groupLabel === 'Deals' && badge}
+                  {entry.groupLabel === 'Opportunities' && badge}
                   {entry.groupLabel === 'Inbox' && chip(links.reduce((t, l) => t + (waiting[l.id] || 0), 0), 'Emails to do and unread calls')}
                 </a>
                 {!collapsed && links.length > 1 && <button

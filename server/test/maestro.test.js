@@ -1,3 +1,4 @@
+import {refreshMaestroBrief} from '../src/domain/maestro.js';
 // Tests for Property Maestro: live fact gathering across PR #177 property operations, rule/AI synthesis,
 // Hermes chat virtual agent routing with voiceMode, settings/TTS secret sealing, TTS proxy, and Autopilot scheduling.
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -145,6 +146,11 @@ describe('Property Maestro', () => {
     expect(aiRes.body.snapshot.via).toBe('ai');
     expect(aiRes.body.snapshot.headline).toContain('12 Sample Street');
     expect(aiRes.body.backingName).toBe('astra-6.3');
+
+    let requests=0;
+    const reused=await refreshMaestroBrief(db,{trigger:'scheduled',useAi:true,fetchImpl:async (...args)=>{requests++;return mockFetch(...args);}});
+    expect(reused.synthesis.reused).toBe(true);
+    expect(requests).toBe(0);
 
     // Simulate AI outage -> graceful fallback to rules
     mockFetch = async () => new Response('boom', { status: 502 });

@@ -1,3 +1,4 @@
+import {incomingSettings} from './incomingCalls.js';
 // Every outside service in one list: whether it is set up, and whether it is working (Settings › Connections).
 // Reads what the app already knows. With `check` it also asks the ones that can answer, which takes a few seconds.
 //   working   it answered, or its last job went through
@@ -126,6 +127,16 @@ async function stopWarning({ db }) {
   return h.last.ok ? { state: 'working', detail: `Last told ${h.host} at ${said(h.last.at)}` } : { state: 'problem', detail: h.last.problem };
 }
 
+async function incomingSms({db,env}) {
+  const {smsNumber,smsWebhook,publicKey}=await incomingSettings(db,env);
+  if(!smsNumber && !publicKey) return {state:'off'};
+  const missing=[!smsNumber && 'the receiving number',!publicKey && 'the Telnyx public key',
+    !smsWebhook.startsWith('https://') && 'an HTTPS web address'].filter(Boolean);
+  if(missing.length) return {state:'problem',detail:'Still needs '+list(missing)};
+  const {rows}=await db.query("SELECT sent_at FROM vapi_sms WHERE provider='telnyx' AND direction='inbound' AND session_id LIKE $1 ORDER BY sent_at DESC LIMIT 1",['telnyx:'+smsNumber+':%']);
+  return {state:'ready',detail:rows.length?'Last incoming SMS dated '+new Date(rows[0].sent_at).toISOString():'No incoming SMS recorded. Check the messaging profile and signed webhook delivery in Telnyx.'};
+}
+
 const SERVICES = [
   { id: 'freeagent', name: 'FreeAgent', gives: 'Your books: rent, costs and bank balances', href: '#/settings/finance', read: freeagent },
   { id: 'email', name: 'Email', gives: 'Messages arriving in Inbox', href: '#/settings/email', read: email },
@@ -136,6 +147,7 @@ const SERVICES = [
   { id: 'n8n', name: 'n8n', gives: 'Checks your mailboxes when you press Refresh', href: '#/settings/workflows', read: n8n },
   { id: 'ai-calls', name: 'AI calls', gives: 'Calls the assistant makes for you, through Vapi', href: '#/settings/recipes?card=Providers%20%26%20Vapi%20%2B%20Twilio%20setup', read: aiCalls },
   { id: 'own-calls', name: 'Your own calls', gives: 'Calls you make and take in the browser, through Telnyx', href: '#/settings/recipes?card=Calls%20you%20make%20in%20the%20browser', read: ownCalls },
+  { id:'telnyx-sms', name:'Telnyx SMS', gives:'Incoming messages in Calls & SMS', href:'#/settings/recipes?card=Telnyx%20calls%20and%20incoming%20SMS', read:incomingSms },
   { id: 'companies-house', name: 'Companies House', gives: 'When each company’s accounts and confirmation statement are due', href: '#/settings/connections', read: companiesHouse },
   { id: 'epc', name: 'EPC register', gives: 'Energy ratings and expiry dates for properties', href: '#/settings/deals', read: epc },
   { id: 'backups', name: 'Backups', gives: 'A copy of everything, made on the server', href: '#/settings/server?card=Backups', read: backups },

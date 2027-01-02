@@ -2,16 +2,17 @@
 // button on every page, so it has no place in the menu.
 // The sidebar, phone menu, bottom bar, section bars and breadcrumbs all follow this one list.
 export const DESTINATIONS = [
-  { label: null, ids: ['today', 'dashboards'] },
-  { label: 'Inbox', ids: ['email', 'whatsapp', 'calls', 'viewings', 'scan'] },
+  { label: null, ids: ['today'] },
+  { label: 'Inbox', ids: ['email', 'whatsapp', 'calls', 'scan'] },
+  { label: null, ids: ['viewings'] },
   { label: 'Portfolio', ids: ['portfolio', 'rental-rules', 'owners', 'strategy'] },
-  { label: 'Deals', ids: ['deals', 'deal-inbox', 'areas'] },
+  { label: 'Opportunities', ids: ['deal-inbox', 'areas'] },
+  { label: null, ids: ['deals'] },
   { label: 'Work', ids: ['projects', 'tenant-projects', 'maintenance'] },
   { label: 'Finance', ids: ['finance', 'finance-transactions', 'finance-suppliers', 'finance-invoices', 'finance-borrowing', 'finance-reports'] },
-  { label: 'Contacts', ids: ['contacts', 'lists', 'companies'], secondary: true },
-  { label: 'Automations', ids: ['recipes', 'one-shots','workshop'], secondary: true },
-  { label: 'Data', ids: ['tables', 'data-automation'], secondary: true },
-  { label: null, ids: ['queue'], secondary: true },
+  { label: 'Contacts', ids: ['contacts', 'lists', 'companies'] },
+  { label: 'Automations', ids: ['recipes', 'one-shots','queue','workshop','data-automation','tables'], secondary: true },
+  { label: null, ids: ['dashboards'], secondary: true },
 ];
 
 /** Pages reached from inside another one count as that page. */
@@ -41,6 +42,8 @@ export function activeTab(tabIds, active) {
 
 // Menus people arranged before: which pages a group that has gone held.
 export const EARLIER_GROUPS = {
+  Deals: ['deals','deal-inbox','areas'],
+  Data: ['tables','data-automation'],
   Research: ['areas'],
   Deliver: ['projects', 'recipes'],
   Manage: ['portfolio'],

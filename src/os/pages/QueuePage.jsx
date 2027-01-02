@@ -41,7 +41,7 @@ function QueueContent() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Queue"
+        title="Scheduled"
         subtitle="Scheduled emails, queued AI calls, and the next step of running recipes and one-shots."
         refresh={{ onClick: reload }}
       />

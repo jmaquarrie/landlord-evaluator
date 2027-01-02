@@ -146,7 +146,7 @@ export default function MaestroSettingsCard() {
             </p>
           )}
           <p className="text-muted">
-            To choose which Hermes agent answers here, pick it for <strong>Property Maestro</strong> in the agent defaults list below.
+            To choose which Hermes agent answers here, pick it for <strong>Property Maestro</strong> under Advanced Maestro settings.
           </p>
         </div>
 

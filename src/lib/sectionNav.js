@@ -61,12 +61,19 @@ export const SECTION_BARS = [
     ],
   },
   {
+    key: 'opportunities',
+    title: 'Opportunities',
+    tabs: [
+      page('deal-inbox', 'Opportunities', '#/deal-inbox', ['deal-inbox'], { empty: 'deal-inbox' }),
+      { id: 'areas', label: 'Research', pages: [{ label: 'Area finder', href: '#/areas', sections: ['areas'] }, { label: 'Rents', href: '#/rents', sections: ['rents'] }] },
+    ],
+    extras: [{label:'Opportunity settings',href:'#/settings/deals',ownerOnly:true}],
+  },
+  {
     key: 'deals',
     title: 'Deals',
     tabs: [
       page('deals', 'Pipeline', '#/deals', ['deals']),
-      page('deal-inbox', 'Opportunities', '#/deal-inbox', ['deal-inbox'], { empty: 'deal-inbox' }),
-      { id: 'areas', label: 'Research', pages: [{ label: 'Area finder', href: '#/areas', sections: ['areas'] }, { label: 'Rents', href: '#/rents', sections: ['rents'] }] },
       page('deals', 'Buy box', '#/buy-box', ['buy-box', 'assumptions']),
       page('deals', 'Outreach', '#/outreach', ['outreach'], { hideWithId: true, empty: 'outreach' }),
     ],
@@ -116,21 +123,17 @@ export const SECTION_BARS = [
         { label: 'All runs', href: '#/recipes/runs', sections: ['recipes'], when: (id) => id === 'runs' },
       ] },
       page('one-shots', 'One-shots', '#/recipes/one-shots', ['recipes', 'call'], { when: (id) => id === 'one-shots' || !id }),
+      page('queue', 'Scheduled', '#/queue', ['queue']),
       page('workshop', 'Agents', '#/workshop', ['workshop']),
       page('marketplace', 'Recipe Marketplace', '#/recipes/marketplace', ['recipes'], {when:id=>id==='marketplace'}),
+      {id:'data-automation',label:'Data automation',pages:[
+        {label:'Data automation',href:'#/recipes/data',sections:['recipes'],when:id=>id==='data'},
+        {label:'Tables',href:'#/recipes/tables',sections:['recipes'],when:id=>id==='tables'},
+      ]},
     ],
     extras: [
       { label: 'Approvals and safety', href: '#/settings/sending', ownerOnly: true, sections: RECIPE_PAGES },
     ],
-  },
-  {
-    key: 'data', // its addresses still start #/recipes, so links saved before F-595 open the same page
-    title: 'Data',
-    tabs: [
-      page('tables', 'Tables', '#/recipes/tables', ['recipes'], { when: (id) => id === 'tables' }),
-      page('data-automation', 'Data automation', '#/recipes/data', ['recipes'], { when: (id) => id === 'data' }),
-    ],
-    extras: [{ label: 'Custom fields', href: '#/settings/fields', ownerOnly: true }],
   },
   {
     key: 'ask',

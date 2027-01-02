@@ -478,13 +478,24 @@ function Dashboard({ focus, allPriorities }) {
     <DailyBrief expanded notices={priorities} focus Card={BaseCard} title="All priorities" filter={filter} count={attention.length}>{briefRows}</DailyBrief>
   </div>;
     const automation = data.data.automation;
+    const needsAutomation = automation && (automation.next || notices.length || recent.some(r=>r.status==='failed'));
+    const check=briefing.data?.rent?.checks?.[0];
+    const summary=briefing.data?.rent?.incomplete?'Check the FreeAgent sync before acting on rent figures.':
+      check ? [check.property,check.why||check.status].filter(Boolean).join(' · '):
+      attention.length ? attention.length+' priorit'+(attention.length===1?'y needs':'ies need')+' review.':
+      coming.length ? 'Next on your schedule: '+(coming[0].title||coming[0].name||'Open calendar') : null;
     const scheduled = session.canOpen('projects') || (session.isOwner && session.can('calendar'));
     return <div className="mx-auto max-w-[1180px] space-y-3 sm:space-y-4">
       <ErrorNotice error={data.error} />
       {alerts}
       <FocusFigures added={boxIds} cards={cards} previous={briefing.data?.cashflow?.months?.at(-2)} tiles={[...tiles, ...boxIds.map(addedTile)]} work={work} scoped={!!session.entity} />
+      {summary && <div className="panel flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
+        <TextButton onClick={()=>window.dispatchEvent(new CustomEvent('nectar:ask',{detail:'Help me decide what to do next. '+summary}))}>Ask Maestro</TextButton>
+        <span className="min-w-0 flex-1 truncate">{summary}</span>
+        <TextButton href={check||briefing.data?.rent?.incomplete?'#/finance/rent-ledger':attention.length?'#/today/priorities':'#/viewings'}>Review</TextButton>
+      </div>}
       <div className="report-grid report-focus">
-        <FocusReport id="focus:priorities" title="Priorities" columns={scheduled || automation ? 8 : 12} cards={cards}>
+        <FocusReport id="focus:priorities" title="Priorities" columns={scheduled ? 8 : 12} cards={cards}>
           <section className="panel min-w-0 p-3 sm:p-4">
             {session.isOwner && <Suspense fallback={<Loading />}><PendingApprovalsStrip bank={review.data?.bank} refreshBank={review.reload} focus onChanged={data.reload} /></Suspense>}
             <DailyBrief notices={priorities} focus Card={BaseCard} title="Priorities" filter={filter} count={attention.length}>{briefRows}</DailyBrief>
@@ -493,10 +504,10 @@ function Dashboard({ focus, allPriorities }) {
         {scheduled && <FocusReport id="focus:schedule" title="Schedule" columns={4} cards={cards}>
           <Schedule entries={coming} day={day} dots={CAL_DOT} />
         </FocusReport>}
-        {health && <FocusReport id="focus:health" title="Portfolio health" columns={scheduled || automation ? 8 : 12} cards={cards}>
+        {health && <FocusReport id="focus:health" title="Portfolio health" columns={needsAutomation ? 8 : 12} cards={cards}>
           <Health result={briefing} expanded={expanded} toggle={() => setExpanded(v => !v)} />
         </FocusReport>}
-        {automation && <FocusReport id="focus:automations" title="Automations" columns={4} cards={cards}>
+        {needsAutomation && <FocusReport id="focus:automations" title="Automations" columns={health?4:12} cards={cards}>
           <Automations summary={automation} day={day} notices={notices} runs={recent.length || notices.length ? parts['From your recipes']() : <p className="text-xs text-muted">No recent runs.</p>} />
         </FocusReport>}
       </div>

@@ -7,8 +7,8 @@ import { addAreaSearch, readAreaSearches, removeAreaSearch } from './areaSearche
 describe('section bar (F-259)', () => {
   it('shows the section title with every page in it and marks the current one', () => {
     const bar = sectionBarFor('deal-inbox');
-    expect(bar.title).toBe('Deals');
-    expect(bar.tabs.map((t) => t.label)).toEqual(['Pipeline', 'Opportunities', 'Research', 'Buy box', 'Outreach']);
+    expect(bar.title).toBe('Opportunities');
+    expect(bar.tabs.map((t) => t.label)).toEqual(['Opportunities','Research']);
     expect(sectionBarFor('portfolio').tabs.map((t) => t.label)).toEqual(['Properties', 'Strategy', 'Rental rules', 'Owners']);
     expect(bar.page).toBe('Opportunities');
     expect(bar.tabs.find((t) => t.active).label).toBe('Opportunities');
@@ -37,11 +37,11 @@ describe('section bar (F-259)', () => {
     expect(sectionBarFor('workshop', null, {isOwner:true}).title).toBe('Automations');
   });
 
-  it('gives Tables and Data automation a bar of their own (F-595)', () => {
+  it('keeps old data routes under Automations', () => {
     const bar = sectionBarFor('recipes', 'tables');
-    expect([bar.title, bar.tabs.map((t) => t.label)]).toEqual(['Data', ['Tables', 'Data automation']]);
+    expect(bar.title).toBe('Automations'); expect(bar.page).toBe('Tables');
     expect(sectionBarFor('recipes', 'data').page).toBe('Data automation');
-    expect(sectionBarFor('recipes').tabs.map((t) => t.label)).toEqual(['Recipes', 'One-shots', 'Agents', 'Recipe Marketplace']);
+    expect(sectionBarFor('recipes').tabs.map((t) => t.label)).toEqual(['Recipes', 'One-shots', 'Scheduled', 'Agents', 'Recipe Marketplace','Data automation']);
   });
 
   it('keeps section bars within their tab limits', () => {

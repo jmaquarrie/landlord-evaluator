@@ -57,3 +57,24 @@ export function settingsSection(id, isAdmin = true) {
   if (!isAdmin) return MINE[0].items.some((s) => s.id === wanted) ? wanted : 'account';
   return IDS.includes(wanted) ? wanted : 'account';
 }
+
+// Each existing URL stays searchable and opens its own editor. Only its parent needs a menu entry.
+const hubs = [
+  ['account'], ['appearance'], ['notifications'],
+  ['users'], ['fields','lists','templates'],
+  ['portfolio','work'],['deals'],['finance'],
+  ['connections','email','calendar','recipes','drive'],
+  ['ai','usage'],['autopilot','sending'],
+  ['health','server','domain','workflows','mcp','enhancements'],
+];
+const labels={fields:'Customisation',portfolio:'Portfolio and work',ai:'Maestro',autopilot:'Automation and approvals',health:'System administration'};
+export const settingsParent = id => hubs.find(ids=>ids.includes(id))?.[0] || id;
+export function settingsNavigation(admin) {
+  return settingsGroups(admin).map(g=>({...g,items:g.items.filter(s=>settingsParent(s.id)===s.id)
+    .map(s=>({...s,label:labels[s.id]||s.label}))}));
+}
+export function settingsSiblings(active) {
+  const ids=hubs.find(ids=>ids.includes(active)) || [];
+  const pages=SETTINGS_GROUPS.flatMap(g=>g.items);
+  return ids.map(id=>pages.find(p=>p.id===id));
+}

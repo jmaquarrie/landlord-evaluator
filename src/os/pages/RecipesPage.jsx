@@ -9,7 +9,7 @@ import { renameRecipe } from '../components/recipe/naming.js';
 import { RUN_FILTERS, RUN_FINISHED, explainProblem, londonTime, runState } from '../../lib/runWords.js';
 import { stepMeta } from '../components/recipe/stepCatalogue.jsx';
 import { chooseOneShot } from '../components/OneShotChooser.jsx';
-import { Button, Card, EmptyState, Heading, Notice, Tag, Toggle } from '../../components/ui.jsx';
+import { FigureRow, Stat, Modal, Button, Card, EmptyState, Heading, Notice, Tag, Toggle } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
@@ -19,6 +19,29 @@ import { useSession } from '../session.jsx';
 import { blankRecipe } from '../../lib/recipeLockedRules.js';
 const StartRunModal = lazy(() => import('../components/StartRunModal.jsx'));
 
+const Decisions = lazy(()=>import('../components/CallsInbox.jsx').then(m=>({default:m.PendingApprovalsStrip})));
+function AutomationOverview({recipes}) {
+  const runs=useLoad(()=>api.get('/api/recipes/runs'),'runs:');
+  const rows=Array.isArray(runs.data)?runs.data:runs.data?.runs||[];
+  const failures=rows.filter(r=>r.status==='failed');
+  const live=recipes.filter(r=>!r.is_example&&!r.is_one_shot&&r.enabled);
+  return <>
+    <ErrorNotice error={runs.error} onRetry={runs.reload}/>
+    <Card title="Automation overview" actions={<Button href="#/recipes/runs">Activity</Button>}>
+      <FigureRow>
+        <Stat label="Enabled recipes" value={live.length}/>
+        <Stat label="Open runs" value={runs.data?rows.filter(r=>!RUN_FINISHED.includes(r.status)).length:'—'} href="#/recipes/runs"/>
+        <Stat label="Recent failures" value={runs.data?failures.length:'—'} href="#/recipes/runs?status=failed"/>
+      </FigureRow>
+      {failures[0] && <a className="block truncate text-sm hover:underline" href={'#/recipes/runs/'+failures[0].id}>{failures[0].recipe_name} · {runNow(failures[0])}</a>}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button href="#/queue">Scheduled</Button><Button href="#/history?approvals=1">Approval history</Button>
+        <Button href="#/settings/autopilot">Automation rules</Button>
+      </div>
+    </Card>
+    <Suspense fallback={<Loading/>}><Decisions onChanged={runs.reload}/></Suspense>
+  </>;
+}
 const RecipeRunPage = lazy(() => import('./RecipeRunPage.jsx'));
 const RecipeEditorView = lazy(() => import('./RecipeEditorView.jsx'));
 const SequenceBuilder = lazy(() => import('../components/SequenceBuilder.jsx'));
@@ -37,7 +60,7 @@ function runNow(r) {
 
 function RunsListView() {
   const [duplicating, setDuplicating] = useState(null);
-  const [statusFilter, setStatusFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState(()=>hashQuery().status==='failed'?'failed':'');
   const runsLoad = useLoad(
     () => api.get('/api/recipes/runs', statusFilter ? { status: statusFilter } : undefined),
     `runs:${statusFilter}`,
@@ -331,7 +354,8 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
   const [statusFilter, setStatusFilter] = useState('');
   const [recordTypeFilter, setRecordTypeFilter] = useState('');
   const [quickRecipe, setQuickRecipe] = useState(null);
-  useNewLink('recipe', () => setQuickRecipe({}));
+  const [create,choose]=useState(false);
+  useNewLink('recipe', () => choose(true));
   const [unsavedDraft, setUnsavedDraft] = useState(()=>{
     const q=hashQuery();
     if (!(id === 'new' && q.once)) return null;
@@ -457,12 +481,9 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
         <PageHeader
           title="Recipes"
           menu={[
-            onList && { label: 'Build it step by step', icon: 'edit', onClick: () => { setUnsavedDraft(blankRecipe()); navigate('/recipes/new'); } },
-            onList && { label: 'Describe it in words', icon: 'ai', disabled: busy, onClick: () => navigate('/recipes/new?draft=ai') },
-            onList && 'divider',
             !resolvedRunId && !isEditor && { label: killEnabled ? 'Resume automations' : 'Pause all automations', icon: killEnabled ? 'play' : 'ban', disabled: busy || !killSwitchLoad.data, onClick: toggleKillSwitch },
           ]}
-          main={onList ? { label: 'New recipe', onClick: () => setQuickRecipe({}) } : isOneShotsTab && !isEditor && !resolvedRunId && { label: 'New one-shot', onClick: () => chooseOneShot() }}
+          main={onList ? { label: 'Create automation', onClick: () => choose(true) } : isOneShotsTab && !isEditor && !resolvedRunId && { label: 'New one-shot', onClick: () => chooseOneShot() }}
         />
 
         {killEnabled && (
@@ -480,6 +501,16 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
         <ErrorNotice error={killSwitchLoad.error} onRetry={killSwitchLoad.reload} />
         <ErrorNotice error={actionError} />
 
+        {onList && showLibrary && !recipesLoad.loading && <AutomationOverview recipes={allRecipes}/>}
+        {create && onList && <Modal open title="Create automation" onClose={()=>choose(false)}>
+          <div className="grid gap-2">
+            <Button variant="primary" onClick={()=>{choose(false);navigate('/recipes/new?draft=ai');}}>Describe it to Maestro</Button>
+            <Button href="#/recipes/marketplace" onClick={()=>choose(false)}>Choose a template</Button>
+            <Button onClick={()=>{choose(false);setQuickRecipe({});}}>Start a simple sequence</Button>
+            <Button onClick={()=>{choose(false);setUnsavedDraft(blankRecipe());navigate('/recipes/new');}}>Build step by step</Button>
+            <Button onClick={()=>{choose(false);chooseOneShot();}}>Run once</Button>
+          </div>
+        </Modal>}
         {/* View switcher */}
         {resolvedRunId ? (
           <Suspense fallback={<Loading />}><RecipeRunPage key={resolvedRunId} runId={resolvedRunId} /></Suspense>
@@ -522,12 +553,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
                   <EmptyState
                     title="Make your first recipe"
                     body="A recipe does a job for you, such as asking for quotes, chasing a reply or reminding you. It asks you before it calls or writes to anyone."
-                    action={<div className="flex flex-wrap justify-center gap-1.5">
-                      <Button onClick={() => setQuickRecipe({})}>New sequence</Button>
-                      <Button href="#/recipes/marketplace">Pick a ready-made one</Button>
-                      <Button onClick={() => navigate('/recipes/new?draft=ai')}>Describe it in words</Button>
-                      <Button onClick={() => { setUnsavedDraft(blankRecipe()); navigate('/recipes/new'); }}>Build it step by step</Button>
-                    </div>}
+                    action={<Button onClick={()=>choose(true)}>Get started</Button>}
                   />
                 ) : <EmptyState title="No matching recipes" body="Try other words, or clear the filters." />
               ) : (

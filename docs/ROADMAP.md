@@ -2,6 +2,7 @@
 
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
+- [x] Streamline sidebar, settings, Today and automation entry points. Reuse unchanged scheduled Maestro summaries and reduce dashboard reads.
 - [x] Visual Finance overview with property filters, linked reports, forecast scenarios and investment headroom.
 - [x] Use FreeAgent for connected rent, bank exceptions, category suggestions and optional recurring expense rules. See [Finance](FREEAGENT-FINANCE.md).
 - [x] Resize reports on a 12-column grid across Today, Dashboards and Finance Overview. Drag the bottom corner or use arrow keys. Double-click or press Enter to restore automatic height.
