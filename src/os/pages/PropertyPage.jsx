@@ -6,7 +6,6 @@ import { RowTick, useTicked } from '../components/SelectRows.jsx';
 import RecordPage, { Details, InlineRow } from '../components/RecordPage.jsx';
 import DailyBrief from '../components/DailyBrief.jsx';
 import RecordEmails from '../components/RecordEmails.jsx';
-import RecordRecipe from '../components/RecordRecipe.jsx';
 import PortalLinkButton from '../components/PortalLinkButton.jsx';
 import { Suspense, lazy, useRef, useState } from 'react';
 import { Button, Card, IconButton, Notice, RefreshButton, Row, Sections, Select, Stat, Tag, TextInput, cx, TextButton, Heading, Caret, FigureRow, Info } from '../../components/ui.jsx';
@@ -30,7 +29,7 @@ import { useFinancePeriod } from '../components/FinancePeriod.jsx';
 import { STRATEGIES, rulesFor, NATIONS, dayMonth, dueLabel, dueTone, formatLondonDateTime, todayIso } from '../format.js';
 import { stored } from '../../lib/format.js';
 import RecordSummary from '../components/RecordSummary.jsx';
-import QuickNote from '../components/QuickNote.jsx';
+import RecordActions from '../components/RecordActions.jsx';
 import PropertyMessages from '../components/PropertyMessages.jsx';
 import FormModal, { Fields, More, Rows } from '../components/FormModal.jsx';
 
@@ -69,7 +68,7 @@ function Property({ id, address }) {
   if (prop.error) return <RecordError error={prop.error} name="Property" onRetry={prop.reload} back={{ label: 'properties', href: '#/portfolio' }} />;
   const p = prop.data;
   const canWrite = session.canWrite(p.entity_id);
-  const tabs = tabsFor(PROPERTY_TABS, session).map((t) => (t.id === 'maintenance' ? { ...t, count: repairs.data } : t));
+  const tabs = tabsFor(PROPERTY_TABS, session).map((t) => (t.id === 'work' ? { ...t, count: repairs.data } : t));
   const { tab, section } = findSection(tabs, address);
   const parts = {
     projects: () => <PropertyProjects p={p} />,
@@ -169,15 +168,13 @@ function PropertyFrame({ p, canWrite, reload, tabs, tab, children }) {
       subtitle={[p.address, p.postcode, NATIONS.find((n) => n.value === p.nation)?.label, p.strategy && p.strategy !== 'single_let' ? STRATEGIES.find((s) => s.value === p.strategy)?.label : null].filter(Boolean).join(' · ')}
       tags={<EntityChip id={p.entity_id} />}
       actions={<>
-        {canWrite && <Button onClick={() => setEditing(true)}>Edit</Button>}
-        <QuickNote type="property" record={p} canWrite={canWrite && session.isOwner} onSaved={() => { reload(); window.dispatchEvent(new Event('nectar:refresh')); }} />
-        <RecordRecipe type="property" record={p}>
+        <RecordActions type="property" record={p} canWrite={canWrite} canNote={canWrite && session.isOwner} onSaved={() => { reload(); window.dispatchEvent(new Event('nectar:refresh')); }} edit={canWrite && <Button onClick={() => setEditing(true)}>Edit details</Button>}>
           {session.isOwner && session.can('owners') && <Button onClick={() => setTransferring(true)}>Transfer</Button>}
           {canWrite && <PortalLinkButton kind="tenant_repair" propertyId={p.id} label="Tenant repair link" />}
           <RecordOwner path="properties" id={p.id} owner={p.owner_user_id} onSaved={reload} />
-        </RecordRecipe>
+        </RecordActions>
       </>}
-      note={tab !== 'maintenance' && p.postcode && <Suspense fallback={null}><AreaFlags postcode={p.postcode} /></Suspense>}
+      note={tab !== 'work' && p.postcode && <Suspense fallback={null}><AreaFlags postcode={p.postcode} /></Suspense>}
       details={<>
         <Details rows={[
           ...homeRows(p),

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { connectMemory, connectPostgres, migrate } from '../src/db.js';
 import { buildApp } from '../src/app.js';
-import { forecast, loanPayment, monthStarts } from '../src/domain/cashflow.js';
+import { forecastsFor, forecast, loanPayment, monthStarts } from '../src/domain/cashflow.js';
 
 describe('cashflow maths', () => {
   it('lists the next months', () => {
@@ -64,6 +64,15 @@ describe('cashflow API', () => {
     await post('/api/properties', { entity_id: e.id, name: '7 Example Road', acquired_on: '2020-01-01' });
     await post('/api/tenancies', { property_id: p.id, rent: 950, start_on: '2025-01-01' });
     await post('/api/loans', { entity_id: e.id, property_id: p.id, lender: 'Sample Bank', balance: 100000, rate: 5.5 });
+    const other = await post("/api/entities", { name: "Separate Ltd", kind: "ltd_company", cash_balance: 800 });
+    let reads = 0;
+    const run = ids => forecastsFor({query(...args){ reads++; return db.query(...args); }}, ids, {from:"2027-01-01"});
+    const first = await run([e.id]);
+    const one = reads;
+    reads = 0;
+    const both = await run([other.id,e.id]);
+    expect(reads).toBe(one);
+    expect(both).toEqual([...(await run([other.id])), ...first]);
     const r = await call(`/api/reports/cashflow?entity_id=${e.id}&rateRisePoints=2&bigRepairGbp=3000`);
     expect(r.status).toBe(200);
     const f = r.body[0];

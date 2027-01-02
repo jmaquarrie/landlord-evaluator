@@ -64,7 +64,8 @@ function Marketplace() {
   }
   return (
     <>
-      <PageHeader title="Recipe Marketplace" info="Preview an example, then copy it to your recipes. Every copy starts switched off." />
+      <PageHeader title="Recipe Marketplace" />
+      <p className="text-sm text-muted">Preview an example and copy it to your recipes. Every copy starts switched off.</p>
       <ListFrame>
         <ListBar
           filters={[

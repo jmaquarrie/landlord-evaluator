@@ -98,7 +98,8 @@ test('a move says so and can be undone, and a save says so', async ({ page, open
   await page.getByRole('status').filter({ hasText: 'Moved to Offered' }).getByRole('button', { name: 'Undo' }).click();
   await expect(stage).toHaveText(was);
   await open(`/property/${ids.property}`);
-  await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Actions', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Edit details', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
 });

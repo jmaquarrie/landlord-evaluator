@@ -1,7 +1,6 @@
 import SourceEmails from '../components/SourceEmails.jsx';
 import { safeUrl } from '../../lib/safeUrl.js';
 import {ActivityList} from '../components/Activity.jsx';
-import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Card, Notice, Row, Select, Tag, TextArea, TextButton, Glyph, Avatar } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
@@ -23,7 +22,7 @@ import { useSession } from '../session.jsx';
 import RecordPage, { Details, InlineRow } from '../components/RecordPage.jsx';
 import { toastSaved } from '../toast.js';
 import RecordSummary from '../components/RecordSummary.jsx';
-import QuickNote from '../components/QuickNote.jsx';
+import RecordActions from '../components/RecordActions.jsx';
 import { ownerName } from '../components/RecordOwner.jsx';
 import { CompanyModal, ContactModal, KindTag } from './ContactsPage.jsx';
 import FormModal from '../components/FormModal.jsx';
@@ -153,19 +152,15 @@ function Company({ id, address }) {
     <RecordPage name={co.name} avatar="company" tabs={tabs} active={tab.id} onTab={(t) => navigate(`/company/${co.id}/${t}`)}
       subtitle={co.address}
       tags={co.kind && <KindTag kind={co.kind} />}
-      actions={<>
-        {co.email ? <Button href={`mailto:${co.email}`}><Glyph name="mail" />Email</Button> : open && <Button onClick={() => setEditing(true)}>Edit</Button>}
-        <QuickNote type="company" record={co} canWrite={open} onSaved={company.reload} />
-        {(open || co.phone || websiteHref) && (
-          <RecordRecipe type="company" record={co} last={open && <Button variant="danger" onClick={remove}>Delete</Button>}>
-            {open && <Button onClick={() => setEditing(true)}>Edit details</Button>}
+      actions={<RecordActions type="company" record={co} canWrite={open} onSaved={company.reload}
+        primary={co.email && <Button href={`mailto:${co.email}`}><Glyph name="mail" />Email</Button>}
+        edit={open && <Button onClick={() => setEditing(true)}>Edit details</Button>}
+        last={open && <Button variant="danger" onClick={remove}>Delete</Button>}>
             {co.phone && <Button href={`tel:${co.phone}`}>Call</Button>}
             {websiteHref && <Button href={websiteHref} target="_blank" rel="noreferrer">Open website</Button>}
             {open && <Button onClick={() => setAttaching(true)}>Attach contact</Button>}
             {open && <Button onClick={() => setCreatingContact(true)}>New contact</Button>}
-          </RecordRecipe>
-        )}
-      </>}
+      </RecordActions>}
       note={<SourceEmails type="companies" id={co.id} />}
       details={<Details title="About this company" show={10} rows={[
         <InlineRow

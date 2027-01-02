@@ -6,8 +6,6 @@ import { BlockedBy, offerMove } from '../components/TaskChain.jsx';
 import { waitingIds } from '../../lib/taskChain.js';
 import { PROJECT_TABS, findSection } from '../../lib/pageSections.js';
 import SourceEmails from '../components/SourceEmails.jsx';
-import EventLink from '../components/EventLink.jsx';
-import RecordRecipe from '../components/RecordRecipe.jsx';
 import { chooseOneShot } from '../components/OneShotChooser.jsx';
 import { useStore } from '../../state/store.jsx';
 import { hashQuery, navigate } from '../../router.js';
@@ -19,7 +17,7 @@ import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import RecordPage, { Details, InlineRow } from '../components/RecordPage.jsx';
 import RecordSummary from '../components/RecordSummary.jsx';
-import QuickNote from '../components/QuickNote.jsx';
+import RecordActions from '../components/RecordActions.jsx';
 import RecordOwner from '../components/RecordOwner.jsx';
 import { EntityChip, ErrorNotice, RecordError, Loading, RequireServer, SkeletonDetail } from '../components.jsx';
 import DriveFiles from '../DriveFiles.jsx';
@@ -257,13 +255,9 @@ function Project({ id, address }) {
       subtitle={`Started ${dayMonth(p.data?.startOn)}${template.data ? ` · template "${template.data.name}" v${template.data.version}` : ''}`}
       tags={p.entity_id && <EntityChip id={p.entity_id} />}
       actions={<>
-        {canWrite && <Button onClick={() => setEditingTask({ project_id: p.id, stage: prog.next?.stage || stageNames[0] || 'Tasks', work_state: 'todo' })}>Add task</Button>}
-        <QuickNote type="project" record={p} canWrite={canWrite} onSaved={() => { project.reload(); tasks.reload(); }} />
-        <RecordRecipe type="project" record={p} last={canWrite && !isGeneral(p.id) && <Button variant="danger" disabled={busy} onClick={() => archive(false)}>Archive project</Button>}>
-          {canWrite && !isGeneral(p.id) && <Button onClick={() => setEditingProject(true)}>Edit project</Button>}
-          {canWrite && <EventLink />}
+        <RecordActions type="project" record={p} canWrite={canWrite} onSaved={() => { project.reload(); tasks.reload(); }} addTask={() => setEditingTask({ project_id: p.id, stage: prog.next?.stage || stageNames[0] || 'Tasks', work_state: 'todo' })} edit={canWrite && !isGeneral(p.id) && <Button onClick={() => setEditingProject(true)}>Edit details</Button>} last={canWrite && !isGeneral(p.id) && <Button variant="danger" disabled={busy} onClick={() => archive(false)}>Archive project</Button>}>
           {session.isOwner && repairActions(repair)}
-        </RecordRecipe>
+        </RecordActions>
         <RecordOwner path="projects" id={p.id} owner={p.owner_user_id} canWrite={canWrite} onSaved={project.reload} />
       </>}
       note={<SourceEmails type="projects" id={p.id} />}

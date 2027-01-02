@@ -3,7 +3,7 @@ import { barriers, expect, test } from './app.mjs';
 
 const SETTINGS = ['account', 'connections', 'appearance', 'notifications', 'domain', 'email', 'ai', 'freeagent', 'drive', 'calendar', 'research', 'fields', 'lists', 'templates', 'rules', 'autopilot', 'agents', 'workflows', 'recipes', 'server', 'users', 'mcp', 'enhancements'];
 const SCREENS = [
-  '/', '/email', '/email/:email', '/whatsapp', '/calls', '/viewings', '/scan', '/portfolio', '/owners', '/entity/:entity', '/rental-rules', '/strategy',
+  '/', '/inbox', '/email', '/email/:email', '/whatsapp', '/calls', '/viewings', '/scan', '/portfolio', '/owners', '/entity/:entity', '/rental-rules', '/strategy',
   '/property/:property', '/property/:property/tenancy', '/property/:property/maintenance', '/property/:property/finances', '/property/:property/documents', '/property/:property/messages',
   '/deals', '/deal/:deal', '/deal/:deal/options', '/deal/:deal/viewing', '/deal/:deal/messages', '/deal/:deal/notes', '/deal/:deal/files', '/buy-box', '/deal-inbox', '/outreach', '/areas', '/rents',
   '/tasks', '/project/:project', '/project/:project/budget', '/project/:project/files', '/project/:project/review', '/tenant-projects', '/maintenance', '/dashboards', '/dashboards/sales', '/dashboards/:dashboard', '/reports', '/reports/new', '/reports/:report', '/reports/:pivot',

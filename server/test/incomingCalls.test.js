@@ -16,6 +16,10 @@ const VAPI = 'sip:sample-line@sip.vapi.ai';
 const LAPTOP = 'device-laptop'; const DESK = 'device-desk-pc';
 let db; let app; let owner; let asked = []; let made = 0; let sid = 0;
 const fetchImpl = async (url, init = {}) => {
+  if (String(url).endsWith('/v2/messages')) {
+    asked.push(JSON.parse(init.body));
+    return new Response(JSON.stringify({data:{id:'mock-sent'}}), {status:200});
+  }
   asked.push(`${init.method} ${url}`);
   if (init.method === 'DELETE') return new Response('{}', { status: 200 });
   if (String(url).endsWith('/token')) return new Response('header.payload.signature', { status: 201 });
@@ -168,7 +172,30 @@ it('accepts signed inbound SMS for the configured number once, even with browser
   expect(await ok('GET','/api/calls?media=sms&provider=vapi')).toEqual([]);
   const mixed = await ok('GET', '/api/calls?media=all&inbox=new');
   expect(mixed.some(m => m.id === 'sms-telnyx-sample-text')).toBe(true);
+  const path='/api/calls/sms-telnyx-sample-text';
+  const reply={text:'Thank you',from:'+441632960000',requestId:'12345678-1234-4234-8234-123456789012',to:'+441111111111'};
+  expect((await send('POST',path+'/reply',{...reply,text:''})).status).toBe(400);
+  expect((await send('POST',path+'/reply',reply,TOKEN)).status).toBe(403);
+  expect(await ok('POST',path+'/reply',reply)).toMatchObject({status:'accepted'});
+  expect((await send('POST',path+'/reply',reply)).status).toBe(400);
+  expect(asked).toEqual([{from:reply.from,to:'+447700900200',text:'Thank you'}]);
+  expect((await ok('GET',path+'/texts')).messages.map(m=>m.summary)).toEqual(['Keys delivered','Thank you']);
   const before = await ok('GET','/api/calls/summary');
   await ok('PATCH','/api/calls/sms-telnyx-sample-text',{inbox_state:'archived'});
   expect((await ok('GET','/api/calls/summary')).unread).toBe(before.unread-1);
+});
+
+it('matches a local number without mixing other sessions and blocks contact opt-outs', async () => {
+  const path='/api/calls/sms-test-match';
+  await db.query(`INSERT INTO vapi_sms (id,session_id,phone,direction,body,sent_at,inbox_state)
+    VALUES ('sms-test-match','inside','+447700900298','inbound','One',now(),'new'),
+    ('sms-test-other','outside','+447700900298','inbound','Two',now(),'new')`);
+  const contact=await ok('POST','/api/contacts',{name:'Sample caller',phone:'07700 900298'});
+  const thread=await ok('GET',path+'/texts');
+  expect(thread.contact_id).toBe(contact.id);
+  expect(thread.messages.map(x=>x.summary)).toEqual(['One']);
+  await ok('PATCH','/api/contacts/'+contact.id,{do_not_call:true});
+  const blocked=await send('POST',path+'/reply',{text:'Test',from:thread.from,requestId:'12345678-1234-4234-8234-123456789022'});
+  expect(blocked.status).toBe(400);
+  expect(asked).toEqual([]);
 });
