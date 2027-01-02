@@ -14,7 +14,7 @@ import {
   ComposedChart,
   Area,
 } from 'recharts';
-import { Glyph, Heading, Button, TextButton, Picker, Input, Toggle, Modal } from '../../components/ui.jsx';
+import { Glyph, IconButton, Heading, Button, TextButton, Picker, Input, Toggle, Modal } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
 import { useSession } from '../session.jsx';
@@ -73,6 +73,7 @@ function Spark({ values }) {
 }
 function Tile({ meta, size, onWide, children, move }) {
   const box = useRef(null);
+  const [expanded,setExpanded]=useState(false);
   const [id, title, , href] = meta;
   return (
     <section
@@ -84,12 +85,19 @@ function Tile({ meta, size, onWide, children, move }) {
     >
       <div className="report-content">
         <div className="panel space-y-3 p-3 sm:p-4">
-          <Heading className="cursor-grab" draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', id)}>
+          <div className="flex items-center gap-2 pr-6">
+          <Heading className="min-w-0 flex-1 cursor-grab" draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', id)}>
             <a href={href} className="flex items-center justify-between hover:text-brand" draggable={false}>
               {title}
               <Glyph name="external" />
             </a>
           </Heading>
+          <IconButton icon="expand" label={'Expand '+title} onClick={()=>setExpanded(true)}/>
+          </div>
+          {expanded&&<Modal open wide title={title} onClose={()=>setExpanded(false)}>
+            {children}
+            <TextButton href={href} onClick={()=>setExpanded(false)}>Open report</TextButton>
+          </Modal>}
           {children}
         </div>
       </div>

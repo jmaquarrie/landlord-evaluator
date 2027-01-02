@@ -43,7 +43,7 @@ export default function ChangelogPage() {
           <ul className="divide-y divide-line border-t border-line text-sm">
             {items.map(row => (
               <li key={row.number} className="flex items-start gap-3 px-4 py-3">
-                <span className="min-w-0 flex-1 break-words">{row.title}</span>
+                <span className="min-w-0 flex-1 break-words">{row.title}{row.feedback?.length>0&&<span className="block text-xs text-muted">{row.feedback.map(id=>'F-'+id).join(' · ')}</span>}</span>
                 <a className="text-muted hover:underline" href={'https://github.com/jmaquarrie/landlord-evaluator/pull/' + row.number}
                   target="_blank" rel="noreferrer" aria-label={'View pull request ' + row.number}>#{row.number}</a>
               </li>

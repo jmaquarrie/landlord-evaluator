@@ -2,6 +2,7 @@
 
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
+- [x] Add an owner review area for Maestro, recurring payment evidence, expanded finance reports and release-linked feedback.
 - [x] January 2 updates for the shared inbox, SMS, agent outreach, Today, voice, calendar and report controls (F-837 to F-858).
 - [x] Reply through Telnyx, manage contacts from calls and texts, bring messages together, and simplify property, appraisal, automation and finance navigation. Use a single Today layout with optional separate task and calendar lists.
 - [x] Share record actions across properties, projects, deals, contacts, companies and tasks. Keep task creation and event shortcuts together.

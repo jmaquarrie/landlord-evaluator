@@ -19,7 +19,7 @@ const catalogue = {
   properties: ['property','name address postcode uprn nation tenure strategy letting_agent_id property_type beds bathrooms receptions floor_area furnishing parking outside_space council_tax_band','entity_id acquired_on'],
   entities: ['entity','name notes company_number accounts_due confirmation_due','kind'],
   people: ['person','name email phone notes'],
-  deals: ['deal','','','address postcode askingPrice beds baths notes','address'],
+  deals: ['deal','','','address postcode askingPrice beds baths notes agent agentName agentPhone agentEmail agentAddress','address'],
   viewings: ['viewing','title address postcode scheduled_for end_at notes contact_id company_id','deal_id property_id'],
   compliance: ['compliance check','last_done next_due status notes','property_id rule_key'],
   tenancies: ['tenancy','tenants start_on fixed_term_end rent rent_frequency rent_due_day deposit deposit_scheme agent_contact_id notes','property_id'],
@@ -51,6 +51,7 @@ function definition(type) {
   const [label,edit,extra,data,required] = catalogue[type];
   const r = resource(type);
   const update = [...split(edit),...split(data),...(r.custom ? ['custom'] : [])];
+  if (r.columns?.includes('priority') && !update.includes('priority')) update.push('priority');
   const create = [...update,...split(extra)];
   return {type,label,r,update,create,data:split(data),required:[...new Set([...(r.required || []),...split(required)])]};
 }
@@ -96,6 +97,7 @@ export async function inspectRecords(db,{type,id,query,filters={},limit=8,offset
   const def = definition(type);
   const {r,create,update,required} = def;
   const result = {type,create,update,required,links:select(links,create)};
+  if(update.includes('priority')) result.options={priority:['urgent','high','normal','low']};
   if (type==='tasks') result.options = {priority:['urgent','high','normal','low'],work_state:['todo','active','waiting'],done_at:'ISO timestamp or null to reopen'};
   if (r.custom) result.custom = (await db.query(
     'SELECT key,label,type,options,required FROM field_definitions WHERE record_type=$1 AND NOT archived ORDER BY position',[r.custom])).rows;

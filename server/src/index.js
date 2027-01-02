@@ -1,4 +1,6 @@
 // Starts the server: node server/src/index.js (see .env.example for settings).
+import {readFile} from 'node:fs/promises';
+import {recordReleases} from './domain/feedbackReleases.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { connect, migrate } from './db.js';
@@ -22,6 +24,10 @@ if (env.NODE_ENV === 'production' && (!env.DATABASE_URL?.trim() || env.DATABASE_
 
 const db = await connect(env.DATABASE_URL);
 const applied = await migrate(db);
+if(env.FEEDBACK_RELEASE_SYNC==='true'){
+  const releases=JSON.parse(await readFile(path.join(root,'src/lib/changelog.json'),'utf8'));
+  await recordReleases(db,releases).catch(error=>console.error('Feedback release sync failed',error.message));
+}
 if (applied.length) console.log(`Applied migrations: ${applied.join(', ')}`);
 if (db.kind === 'pglite') console.warn('DATABASE_URL not set: using an in-memory database. Data is lost on restart.');
 

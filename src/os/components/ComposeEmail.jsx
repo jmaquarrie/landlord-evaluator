@@ -37,7 +37,7 @@ export default function ComposeEmail({purpose,setPurpose,onSent,name='',email=''
         setBody(r.body.replaceAll('{{name}}',called || 'there'));
       } else {
         await beforeSend?.(); // the server checks the address against the saved deal
-        const res=await api.post('/api/email/compose',{mailbox,to,contactId:contactId || undefined,dealId,projectId,subject,body,...((blank || invoice) && {blank:true}),...(invoice && {invoiceId:invoice.id})});
+        const res=await api.post('/api/email/compose',{mailbox,to,contactId:contactId || undefined,dealId,viewingPurpose:purpose,projectId,subject,body,...((blank || invoice) && {blank:true}),...(invoice && {invoiceId:invoice.id})});
         window.dispatchEvent(new Event('nectar:approvals'));
         if(!isWaiting(res))onSent?.();
         setSent(isWaiting(res) ? 'waiting' : 'sent');

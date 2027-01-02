@@ -73,6 +73,7 @@ export default async function briefRoutes(app, { db, env = process.env, fetchImp
       await snoozeDecision(db, data.approvalId, userKeyOf(who), until, who.actor);
       return { ok: true, action: 'snooze', message: 'Snoozed for 1 day.' };
     }
+    if ((await db.query("SELECT id FROM approvals WHERE id=$1 AND way='assistant'",[data.approvalId])).rows.length) throw forbidden('Open Maestro in NectarOS to review this request.');
     const decision = data.action === 'cancel' ? 'reject' : 'approve';
     await decide(db, data.approvalId, { decision, note: 'From phone alert' }, { actor: who.actor, place: 'app' });
     return { ok: true, action: data.action, message: decision === 'approve' ? 'Approved.' : 'Cancelled.' };

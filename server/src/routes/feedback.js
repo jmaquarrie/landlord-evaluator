@@ -8,7 +8,31 @@ import { feedbackJson, feedbackMarkdown, listFeedback } from '../domain/feedback
 import { audit } from '../domain/audit.js';
 import { accessOf, actorOf } from './records.js';
 
+import {feedbackRefs} from '../../../src/lib/feedbackRefs.js';
+
 export default async function feedbackRoutes(app, { db }) {
+  // Read only PR metadata from this repository. No feedback content leaves the installation.
+  let cached;
+  app.get('/api/feedback/releases/open', async req=>{
+    requireOwner(accessOf(req));
+    const token=process.env.FEEDBACK_GITHUB_TOKEN;
+    if(process.env.FEEDBACK_RELEASE_SYNC!=='true'||!token)return {pulls:[]};
+    if(cached && cached.until>Date.now())return cached.result;
+    try{
+      const response=await fetch('https://api.github.com/repos/jmaquarrie/landlord-evaluator/pulls?state=open&per_page=100&sort=updated',{
+        headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(6000)
+      });
+      if(!response.ok)return {unavailable:true};
+      const pulls=(await response.json()).flatMap(pr=>{
+        try{
+          const feedback=feedbackRefs(pr);
+          return feedback.length?[{number:pr.number,revision:pr.head.sha.slice(0,7),feedback}]:[];
+        }catch{return [];}
+      });
+      cached={result:{pulls},until:Date.now()+55000};
+      return cached.result;
+    }catch{return {unavailable:true};}
+  });
   // Close only the open rows the owner saw. A later note or a concurrent
   // dismissal must not be overwritten by an older confirmation.
   app.post('/api/feedback/complete', async (req) => {

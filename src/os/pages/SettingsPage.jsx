@@ -2113,6 +2113,13 @@ function ServerDiagnostics() {
   };
 
   return (
+      <>
+      <Card title="Last recorded activity" subtitle="Times from saved records. A recent entry alone cannot confirm that a connection is still working.">
+        {cfg.error&&<p role="alert">{cfg.error.message}</p>}
+        {Object.entries(cfg.data?.recentActivity||{}).map(([source,at])=><div key={source} className="flex flex-wrap justify-between gap-2 py-1 text-sm">
+          <span>{source}</span><span className="text-muted">{at?new Date(at).toLocaleString('en-GB'):'No record yet'}</span>
+        </div>)}
+      </Card>
       <Card fold title="Server diagnostics" subtitle="Server options from .env and document reading" info="Set in the .env file on the machine NectarOS runs on. The name to set is in brackets">
         <ul className="space-y-2 text-sm">
           <li className="flex flex-wrap items-center justify-between gap-2"><span>Approvals sent to n8n for phone buttons (APPROVAL_WEBHOOK_URL)</span><Tag tone={cfg.data?.approvalWebhook ? 'success' : 'neutral'}>{cfg.data?.approvalWebhook ? 'On' : 'Off'}</Tag></li>
@@ -2126,7 +2133,7 @@ function ServerDiagnostics() {
           <Button onClick={doReindex}>Read new documents</Button>
           {reindex && <span className="text-muted">{reindex}</span>}
         </div>
-      </Card>
+      </Card></>
 
   );
 }

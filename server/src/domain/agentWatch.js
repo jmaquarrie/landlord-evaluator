@@ -364,9 +364,9 @@ export async function saveAgentTerms(db, contactId, body, { actor }) {
 }
 
 /** One email with the chosen questions, for approval. */
-export async function draftQuestions(db, ids, { actor, notify = null, on = calendarDay(new Date()), by = {} }) {
+export async function draftQuestions(db, ids, { actor, notify = null, on = calendarDay(new Date()), by = {}, scheduled = false }) {
   if (!Array.isArray(ids) || !ids.length || ids.length > 50) throw badRequest('Choose what to ask about');
-  await scanAgents(db, { on }); // never ask about something already put right
+  if (!scheduled) await scanAgents(db, { on }); // never ask about something already put right
   const settings = await latestSettings(db);
   const tpl = settings.chaser_templates || {};
   const { approval } = await db.transaction(async (tx) => {
@@ -375,17 +375,27 @@ export async function draftQuestions(db, ids, { actor, notify = null, on = calen
     if (!rows.length) throw badRequest('These have been answered or are already in an email waiting for you');
     if (new Set(rows.map((r) => r.agent_contact_id)).size > 1) throw badRequest('Choose questions for one agent at a time');
     const a = rows[0];
+    if (scheduled) {
+      const delay = Number(settings.agent_watch?.askAgainDays ?? 10);
+      const eligible = rows.filter(r => !r.approval_id || (r.state==='asked' && r.executed_at && addDays(askedOn(r),delay)<=on));
+      const lastAsked=eligible.filter(r=>r.executed_at).map(r=>new Date(r.executed_at)).sort((a,b)=>a-b)[0];
+      if (lastAsked && (await tx.query(`SELECT id FROM emails WHERE direction='in' AND lower(from_address)=lower($1)
+          AND received_at>$2 LIMIT 1`,[a.agent_email,lastAsked])).rows.length) return {approval:null};
+      if (!eligible.length) return { approval: null };
+      rows.splice(0,rows.length,...eligible);
+      if (!(await tx.query('SELECT id FROM contacts WHERE id=$1 AND deleted_at IS NULL AND email=$2',[a.agent_contact_id,a.agent_email])).rows.length) return { approval: null };
+    }
     if (!a.agent_email) throw badRequest(`Add an email address for ${a.agent_name} first`);
     const items = rows.map((r) => `- ${r.ask}${r.state === 'asked' ? ` (I first asked on ${ukDate(askedOn(r))}.)` : ''}`).join('\n');
     const vars = { agent: firstName(a.agent_name), items, replyBy: ukDate(addDays(on, Number(settings.agent_watch?.replyDays ?? 7))), signoff: tpl.signoff || '' };
     const made = await createApproval(tx, {
-      kind: 'email', executor: settings.chasers?.executor || 'n8n', title: `Ask ${a.agent_name} ${plural(rows.length, 'question')}`, summary: rows.map((r) => r.title).join('\n'),
+      kind: 'email', executor: settings.chasers?.executor || 'n8n', title: `Ask ${a.agent_name} ${plural(rows.length, 'question')}`, summary: rows.map(r => (scheduled && r.state==='asked' ? 'Still unresolved since '+ukDate(askedOn(r))+'. ' : '')+r.title+(scheduled?' — '+r.detail:'')).join('\n'),
       payload: { to: a.agent_email, subject: fill(tpl.watchSubject, vars), body: fill(tpl.watchBody, vars) }, record_type: 'contact', record_id: a.agent_contact_id, dedupe_key: `agent_watch:${newId()}`,
     }, { actor, ...by });
     await tx.query('UPDATE agent_findings SET approval_id = $2, updated_at = now() WHERE id = ANY($1)', [rows.map((r) => r.id), made.id]);
     return { approval: made };
   });
-  return notifyApproval(db, approval, notify);
+  return approval ? notifyApproval(db, approval, notify) : null;
 }
 
 /** One line for each agent on Today and the bell: something to ask, or no answer yet. */
@@ -412,4 +422,25 @@ export async function agentAttention(db, { on, settings }) {
       detail: `${money ? `${gbp(money)} to check. ` : ''}${titles[0]}${titles.length > 1 ? ` and ${titles.length - 1} more` : ''}`,
     };
   });
+}
+
+// Recheck unresolved questions at the Maestro cadence. The advisory lock in
+// draftQuestions rechecks eligibility after concurrent scans or manual drafts.
+export async function coordinateAgents(db,{on=calendarDay(new Date())}={}){
+  await scanAgents(db,{on});
+  const {agents}=await agentWatch(db,{on});
+  let drafted=0,failed=0;
+  for(const agent of agents){
+    const ids=agent.items.filter(i=>i.status==='open'&&(!i.approval_id||i.overdue)).slice(0,50).map(i=>i.id);
+    if(!ids.length)continue;
+    if(!agent.email){failed++;continue;}
+    try{
+      const draft=await draftQuestions(db,ids,{actor:'Maestro',by:{way:'assistant'},on,scheduled:true});
+      if(draft)drafted++;
+    }catch(error){
+      failed++;
+      await audit(db,{actor:'Maestro',action:'review',recordType:'contacts',recordId:agent.id,after:{why:'Agent questions remain unresolved. No draft was confirmed.',error:error.message}});
+    }
+  }
+  return {drafted,failed};
 }

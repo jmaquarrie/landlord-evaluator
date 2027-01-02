@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { WAYS } from '../../src/lib/messageApproval.js';
 import { buildApp } from '../src/app.js';
 import { connectMemory, migrate } from '../src/db.js';
-import { createApproval, decide, listApprovals } from '../src/domain/approvals.js';
+import { complete, createApproval, decide, listApprovals } from '../src/domain/approvals.js';
 import { processDueUndoApprovals } from '../src/domain/autopilot.js';
 import { claimOutbox, requeue } from '../src/domain/outbox.js';
 import { askFirst } from '../src/domain/recipes/askFirst.js';
@@ -22,7 +22,7 @@ const api = async (method, url, payload, auth = token, headers = {}) => {
   return { status: res.statusCode, body: res.body ? JSON.parse(res.body) : null };
 };
 const set = async (ways = {}, places = {}) => { const r = await api('PUT', '/api/message-approval', { ways, places }); expect(r.status, JSON.stringify(r.body)).toBe(200); return r.body; };
-const defaults = { direct_whatsapp: 'send', direct_email: 'send', direct_call: 'send', direct_rent: 'ask', direct_agents: 'ask', direct_signing: 'ask', recipe_email: 'ask', recipe_text: 'ask', recipe_call: 'ask', recipe_whatsapp: 'ask', auto_chasers: 'ask', auto_repairs: 'ask', auto_quotes: 'ask', auto_outreach: 'ask', assistant: 'ask' };
+const defaults = { direct_whatsapp: 'send', direct_email: 'send', direct_call: 'send', direct_rent: 'ask', direct_agents: 'ask', direct_signing: 'ask', recipe_email: 'ask', recipe_text: 'ask', recipe_call: 'ask', recipe_whatsapp: 'ask', auto_chasers: 'ask', auto_repairs: 'ask', auto_quotes: 'ask', auto_outreach: 'ask' };
 const rows = async (sql, params = []) => (await db.query(sql, params)).rows;
 const waiting = () => rows("SELECT * FROM approvals WHERE status = 'pending' ORDER BY created_at, id");
 const email = (more = {}) => ({ kind: 'email', title: 'Sample', executor: 'n8n', payload: { action: 'send_email', to: ['agent@sample.example'], subject: 'Hello', body: 'Sample message', mailbox: 'owner@sample.example' }, ...more });
@@ -119,6 +119,22 @@ describe('messages you send yourself', () => {
   it('always waits when an automation key asks for the same thing', async () => {
     expect((await say('automation')).body).toMatchObject({ status: 'pending', way: 'outside' });
     expect(out).toHaveLength(0);
+  });
+
+  it('tracks a viewing only after successful delivery, unless the deal moved on', async()=>{
+    await set({direct_email:'ask'});
+    const to='agent@sample.example';
+    await db.query("INSERT INTO deals(id,data) VALUES ('visit',$1)",[JSON.stringify({agentEmail:to})]);
+    const waiting=async()=> (await db.query("SELECT data FROM deals WHERE id='visit'")).rows[0].data.awaitingViewing;
+    for(const outcome of ['failed','moved','sent']){
+      const {body}=await api('POST','/api/email/compose',{dealId:'visit',viewingPurpose:'book',to,mailbox:'owner@sample.example',subject:'Visit '+outcome,body:'Can we book?'});
+      expect(body.status).toBe('waiting');
+      await decide(db,body.id,{decision:'approve'},{actor:'owner',place:'app'});
+      expect(await waiting()).toBeUndefined();
+      if(outcome==='moved')await db.query("UPDATE deals SET stage='Offer' WHERE id='visit'");
+      await complete(db,body.id,{ok:outcome!=='failed'},{actor:'test'});
+      expect(await waiting()).toBe(outcome==='sent'?true:undefined);
+    }
   });
 
   it('sends or holds a new email the same way', async () => {
