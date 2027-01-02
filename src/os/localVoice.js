@@ -102,9 +102,12 @@ export function recorder() {
   };
 }
 
-export async function listenLocal(context, signal, analyserRef, onCaptured) {
+export async function listenLocal(context, signal, analyserRef, onCaptured, onReady) {
   if (!navigator.mediaDevices?.getUserMedia || !context.audioWorklet || !window.AudioWorkletNode)
     throw new Error('Open NectarOS over HTTPS or localhost for microphone access.');
+  // Prepare the worklet before opening the microphone. Don't indicate readiness during startup.
+  await context.audioWorklet.addModule('/maestro-mic.js');
+  signal.throwIfAborted();
   const stream = await navigator.mediaDevices.getUserMedia({audio:{channelCount:1, echoCancellation:true,noiseSuppression:true}});
   const release = () => stream.getTracks().forEach(t=>t.stop());
   let source, node, audio;
@@ -112,7 +115,6 @@ export async function listenLocal(context, signal, analyserRef, onCaptured) {
   try {
     signal.throwIfAborted();
     signal.addEventListener('abort',release,{once:true});
-    await context.audioWorklet.addModule('/maestro-mic.js');
     signal.throwIfAborted();
     source = context.createMediaStreamSource(stream);
     node = new window.AudioWorkletNode(context,'maestro-mic');
@@ -128,6 +130,7 @@ export async function listenLocal(context, signal, analyserRef, onCaptured) {
         const turn = capture(event.data);
         if (turn !== undefined) resolve(turn);
       };
+      onReady?.();
     });
   } finally {
     release();

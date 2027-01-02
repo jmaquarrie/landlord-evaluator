@@ -8,8 +8,11 @@ test('local microphone and briefing use only NectarOS speech routes', async ({ o
       const tone = ctx.createOscillator();
       const output = ctx.createMediaStreamDestination();
       tone.connect(output);
-      tone.start();
-      tone.stop(ctx.currentTime + 1.5);
+      window.speakSample = async () => {
+        await ctx.resume();
+        tone.start();
+        tone.stop(ctx.currentTime + 1.5);
+      };
       return output.stream;
     };
     window.SpeechRecognition = class { constructor() { throw Error('Unexpected browser dictation'); } };
@@ -52,6 +55,9 @@ test('local microphone and briefing use only NectarOS speech routes', async ({ o
   await modal.getByLabel('Maestro voice').selectOption('bm_fable');
   await expect(modal.getByLabel('Maestro voice')).toHaveValue('bm_fable');
   await modal.getByRole('button',{name:'Talk',exact:true}).click();
+  await expect(modal.getByText('Listening · pause to send')).toBeVisible();
+  await page.evaluate(()=>window.speakSample());
+  await expect.poll(()=>transcripts,{timeout:10000}).toBe(1);
   await expect(modal.getByText('Your repair is complete.')).toBeVisible();
   await expect.poll(()=>replies).toBe(1);
   await modal.getByRole('button',{name:'Read briefing locally'}).click();
