@@ -1,5 +1,10 @@
 [
   {
+    "number": 245,
+    "mergedAt": "2027-01-02T19:36:08Z",
+    "title": "Amends 2027-01-02 batch 3: Disable Maestro voice UI, Workshop portrait, Gantt project link & Drive guard"
+  },
+  {
     "number": 244,
     "mergedAt": "2027-01-02T19:35:47Z",
     "title": "Amends 2027-01-02 batch 2: Today, Dashboards, Tenants, Opportunities & Deals"
