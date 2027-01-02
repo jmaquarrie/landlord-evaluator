@@ -38,8 +38,8 @@ Always use semantic tokens from `src/lib/themeColours.js` and `tailwind.config.j
 | Subtle fill / hover | `paper` | Row hover, quiet pills, inset panels |
 | Dividers & borders | `line` / `edge` | `line` between sections; `edge` around interactive controls |
 | Primary & secondary text | `ink` / `muted` | High-contrast body (`ink`) and labels/help (`muted`) |
-| Primary action | `brand-bright` + `onbright` | **One** primary orange button per header, card, or modal |
-| Brand accent / focus | `brand` / `brand-soft` | Focus rings, active selection bar, selected row tint |
+| Primary action button | Soft muted fill (`paper` / `edge` border, `ink` text) | Calm, understated buttons—never loud bright orange |
+| Brand accent / focus | `brand` / `brand-soft` | Focus rings, active selection bar, subtle AI/status accents |
 
 ### Semantic status tokens
 Use these tokens instead of raw `emerald`, `amber`, `rose`, or `sky` classes:
@@ -54,7 +54,18 @@ Use these tokens instead of raw `emerald`, `amber`, `rose`, or `sky` classes:
 
 ---
 
-## 4. AI & Property Maestro visual contract
+## 4. UI interface & page styles
+
+Every screen in NectarOS follows one of four canonical page layouts inside the shared App Shell (collapsible left sidebar + single-row `PageBar` + `surface` canvas):
+
+1. **Today & Dashboards:** 2-column responsive card grid (`TodayGrid`) with consistent `44px` (`py-2.5`) list rows across `Requires your attention`, `Calendar`, and `Business briefing`.
+2. **List & Table Pages:** `PageHeader` (title + quiet muted actions) → `ListBar` (filters, sort, layout switch) → `ListFrame` / `DataTable` (right-click header menu for sort, hide, add field).
+3. **Record Detail Pages (`RecordPage`):** Left metadata & quick-actions panel + right single-row tabbed workspace where the first tab always opens with the `Answer` hero figure.
+4. **Inbox & Comms (`Email`, `WhatsApp`, `Calls`):** Sticky `InboxBar` on scroll + split list/thread view with full-row selected tint (`brand-soft` + left accent bar) and docked composer/AI summary.
+
+---
+
+## 5. AI & Property Maestro visual contract
 
 AI features should feel **helpful and distinct**, never gimmicky or intrusive:
 - **In-workspace AI (summaries, drafts, next steps):** Use a quiet `bg-paper/70 border border-edge` container with a single `sparkle` glyph in `text-brand`. Never use rainbow gradients or glowing borders inside standard business tables or forms.
