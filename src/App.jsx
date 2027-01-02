@@ -112,6 +112,33 @@ const QueuePage = lazy(() => import('./os/pages/QueuePage.jsx'));
 const UiGalleryPage = lazy(() => import('./os/pages/UiGalleryPage.jsx'));
 const RecipesPage = lazy(() => import('./os/pages/RecipesPage.jsx'));
 
+const PREFETCH_PAGE = {
+  today: () => import('./os/pages/TodayPage.jsx'),
+  dashboards: () => import('./os/pages/DashboardsPage.jsx'),
+  inbox: () => import('./os/pages/UnifiedInbox.jsx'),
+  email: () => import('./os/pages/EmailPage.jsx'),
+  whatsapp: () => import('./os/pages/WhatsappPage.jsx'),
+  calls: () => import('./os/pages/CallsInboxPage.jsx'),
+  viewings: () => import('./os/pages/ViewingsPage.jsx'),
+  portfolio: () => import('./os/pages/PortfolioPage.jsx'),
+  deals: () => import('./pages/InboxPage.jsx'),
+  'deal-inbox': () => import('./pages/DealInbox.jsx'),
+  projects: () => import('./os/pages/ProjectsPage.jsx'),
+  finance: () => import('./os/pages/FinancePage.jsx'),
+  contacts: () => import('./os/pages/ContactsPage.jsx'),
+  companies: () => import('./os/pages/ContactsPage.jsx'),
+  recipes: () => import('./os/pages/RecipesPage.jsx'),
+  queue: () => import('./os/pages/QueuePage.jsx'),
+  settings: () => import('./os/pages/SettingsPage.jsx'),
+};
+const prefetched = new Set();
+function prefetchRoute(id) {
+  const load = PREFETCH_PAGE[id];
+  if (!load || prefetched.has(id)) return;
+  prefetched.add(id);
+  load().catch(() => prefetched.delete(id));
+}
+
 const icon = (d) => (
   <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     {d}
@@ -660,7 +687,7 @@ function Sidebar({ unused, active: here, settings, onNavigate, onOpenSearch, onO
     </svg>
   );
   const item = (n) => (
-    <a key={n.id} href={n.href} title={n.label} aria-label={n.label} onClick={leave} aria-current={active === n.id ? 'page' : undefined} className={row(active === n.id)}>
+    <a key={n.id} href={n.href} title={n.label} aria-label={n.label} onClick={leave} onPointerEnter={() => prefetchRoute(n.id)} onFocus={() => prefetchRoute(n.id)} aria-current={active === n.id ? 'page' : undefined} className={row(active === n.id)}>
       <MenuPicture nav={n} />
       {!collapsed && <span className="min-w-0 flex-1 truncate">{n.label}</span>}
       {!collapsed && n.id === 'strategy' && expandIcon}
@@ -670,7 +697,7 @@ function Sidebar({ unused, active: here, settings, onNavigate, onOpenSearch, onO
   const flyoutRow = (on) => cx('relative flex items-center rounded-lg text-sm font-medium transition gap-2.5 px-2.5 py-1.5 min-h-[32px]',
     on ? 'bg-menu-soft text-menu-ink lg:bg-paper lg:text-ink' : 'text-menu-ink/80 hover:bg-menu-soft/70 hover:text-menu-ink lg:text-ink/85 lg:hover:bg-paper lg:hover:text-ink');
   const flyoutItem = (n) => (
-    <a key={n.id} href={n.href} title={n.label} aria-label={n.label} onClick={leave} aria-current={active === n.id ? 'page' : undefined} className={flyoutRow(active === n.id)}>
+    <a key={n.id} href={n.href} title={n.label} aria-label={n.label} onClick={leave} onPointerEnter={() => prefetchRoute(n.id)} onFocus={() => prefetchRoute(n.id)} aria-current={active === n.id ? 'page' : undefined} className={flyoutRow(active === n.id)}>
       <MenuPicture nav={n} />
       <span className="min-w-0 flex-1 truncate">{n.label}</span>
       {n.id === 'strategy' && expandIcon}
