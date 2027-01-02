@@ -1,3 +1,5 @@
+import {DESTINATIONS} from "./destinations.js";
+import {currentLayout} from "./sidebarNav.js";
 import { describe, expect, it } from 'vitest';
 import {
   entriesToPreference,
@@ -80,4 +82,11 @@ describe('sidebarNav helpers', () => {
     expect(saved.hidden).toEqual(['dashboards']);
     expect(saved.itemOrder.Deals).toEqual(['viewings', 'deals']);
   });
+});
+
+it('keeps personal order and hidden data tools across the navigation change',()=>{
+  const prefs=currentLayout({order:['group:Deals','today','group:Data','queue'],hidden:['group:Data','group:Inbox'],itemOrder:{Deals:['areas','deals','deal-inbox']}},DESTINATIONS);
+  expect(prefs.order).toEqual(['group:Opportunities','deals','today','group:Automations']);
+  expect(prefs.hidden).toEqual(['tables','data-automation','group:Inbox','viewings']);
+  expect(prefs.itemOrder.Opportunities).toEqual(['areas','deal-inbox']);
 });

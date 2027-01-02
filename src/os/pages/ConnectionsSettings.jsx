@@ -127,8 +127,9 @@ export default function ConnectionsSettings() {
             {checked[current.id]?.source === known.data && (
               <p className="text-muted">Status refreshed at {checked[current.id].time}</p>
             )}
+            {current.id==='telnyx-sms' && <p>Telnyx delivers signed messages to the SMS webhook. Send a test text to the saved number and refresh here. A 403 may mean your proxy rejected it before it reached NectarOS.</p>}
             {current.state === 'ready' && (
-              <p>Configuration is saved. A successful live operation has not been verified.</p>
+              <p>Settings are saved. Refreshing status does not test live delivery.</p>
             )}
             <ErrorNotice error={error} />
           </div>

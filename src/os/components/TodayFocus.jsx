@@ -1,13 +1,12 @@
 import { BookLines } from './Behind.jsx';
 import AddBox from './AddBox.jsx';
 import { useState } from 'react';
-import { Button, Glyph, Heading, IconButton, TextBox, Select, TextButton, cx } from '../../components/ui.jsx';
+import { Button, Glyph, Heading, IconButton, Select, TextButton, cx } from '../../components/ui.jsx';
 import { calendarDay, calendarTime, daysAway } from '../../lib/calendar.js';
 import { ActionsMenu, ErrorNotice, Loading } from '../components.jsx';
 import { useSession } from '../session.jsx';
 import { money } from '../fields.js';
 import EventLink from './EventLink.jsx';
-import MaestroPortrait from './MaestroPortrait.jsx';
 import { OwnerMark } from './RecordOwner.jsx';
 
 export function TodaySettings({ focus }) {
@@ -345,7 +344,7 @@ export function Automations({ summary, day, notices, runs }) {
       <PanelTitle
         title="Automations"
         href={s.canOpen('queue') ? '#/queue' : '#/recipes/runs'}
-        link={s.canOpen('queue') ? 'Queue' : 'All runs'}
+        link={s.canOpen('queue') ? 'Scheduled' : 'All runs'}
       />
       <a href="#/recipes/runs" className="flex items-center gap-2 text-sm font-medium hover:text-brand">
         <Glyph name="check" className="text-emerald-700" />
@@ -372,52 +371,6 @@ export function Automations({ summary, day, notices, runs }) {
       </TextButton>
       {open && <div className="mt-2">{runs}</div>}
     </section>
-  );
-}
-
-export function AskMaestro() {
-  const [expanded, expand] = useState(false);
-  const [question, setQuestion] = useState('');
-  return (
-    <form
-      className="panel flex items-center gap-2 px-3 py-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!question.trim()) return;
-        window.dispatchEvent(new CustomEvent('nectar:ask', { detail: question.trim() }));
-        setQuestion('');
-      }}
-    >
-      <MaestroPortrait />
-      <TextBox
-        look="bare"
-        rows={expanded ? 5 : 1}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey && !expanded && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            e.currentTarget.form.requestSubmit();
-          }
-        }}
-        className="min-w-0 flex-1 resize-none bg-transparent text-ink"
-        aria-label="Ask Maestro"
-        placeholder="Ask Maestro…"
-        value={question}
-        onChange={(e) => setQuestion(e.target.value)}
-      />
-      <IconButton
-        icon="mic"
-        label="Speak to Maestro"
-        onClick={() => window.dispatchEvent(new Event('nectar:voice-maestro'))}
-      />
-      <IconButton
-        icon={expanded ? 'down' : 'up'}
-        label={expanded ? 'Collapse message' : 'Expand message'}
-        onClick={() => expand(!expanded)}
-      />
-      <Button type="submit" variant="primary" disabled={!question.trim()} aria-label="Send question">
-        Send
-      </Button>
-    </form>
   );
 }
 

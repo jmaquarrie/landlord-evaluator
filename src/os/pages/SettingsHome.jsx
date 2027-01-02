@@ -1,33 +1,18 @@
+import {settingsSiblings} from '../../lib/settingsMenu.js';
 import { Card, FigureRow, Stat, Button, Heading, Tag, TextButton } from '../../components/ui.jsx';
 import { api } from '../api.js';
 import { useSettingsRead } from '../settingsData.js';
 import { ErrorNotice, Loading } from '../components.jsx';
 import { money } from '../fields.js';
 
-const ai = [
-  ['ai', 'Maestro and assignments'],
-  ['usage', 'Usage and spending'],
-];
-const automation = [
-  ['autopilot', 'Automation rules'],
-  ['sending', 'Approvals and safety'],
-  ['recipes', 'Phone and messaging'],
-];
-export function WorkspaceLinks({ active }) {
-  const group = [ai, automation].find((items) => items.some(([id]) => id === active));
-  if (!group) return null;
-  return (
-    <nav aria-label="Related settings" className="flex flex-wrap gap-2">
-      {group
-        .filter(([id]) => id !== active)
-        .map(([id, label]) => (
-          <Button key={id} href={'#/settings/' + id}>
-            {label}
-          </Button>
-        ))}
-      {group === automation && <Button href="#/history?approvals=1">Approval history</Button>}
-    </nav>
-  );
+export function WorkspaceLinks({active}) {
+  const pages=settingsSiblings(active);
+  if (pages.length<2) return null;
+  return <nav aria-label="Related settings" className="flex flex-wrap gap-2">
+    {pages.map(p=><Button key={p.id} href={'#/settings/'+p.id} aria-current={active===p.id?'page':undefined}
+      variant={active===p.id?'primary':'secondary'}>{p.id==='ai'?'Maestro':p.label}</Button>)}
+    {['autopilot','sending'].includes(active) && <Button href="#/history?approvals=1">Approval history</Button>}
+  </nav>;
 }
 
 export default function SettingsHome() {
@@ -84,7 +69,7 @@ export default function SettingsHome() {
         {[
           ['account', 'My account', 'Profile, security and active devices'],
           ['connections', 'Connected services', 'Review connections and add integrations'],
-          ['ai', 'AI assignments', 'Choose which agent handles each task'],
+          ['ai?advanced=1', 'AI assignments', 'Choose which agent handles each task'],
           ['sending', 'Approvals and safety', 'Review limits and pause recipes'],
           ['finance', 'Finance', 'Accounting, reserves and FreeAgent'],
           ['users', 'People and access', 'Manage your team and permissions'],

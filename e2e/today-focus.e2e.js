@@ -1,6 +1,11 @@
 import { expect, test } from './app.mjs';
 
 test('Focus shows owner tools', async ({ page, open }) => {
+  await page.route(/\/api\/today\?/,async route=>{
+    const response=await route.fetch();
+    const data=await response.json();
+    await route.fulfill({response,json:{...data,automation:{completed:0,next:{id:'sample',at:new Date().toISOString(),name:'Check documents'}}}});
+  });
   const errors = await open('/');
   const focus = page.getByRole('heading', { name: 'Portfolio health' });
   await expect(focus).toBeVisible();
@@ -15,6 +20,7 @@ test('Focus shows owner tools', async ({ page, open }) => {
 test('Focus keeps priorities available with no approvals', async ({ page, open }) => {
   await page.route('**/api/approvals?*', route => route.fulfill({ json: [] }));
   const errors = await open('/');
+  await expect(page.getByRole('heading',{name:'Automations'})).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Pending approvals' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Priorities' })).toBeVisible();
   expect(errors).toEqual([]);

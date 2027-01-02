@@ -615,9 +615,9 @@ export default function MaestroVoiceModal({ open, onClose }) {
     if (briefRef.current?.settings?.voiceProvider==='local') {
       const ctrl = new AbortController();
       abortRef.current=ctrl;
-      setPhase('listening');
+      setPhase('preparing');
       try {
-        const words = await listenLocal(voiceContext(localContext),ctrl.signal,analyserRef,()=>setPhase('transcribing'));
+        const words = await listenLocal(voiceContext(localContext),ctrl.signal,analyserRef,()=>setPhase('transcribing'),()=>setPhase('listening'));
         if (ctrl.signal.aborted) return;
         if (!words) throw new Error('No speech detected. Tap Talk to try again.');
         abortRef.current=null;
@@ -716,7 +716,7 @@ export default function MaestroVoiceModal({ open, onClose }) {
   const settings = brief?.settings;
   const voice = local ? settings.localVoice || localVoices[0] : settings?.voiceProvider || 'browser';
   const statusText = loadingBrief ? 'Loading briefing…' : ({
-    transcribing: 'Transcribing…', listening: 'Listening · pause to send',
+    preparing:'Starting microphone…', transcribing: 'Transcribing…', listening: 'Listening · pause to send',
     thinking: 'Thinking…', speaking: 'Speaking', idle: 'Ready',
   })[phase];
 
@@ -755,7 +755,7 @@ export default function MaestroVoiceModal({ open, onClose }) {
         </div>
 
         <div className="flex flex-wrap items-center justify-center gap-2">
-          {phase === 'listening' || phase === 'transcribing' ? (
+          {phase === 'preparing' || phase === 'listening' || phase === 'transcribing' ? (
             <Button variant="danger" onClick={stopAll}>
               <Glyph name="stop" />Stop listening
             </Button>

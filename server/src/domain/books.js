@@ -70,6 +70,8 @@ export async function booksReport(db, { from, to, entityIds, detail, propertyId 
     }
     cats.set(l.category, (cats.get(l.category) || 0) + amt);
   }
+  const monthly = [...months.values()].map(m=>({...m,income:round2(m.income),costs:round2(m.costs),capital:round2(m.capital),net:round2(m.income-m.costs)}));
+  if(detail==='trend') return {from,to,months:monthly};
   const bank = ids.length ? (await db.query(
     `SELECT a.entity_id, a.name, a.currency, a.current_balance, a.updated_at,
             (SELECT count(*)::int FROM bank_transactions t WHERE t.bank_account_id = a.id AND coalesce(t.unexplained_amount, 0) <> 0) AS unexplained
@@ -100,7 +102,7 @@ export async function booksReport(db, { from, to, entityIds, detail, propertyId 
     bankMovement: propertyId || unexplained.movement==null ? null : Number(unexplained.movement),
     notConnected: ids.filter((id) => !connected.has(id)),
     totals: { income: round2(income), costs: round2(costs), net: round2(income - costs), capital: round2(capital) },
-    months: [...months.values()].map((m) => ({ ...m, income: round2(m.income), costs: round2(m.costs), capital: round2(m.capital), net: round2(m.income - m.costs) })),
+    months: monthly,
     categories: [...cats.entries()].map(([category, amount]) => ({ category, amount: round2(amount) })).sort((a, b) => a.amount - b.amount),
     properties: [...props.values()]
       .map((p) => ({ ...p, rent: round2(p.rent), income: round2(p.income), costs: round2(p.costs), capital: round2(p.capital), net: round2(p.income - p.costs) }))

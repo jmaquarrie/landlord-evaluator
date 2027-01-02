@@ -2,6 +2,7 @@
 
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
+- [x] Streamline sidebar, settings, Today and automation entry points. Reuse unchanged scheduled Maestro summaries and reduce dashboard reads.
 - [x] Visual Finance overview with property filters, linked reports, forecast scenarios and investment headroom.
 - [x] Use FreeAgent for connected rent, bank exceptions, category suggestions and optional recurring expense rules. See [Finance](FREEAGENT-FINANCE.md).
 - [x] Resize reports on a 12-column grid across Today, Dashboards and Finance Overview. Drag the bottom corner or use arrow keys. Double-click or press Enter to restore automatic height.
@@ -486,3 +487,10 @@ One pull request each, in this order. Each one makes something the app already k
 - [x] Capital gains on a home you used to live in: add the dates under Property › Value and the gain splits into exempt and taxable, for each owner, in Sell or hold, the company check and the strategy planner too (`capitalGains.js`, migration 113, decision 247).
 - [x] Message approval: one Ask me first switch for every way of sending, checked at the moment a message leaves, WhatsApp sent straight from its page, and a quiet override on one recipe or one-shot (`sendGate.js`, `SendingSettings.jsx`, `SendOverride.jsx`, migration 110, decision 246). Recipes have no WhatsApp step yet; its switch is ready.
 - [x] [Maestro Talk](MAESTRO-VOICE.md) shows the saved voice in the dark popup, prepares the next sentence during playback and answers common counts from the saved briefing.
+
+### Public release simplification
+
+- Settings keeps searchable child routes and redirects. Administrators have 12 entry points. Personal settings remain available to members.
+- Automations groups scheduled actions, reusable recipes, one-time runs, agents, Marketplace and data tools. Scheduled delivery, approval checks and recipe execution retain their existing permissions.
+- Keep saved Today and Finance views until their custom reports and offline accounting workflows have equivalents. Preserve routes for previously saved links.
+- Maestro refreshes facts on every scheduled check. An unchanged same-day brief from the same configured agent and model can reuse its last successful synthesis. Manual refresh still requests a new response when AI is enabled.

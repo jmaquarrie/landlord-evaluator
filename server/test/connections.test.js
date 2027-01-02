@@ -27,7 +27,7 @@ describe('Connections', () => {
   it('says what is not set up, without calling it a problem', async () => {
     const s = await states('?check=1');
     expect(Object.keys(await states('?service=freeagent'))).toEqual(['freeagent']);
-    expect(Object.keys(s)).toEqual(['freeagent', 'email', 'whatsapp', 'google', 'drive', 'hermes', 'n8n', 'ai-calls', 'own-calls', 'companies-house', 'epc', 'backups', 'watch']);
+    expect(Object.keys(s)).toEqual(['freeagent', 'email', 'whatsapp', 'google', 'drive', 'hermes', 'n8n', 'ai-calls', 'own-calls', 'telnyx-sms', 'companies-house', 'epc', 'backups', 'watch']);
     expect(new Set(Object.values(s).map((c) => c.state))).toEqual(new Set(['off']));
   });
 

@@ -8,7 +8,7 @@ import { syncCalendar } from '../calendarSync.js';
 // thresholds (effective-dated), automations, users and access, and the server connection.
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, FigureRow, Notice, Select, Stat, Tag, TextInput, Toggle, cx, FoldingCards, Chip, IconButton, TextButton, DataTable, Input, Picker, Glyph, StarButton, RefreshButton, Info, Heading, BackLink } from '../../components/ui.jsx';
-import { settingsGroups, settingsSection } from '../../lib/settingsMenu.js';
+import { settingsGroups, settingsNavigation, settingsSection } from '../../lib/settingsMenu.js';
 import { AREAS, AREA_GROUPS, AREA_IDS } from '../../lib/areas.js';
 import { useStore } from '../../state/store.jsx';
 import { hashQuery } from '../../router.js';
@@ -116,7 +116,7 @@ export default function SettingsPage({ section }) {
         <div className="space-y-3 lg:hidden">
           <Heading as="h1" className="sr-only">Settings</Heading>
           {search.box}
-          {search.results ? <Card><SettingsResults results={search.results} query={search.query} active={null} /></Card> : groups.map((g) => (
+          {search.results ? <Card><SettingsResults results={search.results} query={search.query} active={null} /></Card> : settingsNavigation(mine).map((g) => (
             <section key={g.label} className="space-y-1.5">
               <Heading as="h2" size="label">{g.label}</Heading>
               <ul className="panel divide-y divide-line overflow-hidden">
@@ -161,7 +161,7 @@ export default function SettingsPage({ section }) {
               {active === 'domain' && session.isAdmin && <FoldingCards placeholder="Find a domain setting"><DomainSettings /></FoldingCards>}
               {active === 'connections' && session.isAdmin && <ConnectionsSettings />}
               {active === 'email' && <EmailSettingsSection />}
-              {active === 'ai' && <FoldingCards><MaestroSettingsCard /><AgentDefaultsCard /><HermesSettings /><RecordSummarySettings /></FoldingCards>}
+              {active === 'ai' && <MaestroWorkspace />}
               {active === 'calendar' && <><CalendarSettings /><CalendarN8nSyncCard /></>}
               {active === 'enhancements' && session.isAdmin && <EnhancementsSettings />}
             </>
@@ -2129,4 +2129,31 @@ function ServerDiagnostics() {
       </Card>
 
   );
+}
+
+function MaestroWorkspace() {
+  const [advanced,setAdvanced]=useState(false);
+  const [target,setTarget]=useState(hashQuery);
+  useEffect(()=>{
+    const sync=()=>setTarget(hashQuery());
+    window.addEventListener('hashchange',sync);
+    return ()=>window.removeEventListener('hashchange',sync);
+  },[]);
+  const show=advanced || !!(target.find || target.card || target.advanced);
+  return <>
+    <FoldingCards><MaestroSettingsCard /></FoldingCards>
+    <div className="panel space-y-2 p-3 sm:p-4">
+      <Heading>Advanced Maestro settings</Heading>
+      <p className="text-sm text-muted">Choose an agent for each task, connect AI providers and control record summaries.</p>
+      <div className="flex flex-wrap gap-2">
+        <Button aria-expanded={show} onClick={()=>{
+          if(show && (target.find||target.card||target.advanced)) window.location.hash='/settings/ai';
+          setAdvanced(!show);
+        }}>{show?'Hide advanced settings':'Show advanced settings'}</Button>
+        <Button href="#/workshop">Your agents</Button>
+        <Button href="#/settings/sending">Approvals and safety</Button>
+      </div>
+    </div>
+    {show && <FoldingCards><AgentDefaultsCard /><HermesSettings /><RecordSummarySettings /></FoldingCards>}
+  </>;
 }

@@ -19,7 +19,7 @@ import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
 import { useSession } from '../session.jsx';
 import { todayIso } from '../format.js';
-import { useBehindBooks, useBooks } from '../pages/Books.jsx';
+import { useBehindBooks } from '../pages/Books.jsx';
 
 import { useReportWidths } from './MoneyReports.jsx';
 import ResizeCorner from './ResizeCorner.jsx';
@@ -272,14 +272,17 @@ export default function FinanceVisual({ b, filter, period, config, save, positio
   const selected = period.to.slice(0, 7) < now ? period.to.slice(0, 7) : now;
   const six = addMonthsYm(selected, -5) + '-01';
   const property = filter.property_id;
-  const trend = useBooks({ ...filter, detail: 'trend' }, { from: period.from < six ? period.from : six, to: period.to });
+  const hidden = config.hidden || ['wealth'];
+  const extraMonths=useData('books',{...filter,detail:'trend',from:six,to:period.to},
+    period.from>six && !(hidden.includes('months') && hidden.includes('head')));
+  const trend=period.from<=six ? {data:b} : extraMonths;
   const [show, dialog] = useBehindBooks(b, filter);
   const [bars, barDialog] = useBehindBooks(trend.data || b, filter);
 
   const { purchase = 0, ...stress } = scenario || {};
   const flow = useData('cashflow', { ...filter, months: 12, ...stress, voidMonthsPerProperty: 0, stressFixed: false }, !property);
   const performance = useData('performance', filter, session.can('properties'));
-  const capital = useData('capital-plan', filter, session.isOwner && !property);
+  const capital = useData('capital-plan', filter, session.isOwner && !property && !hidden.includes('room'));
   const full = performance.data;
   const home = full?.properties.find((p) => p.property_id === property);
   const perf =
@@ -357,7 +360,6 @@ export default function FinanceVisual({ b, filter, period, config, save, positio
     save({ ...config, order });
   };
   configured.sort((a, b) => (config.order?.indexOf(a[0]) ?? 0) - (config.order?.indexOf(b[0]) ?? 0));
-  const hidden = config.hidden || ['wealth'];
   const wealth = perf?.trend.map((r) => {
     const cash = b.history?.find((h) => h.month === r.month)?.actual;
     return { ...r, cash, net: cash == null ? null : cash + r.equity };

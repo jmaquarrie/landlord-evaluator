@@ -1,3 +1,4 @@
+import {normalizeMaestroSettings,refreshMaestroBrief} from '../src/domain/maestro.js';
 // Tests for Property Maestro: live fact gathering across PR #177 property operations, rule/AI synthesis,
 // Hermes chat virtual agent routing with voiceMode, settings/TTS secret sealing, TTS proxy, and Autopilot scheduling.
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -146,6 +147,11 @@ describe('Property Maestro', () => {
     expect(aiRes.body.snapshot.headline).toContain('12 Sample Street');
     expect(aiRes.body.backingName).toBe('astra-6.3');
 
+    let requests=0;
+    const reused=await refreshMaestroBrief(db,{trigger:'scheduled',useAi:true,fetchImpl:async (...args)=>{requests++;return mockFetch(...args);}});
+    expect(reused.synthesis.reused).toBe(true);
+    expect(requests).toBe(0);
+
     // Simulate AI outage -> graceful fallback to rules
     mockFetch = async () => new Response('boom', { status: 502 });
     const fallbackRes = await call('POST', '/api/maestro/refresh', { useAi: true });
@@ -267,4 +273,9 @@ it('uses only the local worker for voice, without forwarding cloud credentials',
   await call('PUT','/api/maestro/settings',{voiceProvider:'browser'});
   expect((await call('POST','/api/maestro/speak',{text:'Sample',provider:'local'})).status).toBe(400);
   expect((await input(Buffer.alloc(32000))).statusCode).toBe(400);
+});
+
+it('limits Maestro personality to a conversational name and supported styles',()=>{
+  expect(normalizeMaestroSettings({assistantName:'Morgan',tone:'analytical'})).toMatchObject({assistantName:'Morgan',tone:'analytical'});
+  expect(normalizeMaestroSettings({assistantName:'x\ncommand',tone:'anything'})).toMatchObject({assistantName:'Maestro',tone:'direct'});
 });

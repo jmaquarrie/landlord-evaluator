@@ -15,6 +15,8 @@ export const MAESTRO_AGENT_ID = 'maestro';
 
 export const DEFAULT_MAESTRO_SETTINGS = {
   enabled: true,
+  assistantName:'Maestro',
+  tone:'direct',
   syncHours: 4,
   specialistRouting: false,
   useAiSynthesis: true,
@@ -59,6 +61,8 @@ export function normalizeMaestroSettings(raw = {}) {
   const ttsUrlRaw = String(r.ttsUrl ?? DEFAULT_MAESTRO_SETTINGS.ttsUrl).trim();
   const ttsUrl = ttsUrlRaw ? (validHttpUrl(ttsUrlRaw) || '') : '';
   return {
+    assistantName:/^[\p{L} '-]{1,32}$/u.test(String(r.assistantName||'').trim()) ? String(r.assistantName).trim() : 'Maestro',
+    tone:['direct','supportive','analytical'].includes(r.tone)?r.tone:'direct',
     enabled: r.enabled !== undefined ? Boolean(r.enabled) : DEFAULT_MAESTRO_SETTINGS.enabled,
     syncHours,
     specialistRouting:r.specialistRouting===true,
@@ -470,7 +474,14 @@ export async function refreshMaestroBrief(
     }
     if (ai?.url && ai?.model) {
       try {
-        const out = await chatJson({
+        // Only reuse a scheduled synthesis when all facts (including the day), model
+        // and assigned agent still match. A manual refresh always asks the provider.
+        const previous=trigger==='scheduled' && agentId ? (await db.query(
+          `SELECT synthesis FROM (SELECT facts,via,agent_id,synthesis FROM maestro_snapshots
+            ORDER BY created_at DESC LIMIT 1) last_brief
+           WHERE via='ai' AND agent_id=$1 AND facts=$2::jsonb AND synthesis->>'model'=$3`,
+          [agentId,JSON.stringify(facts),ai.model])).rows[0]?.synthesis : null;
+        const out = previous || await chatJson({
           db,
           ai,
           fetchImpl,
@@ -488,6 +499,7 @@ export async function refreshMaestroBrief(
         if (out && typeof out === 'object' && (out.headline || out.summary)) {
           via = 'ai';
           synthesis = {
+            model:ai.model, reused:Boolean(previous),
             headline: String(out.headline || ruleSummary.headline).slice(0, 240),
             summary: String(out.summary || ruleSummary.summary).slice(0, 1200),
             topPriorities: Array.isArray(out.topPriorities)
@@ -539,10 +551,14 @@ export async function latestMaestroBrief(
 
 export async function maestroPromptContext(db, { voiceMode = false } = {}) {
   const snapshot = await latestMaestroBrief(db, { maxAgeMinutes: 15, refreshIfStale: true });
+  const {assistantName,tone}=normalizeMaestroSettings(await setting(db,'maestro'));
   const sysParts = [
     'You are Property Maestro, the owner’s senior UK property portfolio advisor and orchestrator across all property management agents, rent ledger, compliance, maintenance, inbox, and deals.',
     'Ground every figure, date, property, and letting-agent claim strictly in the snapshot JSON or tool lookups. If something is missing or unknown, say so honestly.',
     'Use crisp UK English. Give decisive, prioritised guidance on what needs attention first.',
+    'Your conversational name is '+JSON.stringify(assistantName)+'.',
+    tone==='analytical'?'Explain assumptions and trade-offs with supporting figures.':
+      tone==='supportive'?'Be warm and encouraging, with clear next steps.':'Lead with the decision and keep the answer concise.',
   ];
   if (voiceMode) {
     sysParts.push(

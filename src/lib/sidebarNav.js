@@ -49,6 +49,17 @@ export function currentLayout(prefs, groups) {
   const labels = new Set(groups.map((g) => g.label).filter(Boolean));
   const gone = (key) => key.startsWith('group:') && !labels.has(key.slice(6));
   if (!prefs || ![...prefs.order, ...prefs.hidden].some(gone)) return prefs;
+  // Keep the relative position of surviving links when splitting the former Deals and Data groups.
+  if(labels.has('Opportunities') && [...prefs.order,...prefs.hidden].filter(gone).every(k=>['group:Deals','group:Data'].includes(k))) {
+    const moved={'group:Deals':['group:Opportunities','deals'],'group:Data':['group:Automations'],queue:['group:Automations']};
+    const order=[...new Set(prefs.order.flatMap(k=>moved[k]||[k]))];
+    const hidden=prefs.hidden.flatMap(k=>gone(k)?EARLIER_GROUPS[k.slice(6)]:[k]);
+    if(hidden.includes('group:Inbox'))hidden.push('viewings');
+    const items=prefs.itemOrder;
+    return {order,hidden:[...new Set(hidden)],itemOrder:{...items,
+      Opportunities:(items.Deals||[]).filter(id=>id!=='deals'),
+      Automations:[...new Set([...(items.Automations||[]),'queue',...(items.Data||[])])]}};
+  }
   const hidden = prefs.hidden.flatMap((key) => (gone(key) ? EARLIER_GROUPS[key.slice(6)] || [] : [key]));
   return { order: [], hidden: [...new Set(hidden)], itemOrder: {} };
 }
