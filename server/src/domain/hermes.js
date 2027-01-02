@@ -94,11 +94,22 @@ export function parseAgent(id) {
   return i > 0 ? { connection: s.slice(0, i), model: s.slice(i + 2) } : null;
 }
 
+const agentsCache = new WeakMap();
+const AGENTS_CACHE_TTL_MS = 60_000;
+
 /** Every agent each connection answers as (its /v1/models list). */
-export async function listAgents(db, { fetchImpl = fetch, env = process.env } = {}) {
+export async function listAgents(db, { fetchImpl = fetch, env = process.env, refresh = false } = {}) {
+  const canCache = fetchImpl === fetch && !refresh && db && typeof db === 'object';
+  const [sources, book] = await Promise.all([connections(db, env), savedAgents(db)]);
+  const sig = sources.map((s) => `${s.id}:${s.url || ''}`).join('|') + '||' + book.map((b) => `${b.id}:${b.model}`).join('|');
+  if (canCache) {
+    const hit = agentsCache.get(db);
+    if (hit && hit.sig === sig && Date.now() - hit.at < AGENTS_CACHE_TTL_MS) {
+      return { agents: hit.agents.slice(), errors: hit.errors.slice() };
+    }
+  }
   const out = [];
   const errors = [];
-  const sources=await connections(db,env);
   await Promise.all(sources.map(async c=>{
     try {
       const conn = await resolve(db, c.id, env);
@@ -117,7 +128,6 @@ export async function listAgents(db, { fetchImpl = fetch, env = process.env } = 
     }
   }));
   out.sort((a,b)=>sources.findIndex(s=>s.id===a.connection)-sources.findIndex(s=>s.id===b.connection));
-  const book = await savedAgents(db);
   for (const row of book) {
     const source = out.find(a => a.connection === row.connection);
     const connMeta = sources.find(s => s.id === row.connection);
@@ -132,6 +142,9 @@ export async function listAgents(db, { fetchImpl = fetch, env = process.env } = 
       provider: row.provider,
       isWorkshop: true,
     });
+  }
+  if (canCache && !errors.length) {
+    agentsCache.set(db, { sig, at: Date.now(), agents: out.slice(), errors: [] });
   }
   return { agents: out, errors };
 }
