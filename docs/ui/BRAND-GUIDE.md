@@ -110,3 +110,49 @@ AI features should feel **helpful and distinct**, never gimmicky or intrusive:
   - Permanent deletion: `Delete`
   - Defer action: `Send later` / `Schedule`
   - Undo / close without saving: `Cancel`
+
+---
+
+## 8. Interactive states & motion
+
+| State | Standard styling |
+| --- | --- |
+| **Hover** | Subtle fill shift (`hover:bg-paper` on rows/buttons, `hover:border-brand/50` on primary) |
+| **Focus** | Visible keyboard ring (`focus-visible:ring-2 focus-visible:ring-brand/40`) |
+| **Selected** | Full-row `bg-brand-soft/45` with a `2px` left `brand` accent bar |
+| **Disabled** | `opacity-50 pointer-events-none` (never remove the control silently) |
+| **Error** | Inline `ErrorNotice` at the top of the form or card with plain-English recovery |
+
+**Motion timings:** `150ms` for controls, popovers, and desktop modals; `180ms` for mobile bottom sheets; `1.4s` for Property Maestro's dark studio backdrop fade-in. Always honour `prefers-reduced-motion`.
+
+---
+
+## 9. Iconography & avatars
+
+- **Icons:** Single stroke weight (`1.75`), two sizes (`14px` inside buttons/rows, `16px` in headers), always via `<Glyph name="..." />`.
+- **Colour vs monochrome:** Primary record types use `RecordTile`; Settings stays monochrome (`text-menu-ink/75`); mobile menu icons keep their full colour.
+- **Avatars & entities:** People fall back to initials on a soft neutral tile; owning entities use their assigned `EntityDot` colour.
+
+---
+
+## 10. Data formatting & missing values
+
+- **Currency:** `£1,250` for headline figures, `£1,250.00` for ledger/invoice lines. Always `tabular-nums` and right-aligned in tables.
+- **Dates & times:** UK format (`2 Jan 2027`, `14:30`, `DD/MM/YYYY`). Never US `MM/DD`.
+- **Missing values:** Always `—` (em-dash). Never show `N/A`, `null`, `undefined`, or `£0` when data is unknown.
+
+---
+
+## 11. Forms, validation & keyboard contract
+
+- **Field anatomy:** Label above input, helper text behind `(i)` or beneath; never use `*` or `(optional)`—state what is still needed beside **Save**.
+- **Shortcuts:** `Esc` closes modals/menus, `⌘K` / `/` opens global search, `⌘Enter` submits forms.
+
+---
+
+## 12. Responsive & mobile parity
+
+- Minimum `44px` tap targets on mobile (`min-h-[44px]`).
+- Sticky `InboxBar` on scroll across Email, WhatsApp, and Calls.
+- Wide tables collapse cleanly to phone cards via `ListTable`, with safe-area bottom padding.
+
