@@ -79,8 +79,7 @@ test('New SMS confirms the selected contact and line before sending',async({page
     sent.push(route.request().postDataJSON());
     return route.fulfill({json:{status:'rejected'}});
   });
-  const errors=await open('/calls');
-  await page.getByRole('button',{name:'New SMS',exact:true}).first().click();
+  const errors=await open('/calls?sms=1');
   const dialog=page.getByRole('dialog',{name:'New SMS'});
   await dialog.getByRole('button',{name:/^Priya Agent/}).click();
   await dialog.getByLabel('Message',{exact:true}).fill('Hello');

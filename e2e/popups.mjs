@@ -40,7 +40,7 @@ export const POPUPS = [
   { name: 'New person', at: '/settings/users', press: ['New person'], long: true },
   { name: 'New key', at: '/settings/mcp', press: ['New key'], long: true },
   { name: 'Add field', at: '/settings/fields', press: ['Add field'] },
-  { name: 'New email', at: '/email', press: ['New email'] },
+  { name: 'New email', at: '/email?compose=1' },
   { name: 'Log call', at: '/calls', press: ['Actions', 'Log call'] },
   { name: 'Decision', at: '/', press: ['Check email'] },
   { name: 'Listing contact', at: '/deal/:deal', press: ['Actions', 'Email agent'] },

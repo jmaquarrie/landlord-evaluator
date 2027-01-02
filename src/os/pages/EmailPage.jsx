@@ -88,7 +88,13 @@ function Email({ embedded,id }) {
   const [ticked, setTicked] = useState(() => new Set());
   const anchor = useRef(null);
   const [bulkBusy, setBulkBusy] = useState(false);
-  const [writing, setWriting] = useState(false);
+  const [writing, setWriting] = useState(() => Boolean(hashQuery().compose));
+  useEffect(() => {
+    const onHash = () => { if (hashQuery().compose) { setWriting(true); navigate('/email'); } };
+    if (hashQuery().compose) navigate('/email');
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
   const [undo, setUndo] = useState(null);
   const [version, setVersion] = useState(0);
   const prefs = useLoad(() => api.get('/api/email/settings'), 'email-prefs');
