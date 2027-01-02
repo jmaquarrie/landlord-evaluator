@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { canOpenPage } from './areas.js';
-import { goals, inWorkspace, mobileDefaults } from './workspaceFocus.js';
+import { goals, inWorkspace, mobileDefaults, showTool } from './workspaceFocus.js';
 it('keeps existing menus and restores everything when cleared', () => {
   for (const ids of [undefined, []]) {
     expect(inWorkspace(ids, 'workshop')).toBe(true);
@@ -22,4 +22,12 @@ it.each(goals.map(([id]) => id))('keeps data tools in the %s workspace without g
     expect(visible('member')).toBe(false);
   }
   expect(inWorkspace([goal], 'workshop')).toBe(false);
+});
+
+it('keeps saved links usable and excludes data tools from specialist switches',()=>{
+  expect(showTool({},'capital')).toBe(false);
+  expect(showTool({},'capital','capital')).toBe(true);
+  expect(showTool({workspaceTools:['capital']},'capital')).toBe(true);
+  expect(showTool({},'tables')).toBe(true);
+  expect(showTool({},'data-automation')).toBe(true);
 });

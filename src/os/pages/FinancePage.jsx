@@ -1,3 +1,4 @@
+import { useReportWidths } from '../components/MoneyReports.jsx';
 import FinanceVisual,{VisualSettings} from '../components/FinanceVisual.jsx';
 import { usePosition } from '../components/FinancePosition.jsx';
 import OnToday from '../components/OnToday.jsx';
@@ -264,6 +265,7 @@ function FinanceOverview({ properties,filter, period, picker, onDefaultDates }) 
   const selectedProperty=properties.find(p=>p.id===property);
   const scope=selectedProperty?{property_id:property,entity_id:selectedProperty.entity_id}:filter;
   const books = useBooks({...scope,detail:'overview'}, period);
+  const returnsSize=useReportWidths()('finance:performance/overall',true);
   const config={hidden:['wealth'],order:[],...session.preferences?.financeVisual,enabled:true};
   const [saveError,setSaveError]=useState(null);
   const save=async financeVisual=>{
@@ -292,6 +294,9 @@ function FinanceOverview({ properties,filter, period, picker, onDefaultDates }) 
       {noBooks ? <Answer label="Your money" title="Connect FreeAgent to see your profit, costs and cash" body="Your books stay in FreeAgent and are read from there."
         actions={session.isOwner && <Button href="#/settings/freeagent">Connect FreeAgent</Button>} /> :
         <FinanceVisual filter={scope} key={JSON.stringify([scope,period.key,b.connected.map(c=>c.last_sync_at)])} {...{b,period,config,save,position}}/>}
+      {noBooks && session.can('properties') && <Suspense fallback={<FinanceFallback/>}>
+        <PortfolioReturns booked={null} period={period.label} filter={scope} {...returnsSize}/>
+      </Suspense>}
       {!b.connected.length && session.isOwner && !selectedProperty && <Suspense fallback={null}>
         <UntiedLines key={filter.entity_id || 'all'} entityId={filter.entity_id || null} onSaved={books.reload}/>
       </Suspense>}

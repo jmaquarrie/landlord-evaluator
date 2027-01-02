@@ -82,7 +82,7 @@ export default function PhoneConversation({ path, changed, selected }) {
               {data.contact_name}
             </a>
           )}
-          {data.phone}
+          <span className="block">{data.messages.find(m=>m.id===selected)?.direction==='outbound'?'To':'From'} {data.phone}</span>
         </div>
         {session.can('contacts') && !data.ambiguous && (!data.blocked || data.contact_id) && (
           <Button onClick={() => setEdit(true)}>{data.contact_id ? 'Edit contact' : 'Create contact'}</Button>

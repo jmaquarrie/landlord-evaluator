@@ -184,3 +184,18 @@ it('accepts signed inbound SMS for the configured number once, even with browser
   await ok('PATCH','/api/calls/sms-telnyx-sample-text',{inbox_state:'archived'});
   expect((await ok('GET','/api/calls/summary')).unread).toBe(before.unread-1);
 });
+
+it('matches a local number without mixing other sessions and blocks contact opt-outs', async () => {
+  const path='/api/calls/sms-test-match';
+  await db.query(`INSERT INTO vapi_sms (id,session_id,phone,direction,body,sent_at,inbox_state)
+    VALUES ('sms-test-match','inside','+447700900298','inbound','One',now(),'new'),
+    ('sms-test-other','outside','+447700900298','inbound','Two',now(),'new')`);
+  const contact=await ok('POST','/api/contacts',{name:'Sample caller',phone:'07700 900298'});
+  const thread=await ok('GET',path+'/texts');
+  expect(thread.contact_id).toBe(contact.id);
+  expect(thread.messages.map(x=>x.summary)).toEqual(['One']);
+  await ok('PATCH','/api/contacts/'+contact.id,{do_not_call:true});
+  const blocked=await send('POST',path+'/reply',{text:'Test',from:thread.from,requestId:'12345678-1234-4234-8234-123456789022'});
+  expect(blocked.status).toBe(400);
+  expect(asked).toEqual([]);
+});
