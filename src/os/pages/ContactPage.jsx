@@ -16,13 +16,12 @@ import { CONTACT_TABS, findSection, tabsFor } from '../../lib/pageSections.js';
 import { useSession } from '../session.jsx';
 import RecordPage, { Details, InlineRow } from '../components/RecordPage.jsx';
 import RecordSummary from '../components/RecordSummary.jsx';
-import QuickNote from '../components/QuickNote.jsx';
+import RecordActions from '../components/RecordActions.jsx';
 import RecordCalls from '../components/RecordCalls.jsx';
 import RecordEmails from '../components/RecordEmails.jsx';
 import { ownerName } from '../components/RecordOwner.jsx';
-import { ActionsMenu, AttachmentsPanel, ErrorNotice, RecordError, Loading, RequireServer, SkeletonDetail, formatCustom, useFieldDefs } from '../components.jsx';
+import { MenuItems, AttachmentsPanel, ErrorNotice, RecordError, Loading, RequireServer, SkeletonDetail, formatCustom, useFieldDefs } from '../components.jsx';
 import { navigate, useNewLink } from '../../router.js';
-import { chooseOneShot } from '../components/OneShotChooser.jsx';
 import { dayMonth } from '../format.js';
 import { ContactModal, KindTag, companyHref, resolveCompany } from './ContactsPage.jsx';
 import { AllFieldsModal } from './ContactFields.jsx';
@@ -220,7 +219,6 @@ function Contact({ id, address }) {
   const [editing, setEditing] = useState(false);
   const [linking, setLinking] = useState(false);
   const [allFields, setAllFields] = useState(false);
-  const [recipeModal, setRecipeModal] = useState(false);
   const [enrolling, setEnrolling] = useState(false);
   const [aiCall, setAiCall] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
@@ -229,7 +227,6 @@ function Contact({ id, address }) {
   const [companyToast, setCompanyToast] = useState('');
   const mail = session.isOwner && session.can('email');
   const calls = session.isOwner && session.can('calls');
-  const recipes = session.isOwner && session.can('recipes');
   const followUrl = `/api/email/follow/${id}`;
   const followList = useLoad(() => (mail ? api.get(followUrl).catch(() => []) : Promise.resolve([])), `follow:${id}:${mail}`);
   useEffect(() => {
@@ -287,7 +284,7 @@ function Contact({ id, address }) {
   const mailLink=canEmail ? <TextButton tone="inherit" onClick={()=>setCompose(true)}>{c.email}</TextButton> : c.email;
   const editCore=canWrite && !c.deleted_at ? ()=>setEditing(true) : null;
   const history = (field, def) => ({ contactId: c.id, field, def, canWrite: !!editCore, onRestored: contact.reload });
-  const canCall = c.phone && !c.do_not_call;
+  const canCall = !c.deleted_at && c.phone && !c.do_not_call;
   const callHref = !calls && canCall ? `tel:${c.phone}` : undefined;
   const noCall = c.do_not_call ? 'Do not call' : c.phone ? 'Call' : 'No phone number';
   const toggleDnc = () => {
@@ -296,16 +293,6 @@ function Contact({ id, address }) {
       await api.patch(`/api/contacts/${c.id}`, { do_not_call: !c.do_not_call });
       contact.reload();
     });
-  };
-  const recipeInitialInputs = {
-    recordType: 'contact',
-    recordId: c.id,
-    contactId: c.id,
-    name: c.name || '',
-    email: c.email || '',
-    phone: c.phone || '',
-    company: companyLabel || c.company || '',
-    notes: c.notes || '',
   };
   const tabs = tabsFor(CONTACT_TABS, session).map((t) => (t.id === 'linked' ? { ...t, count: links.data?.length } : t));
   const { tab } = findSection(tabs, address);
@@ -324,7 +311,7 @@ function Contact({ id, address }) {
   const facts = [
     <ContactField key="company" edit={editCore} history={history('company')} label="Company" value={companyLabel ? (linkedCompany?.id ? <a className={plain} href={companyHref(linkedCompany)}>{companyLabel}</a> : companyLabel) : '—'} />,
     <InlineRow key="email" label="Email" field="email" type="email" value={c.email || ''} display={c.email ? mailLink : '—'} canEdit={!!editCore} onSave={saveContactField} />,
-    <InlineRow key="phone" label="Phone" field="phone" type="tel" value={c.phone || ''} display={c.do_not_call ? c.phone || '—' : c.phone ? <a className={plain} href={`tel:${c.phone}`}>{c.phone}</a> : '—'} canEdit={!!editCore} onSave={saveContactField} />,
+    <InlineRow key="phone" label="Phone" field="phone" type="tel" value={c.phone || ''} display={!canCall ? c.phone || '—' : c.phone ? <a className={plain} href={`tel:${c.phone}`}>{c.phone}</a> : '—'} canEdit={!!editCore} onSave={saveContactField} />,
     <InlineRow key="channel" label="Preferred way" field="preferred_channel" type="select" options={channelOptions} value={c.preferred_channel || ''} display={PREFERRED_CHANNEL_LABELS[c.preferred_channel] || 'No preference'} canEdit={!!editCore} onSave={saveContactField} />,
     <ContactField key="dnc" edit={editCore} history={history('do_not_call')} label="Do not call" value={c.do_not_call ? <Tag tone="danger" title="Do not call (hard block)">DNC</Tag> : 'Allowed'} />,
     <ContactField key="trades" edit={editCore} history={history('trades')} label="Trades" value={c.trades?.length ? <span className="flex flex-wrap justify-end gap-1">{c.trades.map((t) => <Tag key={t} soft tone="warning">{t}</Tag>)}</span> : '—'} />,
@@ -350,32 +337,26 @@ function Contact({ id, address }) {
         {c.core_team && <Tag title="Core team"><Glyph name="star" filled />Core team</Tag>}
         {c.do_not_call && <Tag tone="danger" title="Do not call (hard block)">DNC</Tag>}
       </>}
-      actions={<>
+      actions={!c.deleted_at && <>
         <Button disabled={!canEmail && (mail || !c.email)} title={c.email ? undefined : 'No email address'} href={!mail && c.email ? `mailto:${c.email}` : undefined} onClick={canEmail ? () => setCompose(true) : undefined}><Glyph name="mail" />Email</Button>
         <IconButton boxed icon="phone" label="Call" title={noCall} disabled={!canCall} href={callHref} onClick={calls && canCall ? () => startCall({ contactId: c.id, name: c.name, phone: c.phone, onEnded: contact.reload }) : undefined} />
-        <QuickNote type="contact" record={c} canWrite={canWrite && !c.deleted_at} onSaved={contact.reload} />
-        {canWrite && !c.deleted_at && (
-          <ActionsMenu items={[
-            { label: 'Edit details', onClick: () => setEditing(true) },
-            { label: 'Edit custom fields', onClick: () => setAllFields(true) },
-            ...(calls ? [{ label: 'Make AI call', icon: 'phone', disabled: !canCall, onClick: () => setAiCall(true) }] : []),
-            ...(canEmail ? [{ label: isFollowingEmail ? 'Unfollow emails' : 'Follow emails', icon: 'star', disabled: !primaryFollow || followBusy, onClick: toggleFollow }] : []),
-            { label: c.core_team ? 'Remove from core team' : 'Add to core team', onClick: () => act(async () => { await api.patch(`/api/contacts/${c.id}`, { core_team: !c.core_team }); contact.reload(); }) },
-            { label: c.do_not_call ? 'Allow calls (remove DNC)' : 'Mark Do not call', onClick: toggleDnc },
-            { label: 'Link to a record', onClick: () => setLinking(true) },
-            ...(recipes ? [
-              'divider',
-              { label: 'Attach recipe', onClick: () => setRecipeModal(true) },
-              { label: 'Enrol in a one-shot', onClick: () => chooseOneShot({ type: 'contact', id: c.id, name: c.name, record: c }) },
-            ] : []),
-            'divider',
+        <RecordActions type="contact" record={{...c, company: companyLabel || c.company || ''}} canWrite={canWrite} onSaved={contact.reload}
+          edit={canWrite && <MenuItems items={[{ label: 'Edit details', onClick: () => setEditing(true) },{ label: 'Edit custom fields', onClick: () => setAllFields(true) }]} />}
+          last={canWrite && <MenuItems items={[
             { label: 'Archive', onClick: async () => {
               if(await confirmDialog({title:'Archive '+c.name+'?',message:'Remove from active contacts and block contact actions until restored.',confirmLabel:'Archive'}))
                 act(async()=>{await api.del('/api/contacts/'+c.id+'?archive=true');navigate('/contacts');});
             } },
             { label: 'Delete', danger: true, onClick: remove },
-          ]} />
-        )}
+          ]} />}>
+          {canWrite && <MenuItems items={[
+            ...(calls ? [{ label: 'Make AI call', icon: 'phone', disabled: !canCall, onClick: () => setAiCall(true) }] : []),
+            ...(canEmail ? [{ label: isFollowingEmail ? 'Unfollow emails' : 'Follow emails', icon: 'star', disabled: !primaryFollow || followBusy, onClick: toggleFollow }] : []),
+            { label: c.core_team ? 'Remove from core team' : 'Add to core team', onClick: () => act(async () => { await api.patch(`/api/contacts/${c.id}`, { core_team: !c.core_team }); contact.reload(); }) },
+            { label: c.do_not_call ? 'Allow calls (remove DNC)' : 'Mark Do not call', onClick: toggleDnc },
+            { label: 'Link to a record', onClick: () => setLinking(true) },
+          ]} />}
+        </RecordActions>
       </>}
       note={<SourceEmails type="contacts" id={c.id} />}
       details={<Details title="About this contact" rows={facts} action={<TextButton onClick={() => setAllFields(true)}>View all fields</TextButton>} />}>
@@ -422,17 +403,6 @@ function Contact({ id, address }) {
       {compose && <ComposeEmail name={c.name} email={c.email} contactId={c.id} close={() => setCompose(false)} />}
       {enrolling && <Suspense fallback={null}><EnrolRecords recordType="contact" recordIds={[c.id]} onClose={() => setEnrolling(false)} /></Suspense>}
       {aiCall && <Suspense fallback={null}><AiCallModal start={{ contactId: c.id, name: c.name, phone: c.phone }} onClose={() => setAiCall(false)} onPlaced={() => { setAiCall(false); contact.reload(); }} /></Suspense>}
-      {recipeModal && (
-        <Suspense fallback={<Card><Loading /></Card>}>
-          <StartRunModal
-            key={`menu:${c.id}`}
-            record={{ ...c, company: companyLabel || c.company || '' }}
-            recordType="contact"
-            initialInputs={recipeInitialInputs}
-            onClose={() => setRecipeModal(false)}
-          />
-        </Suspense>
-      )}
       {editing && (
         <ContactModal
           contact={c}

@@ -14,7 +14,7 @@ const Run = lazy(() => import('./StartRunModal.jsx'));
 const hasAny = (node) => Children.toArray(node).some(Boolean);
 
 // Every menu ends Ignore, Activity, Delete (F-514): `children` come first, `ignore` above Activity and `last` at the bottom.
-export default function RecordRecipe({type, record, hideActivity = false, children, ignore, last, allowRecipe=true}) {
+export default function RecordRecipe({type, record, hideActivity = false, children, ignore, last, allowRecipe=true, menu=false}) {
   const {isOwner, isAdmin, can, status} = useSession();
   const [open,setOpen]=useState(false);
   const [enrolling,setEnrolling]=useState(false);
@@ -31,6 +31,7 @@ export default function RecordRecipe({type, record, hideActivity = false, childr
   const contact = type === 'contact';
   const email = type === 'email';
   const initialInputs = {
+    ...(contact && { company:record.company || "", notes:record.notes || "" }),
     recordType:type, recordId:record.id,
     name:type==='deal' ? record.agentName||record.agent : contact ? record.name : email ? record.from_name || record.contact_name : '',
     phone:record.phone || record.agentPhone || '', email:email ? record.from_address : record.email || record.agentEmail || '',
@@ -41,16 +42,16 @@ export default function RecordRecipe({type, record, hideActivity = false, childr
   const oneShotFor = !email || allowRecipe ? { type, id: record.id, name: record.name || record.address || record.subject || record.title, record, inputs: initialInputs }
     : record.known_contact ? { type: 'contact', id: record.known_contact.id, name: record.known_contact.name } : null;
   return <>
-    <ObjectActions>
+    <ObjectActions menu={menu}>
       {children}
       {calls && email && record.known_contact && <Button onClick={()=>startCall({contactId:record.known_contact.id,name:record.known_contact.name,propertyId:record.property_id,source:{type:'email',id:record.id}})}>Call</Button>}
       {calls && recipes && email && <Button onClick={()=>setCalling(true)}>AI call</Button>}
       {(hasTop || hasCalls) && hasAuto && <hr className="border-line" />}
       {recipes && allowRecipe && <>
-        <Button onClick={()=>setOpen(true)}>Attach recipe</Button>
-        <Button onClick={()=>setEnrolling(true)}>Run recipe for several</Button>
+        <Button role={menu ? "menuitem" : undefined} onClick={()=>setOpen(true)}>Attach recipe</Button>
+        <Button role={menu ? "menuitem" : undefined} onClick={()=>setEnrolling(true)}>Run recipe for several</Button>
       </>}
-      {recipes && (allowRecipe || email) && <Button onClick={()=>chooseOneShot(oneShotFor)}>Enrol in a one-shot</Button>}
+      {recipes && (allowRecipe || email) && <Button role={menu ? "menuitem" : undefined} onClick={()=>chooseOneShot(oneShotFor)}>Enrol in a one-shot</Button>}
       {(hasTop || hasAuto || hasCalls) && hasTail && <hr className="border-line" />}
       {ignore}
       {showActivity && <ActivityButton type={type} id={record.id}/>}

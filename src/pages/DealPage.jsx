@@ -2,10 +2,9 @@ import SourceEmails from '../os/components/SourceEmails.jsx';
 import { AttachmentsPanel } from '../os/components.jsx';
 import ShareLinksPanel from '../os/components/ShareLinksPanel.jsx';
 import RecordSummary from '../os/components/RecordSummary.jsx';
-import QuickNote from '../os/components/QuickNote.jsx';
+import RecordActions from '../os/components/RecordActions.jsx';
 import RecordPage, { Details } from '../os/components/RecordPage.jsx';
 import RecordOwner from '../os/components/RecordOwner.jsx';
-import RecordRecipe from '../os/components/RecordRecipe.jsx';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../state/store.jsx';
 import { analyseDeal } from '../lib/analyse.js';
@@ -288,14 +287,13 @@ export default function DealPage({ id, tab = 'numbers' }) {
       </>}
       actions={<>
         {canEmail && <Button onClick={() => setContact(deal.agentEmail ? 'email' : 'ask')}>Email agent</Button>}
-        <QuickNote type="deal" record={deal} canWrite onLocalSave={update} />
-        <RecordRecipe type="deal" record={deal} last={!deal.projectId && !deal.propertyId && <Button variant="danger" onClick={remove}>Delete</Button>}>
+        <RecordActions type="deal" record={deal} canWrite onLocalSave={update} last={!deal.projectId && !deal.propertyId && <Button variant="danger" onClick={remove}>Delete</Button>}>
           <DealActions deal={deal} needsAppraisal={a.needsAppraisal} />
           {negotiate && <Button onClick={negotiate}>Negotiate price</Button>}
           <Button disabled={a.needsAppraisal} onClick={() => navigate(`/deal/${deal.id}/pack`)}>Offer pack</Button>
           {serverConfigured() && (known.data ? <Button href={`#/contact/${known.data.id}`}>Open contact</Button>
             : <Button onClick={() => setContact('details')}>{hasContact ? 'Open contact' : 'Find contact with AI'}</Button>)}
-        </RecordRecipe>
+        </RecordActions>
         {!deal.sample && <RecordOwner path="deals" id={deal.id} owner={deal.ownerId} onSaved={() => syncNow().catch(() => {})} />}
         <span className="ml-auto"><DealScore score={a.score} parts={a.scoreParts} needsAppraisal={a.needsAppraisal} /></span>
       </>}
