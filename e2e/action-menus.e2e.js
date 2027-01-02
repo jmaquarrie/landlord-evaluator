@@ -26,3 +26,15 @@ test('record actions follow the button and support keyboard navigation', async (
   await expect(button).toBeFocused();
   expect(errors).toEqual([]);
 });
+
+test('a contact can open the full task editor without saving', async ({ page, open, ids }) => {
+  const errors = await open('/contact/' + ids.contact);
+  await page.getByRole('button', { name: 'Actions', exact: true }).first().click();
+  const menu = page.getByRole('menu', { name: 'Record actions' });
+  await expect(menu.getByRole('menuitem', { name: 'Add event' })).toBeVisible();
+  await menu.getByRole('menuitem', { name: 'Add task' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New task' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel('Task name')).toBeVisible();
+  expect(errors).toEqual([]);
+});
