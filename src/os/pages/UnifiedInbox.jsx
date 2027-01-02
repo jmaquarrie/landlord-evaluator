@@ -1,18 +1,31 @@
+import { Suspense, lazy, useState } from 'react';
+import { Avatar, BackLink, EmptyState, Glyph, Tag, cx } from '../../components/ui.jsx';
+import { api, useLoad } from '../api.js';
+import { useSession } from '../session.jsx';
+import { ErrorNotice, SkeletonDetail, SkeletonList } from '../components.jsx';
+import { ListFrame } from '../components/ListBar.jsx';
+import InboxBar, { withCount } from '../components/InboxBar.jsx';
 import { useImportant } from '../components/ImportantContacts.jsx';
-import { lazy } from 'react';
+
 const Email = lazy(() => import('./EmailPage.jsx'));
 const Calls = lazy(() => import('./CallsInboxPage.jsx'));
 const Whatsapp = lazy(() => import('./WhatsappPage.jsx'));
-import { useState } from 'react';
-import { RefreshButton, Card, Select, TextInput, Tag } from '../../components/ui.jsx';
-import { api, useLoad } from '../api.js';
-import { useSession } from '../session.jsx';
-import { ErrorNotice, Loading, PageHeader } from '../components.jsx';
+
+const CHANNEL_META = {
+  Email: { icon: 'mail', tone: 'info' },
+  WhatsApp: { icon: 'chat', tone: 'success' },
+  SMS: { icon: 'chat', tone: 'warning' },
+  Calls: { icon: 'phone', tone: 'accent' },
+};
+
+const formatAt = (v) =>
+  v ? new Date(v).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 
 export default function UnifiedInbox({ source, selected }) {
   const session = useSession();
   const [channel, setChannel] = useState('');
   const [q, setQ] = useState('');
+
   const email = useLoad(() => api.get('/api/email', { conversations: 'true', limit: 100 }), 'feed-email', { topics: ['email'] });
   const phone = useLoad(
     () =>
@@ -27,20 +40,25 @@ export default function UnifiedInbox({ source, selected }) {
     'feed-wa',
     { topics: ['whatsapp'] },
   );
+
   const sources = [email, phone, wa];
   const { order, highlight } = useImportant();
+
   const Detail =
     source === 'email'
       ? Email
       : source && session.isOwner && session.canOpen(source) && (source === 'calls' ? Calls : source === 'whatsapp' ? Whatsapp : null);
-  const rows = order(
+
+  const allItems = order(
     [
       ...(email.data || []).map((e) => ({
         ...e,
         kind: 'Email',
         at: e.received_at,
         name: e.known_contact?.name || (e.direction === 'out' ? e.to_addresses?.join(', ') : e.from_name || e.from_address),
-        text: e.subject,
+        text: e.subject || '(no subject)',
+        snippet: e.snippet || '',
+        unread: e.status === 'new',
         href: '#/inbox/email/' + e.id,
       })),
       ...(phone.data || []).map((c) => ({
@@ -48,7 +66,9 @@ export default function UnifiedInbox({ source, selected }) {
         kind: c.media === 'sms' ? 'SMS' : 'Calls',
         at: c.started_at,
         name: c.contact_name || c.contact_phone || (c.direction === 'outbound' ? c.to_number : c.from_number),
-        text: c.summary || c.status,
+        text: c.summary || c.status || (c.media === 'sms' ? 'Text message' : 'Phone call'),
+        snippet: '',
+        unread: c.inbox === 'new',
         href: '#/inbox/calls/' + c.id,
       })),
       ...(wa.data || []).map((t) => ({
@@ -56,75 +76,140 @@ export default function UnifiedInbox({ source, selected }) {
         kind: 'WhatsApp',
         at: t.last_at,
         name: t.contact_name || t.sender_name || t.thread_phone,
-        text: t.last_message,
+        text: t.last_message || 'WhatsApp message',
+        snippet: '',
+        unread: Number(t.unread_count || 0) > 0,
         href: '#/inbox/whatsapp/' + encodeURIComponent(t.thread_phone),
       })),
-    ]
-      .filter((r) => (!channel || channel === r.kind) && [r.name, r.text].join(' ').toLowerCase().includes(q.trim().toLowerCase()))
-      .sort((a, b) => Date.parse(b.at) - Date.parse(a.at)),
+    ].sort((a, b) => Date.parse(b.at || 0) - Date.parse(a.at || 0)),
   );
+
+  const counts = {
+    all: allItems.length,
+    Email: allItems.filter((r) => r.kind === 'Email').length,
+    WhatsApp: allItems.filter((r) => r.kind === 'WhatsApp').length,
+    SMS: allItems.filter((r) => r.kind === 'SMS').length,
+    Calls: allItems.filter((r) => r.kind === 'Calls').length,
+  };
+
+  const rows = allItems.filter(
+    (r) =>
+      (!channel || channel === r.kind) &&
+      (!q.trim() || [r.name, r.text, r.snippet, r.kind].join(' ').toLowerCase().includes(q.trim().toLowerCase())),
+  );
+
+  const tabs = [
+    { value: '', label: withCount('All', counts.all) },
+    { value: 'Email', label: withCount('Email', counts.Email) },
+    ...(session.isOwner && session.canOpen('whatsapp') ? [{ value: 'WhatsApp', label: withCount('WhatsApp', counts.WhatsApp) }] : []),
+    ...(session.isOwner && session.canOpen('calls')
+      ? [
+          { value: 'SMS', label: withCount('SMS', counts.SMS) },
+          { value: 'Calls', label: withCount('Calls', counts.Calls) },
+        ]
+      : []),
+  ];
+
+  const loading = sources.some((s) => s.loading && !s.data);
+  const currentHash = source && selected ? `#/inbox/${source}/${source === 'whatsapp' ? encodeURIComponent(selected) : selected}` : '';
+
   return (
     <div className="space-y-3">
-      {!selected && <PageHeader title="Inbox" />}
-      <div className="grid items-start gap-3 lg:grid-cols-[minmax(275px,30%)_minmax(0,1fr)]">
-        <div className={'min-w-0 lg:max-h-[calc(100dvh-145px)] lg:overflow-y-auto ' + (selected ? 'max-lg:hidden' : '')}>
-          <Card title="Inbox" actions={<RefreshButton onClick={() => sources.forEach((s) => s.reload())} />}>
-            <div className="grid gap-2 grid-cols-1">
-              <TextInput label="Search recent items" value={q} onChange={setQ} />
-              <Select
-                label="Channel"
-                value={channel}
-                onChange={setChannel}
-                options={[
-                  { value: '', label: 'All channels' },
-                  ...['Email', 'WhatsApp', 'Calls', 'SMS']
-                    .filter((x) => x === 'Email' || (session.isOwner && session.canOpen(x === 'WhatsApp' ? 'whatsapp' : 'calls')))
-                    .map((label) => ({ value: label, label })),
-                ]}
-              />
-            </div>
-            <p className="my-2 text-xs text-muted">
-              Across all properties · Latest 100 email conversations, 100 WhatsApp chats and 100 calls or texts
-            </p>
-            {sources.map((s, i) => (
-              <ErrorNotice key={i} error={s.error} onRetry={s.reload} />
-            ))}
-            {sources.some((s) => s.loading) ? <Loading /> : !rows.length && <p>No matching items.</p>}
-            {rows.map((r) => (
-              <a
-                key={r.href}
-                href={r.href}
-                aria-current={r.href === window.location.hash ? 'page' : undefined}
-                className={
-                  'flex items-center gap-2 border-t border-line p-2 text-sm hover:bg-paper aria-[current=page]:bg-brand-soft aria-[current=page]:shadow-[inset_2px_0_0_rgb(var(--brand))] ' +
-                  highlight(r)
-                }
-              >
-                <Tag>{r.kind}</Tag>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{r.name || 'Unknown'}</span>
-                  <span className="block truncate text-muted">{r.text}</span>
-                </span>
-                <span className="text-xs text-muted">
-                  {r.at && new Date(r.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                </span>
-              </a>
-            ))}
-          </Card>
+      <InboxBar
+        tabs={tabs}
+        tab={channel}
+        onTab={setChannel}
+        search={{ value: q, onChange: setQ, placeholder: 'Search email, WhatsApp, SMS and calls' }}
+        onRefresh={() => sources.forEach((s) => s.reload())}
+      />
+
+      {sources.map((s, i) => (
+        <ErrorNotice key={i} error={s.error} onRetry={s.reload} />
+      ))}
+
+      <ListFrame>
+        <div className="grid min-h-[calc(100dvh-165px)] lg:grid-cols-[minmax(300px,34%)_minmax(0,1fr)]">
+          {/* Left pane: unified chronological comms list */}
+          <div
+            className={cx(
+              'min-w-0 lg:max-h-[calc(100dvh-165px)] lg:overflow-y-auto lg:border-r lg:border-line',
+              selected ? 'max-lg:hidden' : '',
+            )}
+          >
+            {loading ? (
+              <div className="p-3">
+                <SkeletonList rows={8} />
+              </div>
+            ) : !rows.length ? (
+              <div className="p-6">
+                <EmptyState
+                  title="All done"
+                  body="No matching emails, WhatsApp chats, SMS messages, or calls."
+                />
+              </div>
+            ) : (
+              <ul className="divide-y divide-line">
+                {rows.map((r) => {
+                  const meta = CHANNEL_META[r.kind] || CHANNEL_META.Email;
+                  const active = r.href === currentHash || r.href === window.location.hash;
+                  return (
+                    <li key={r.href} className={highlight(r)}>
+                      <a
+                        href={r.href}
+                        aria-current={active ? 'page' : undefined}
+                        className={cx(
+                          'flex items-start gap-2.5 px-3 py-2.5 text-sm transition hover:bg-paper/70',
+                          active && 'bg-brand-soft/45 shadow-[inset_2px_0_0_rgb(var(--brand))]',
+                        )}
+                      >
+                        <Avatar name={r.name || '?'} size="sm" className="mt-0.5" />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={cx('truncate text-sm text-ink', r.unread ? 'font-semibold' : 'font-medium')}>
+                              {r.name || 'Unknown'}
+                            </span>
+                            <span className="shrink-0 text-xs tabular-nums text-muted">{formatAt(r.at)}</span>
+                          </div>
+                          <div className="mt-0.5 flex items-center gap-1.5">
+                            <Tag tone={meta.tone} soft className="shrink-0">
+                              <Glyph name={meta.icon} className="!h-3 !w-3" />
+                              {r.kind}
+                            </Tag>
+                            <span className={cx('min-w-0 truncate text-xs', r.unread ? 'font-medium text-ink' : 'text-muted')}>
+                              {r.text}
+                            </span>
+                          </div>
+                        </div>
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
+          {/* Right pane: full native viewer for Email, WhatsApp, SMS or Call */}
+          <div className={cx('min-w-0 lg:max-h-[calc(100dvh-165px)] lg:overflow-y-auto', !selected ? 'max-lg:hidden' : '')}>
+            {selected && Detail ? (
+              <div className="p-3 sm:p-4">
+                <div className="mb-2 lg:hidden">
+                  <BackLink href="#/inbox">Inbox</BackLink>
+                </div>
+                <Suspense fallback={<SkeletonDetail />}>
+                  <Detail embedded key={`${source}:${selected}`} id={selected} />
+                </Suspense>
+              </div>
+            ) : (
+              <div className="hidden h-full items-center justify-center p-8 lg:flex">
+                <EmptyState
+                  title="Select a conversation"
+                  body="Choose any email, WhatsApp chat, SMS, or call on the left to read and reply."
+                />
+              </div>
+            )}
+          </div>
         </div>
-        <div className="min-w-0">
-          {selected && Detail ? (
-            <>
-              <a href="#/inbox" className="text-sm text-brand">
-                ‹ Inbox
-              </a>
-              <Detail embedded key={source + selected} id={selected} />
-            </>
-          ) : (
-            <p className="hidden p-6 text-sm text-muted lg:block">Select a message or call.</p>
-          )}
-        </div>
-      </div>
+      </ListFrame>
     </div>
   );
 }
