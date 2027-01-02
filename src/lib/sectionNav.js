@@ -114,6 +114,7 @@ export const SECTION_BARS = [
     ownTabs: true, // its views, companies and smart lists are the first menu over the list (ContactViews.jsx)
     tabs: [
       page('contacts', 'Contacts', '#/contacts', ['contacts']),
+      page('tenants', 'Tenants', '#/tenants', ['tenants']),
       page('lists', 'Smart lists', '#/lists', ['lists']),
       page('companies', 'Companies', '#/companies', ['companies']),
     ],
