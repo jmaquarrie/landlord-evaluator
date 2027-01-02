@@ -15,6 +15,10 @@ export const LIGHT = {
   'chart-in': '#1F6FD0', 'chart-out': '#E0622F',
   'chart-1': '#1F6FD0', 'chart-2': '#E0622F', 'chart-3': '#0F8A6C', 'chart-4': '#8B5CF6', 'chart-5': '#B7791F', 'chart-6': '#0891B2',
   'chart-7': '#DB2777', 'chart-8': '#4D7C0F', 'chart-9': '#64748B', 'chart-10': '#EF4444', 'chart-11': '#15221D', 'chart-12': '#A855F7',
+  'status-good': '#059669', 'status-good-soft': '#ECFDF5', 'status-good-ink': '#047857',
+  'status-warn': '#D97706', 'status-warn-soft': '#FFFBEB', 'status-warn-ink': '#B45309',
+  'status-bad': '#E11D48', 'status-bad-soft': '#FFF1F2', 'status-bad-ink': '#BE123C',
+  'status-info': '#0284C7', 'status-info-soft': '#F0F9FF', 'status-info-ink': '#0369A1',
 };
 
 export const DARK = {
@@ -30,6 +34,10 @@ export const DARK = {
   'chart-in': '#5B9BEA', 'chart-out': '#F0845A',
   'chart-1': '#5B9BEA', 'chart-2': '#F0845A', 'chart-3': '#1FA37F', 'chart-4': '#9A78F5', 'chart-5': '#C08A2E', 'chart-6': '#1BA0C4',
   'chart-7': '#E0559A', 'chart-8': '#6E9A2B', 'chart-9': '#7F8DA3', 'chart-10': '#EF5350', 'chart-11': '#C9D3DD', 'chart-12': '#B66DF5',
+  'status-good': '#10B981', 'status-good-soft': '#0C2A22', 'status-good-ink': '#6EE7B7',
+  'status-warn': '#F59E0B', 'status-warn-soft': '#2C210E', 'status-warn-ink': '#FCD34D',
+  'status-bad': '#F43F5E', 'status-bad-soft': '#31121B', 'status-bad-ink': '#FDA4AF',
+  'status-info': '#38BDF8', 'status-info-soft': '#102536', 'status-info-ink': '#7DD3FC',
 };
 
 /** Tailwind's own hues that the app uses for status. In dark mode the ends swap: a pale tint becomes a

@@ -1,0 +1,101 @@
+# NectarOS Brand Guidelines & UX Style
+
+This document defines the brand identity, visual language, and UX standards for **NectarOS**.
+Pair it with [STYLE-GUIDE.md](./STYLE-GUIDE.md) (component rules enforced by `src/lib/uiRules.test.js`).
+
+---
+
+## 1. Brand identity & personality
+
+NectarOS is a calm, sharp operating system for UK property investors and landlords. It turns complex property, finance, compliance, and communications data into one clear next action.
+
+**Four brand traits:**
+- **Calm, never noisy:** 90% neutral workspace, 8% semantic status, 2% brand accent.
+- **Sharp & numeric:** Real figures first (`tabular-nums`), zero invented numbers, UK conventions (`£`, `DD/MM/YYYY`).
+- **Owner-in-control:** Automations propose; the owner approves. Destructive or external actions always feel deliberate.
+- **Phone-first parity:** Every desktop workflow works cleanly on mobile without hiding critical actions.
+
+---
+
+## 2. Logo & mark usage
+
+- **Mark:** Honeycomb building with doorway on a dark square (`#000000` background, `#FFFFFF` roof, `#C9C9CE` front face, `#6A6A71` side face, no outer stroke).
+- **Invariance:** The logo keeps its exact monochrome architectural colours across all user colour schemes (`Clean`, `Classic`, `Plum`) and in both light and dark modes.
+- **Clearspace:** Maintain at least `25%` of the mark's width as clearspace on all sides. Never stretch, recolour, or add drop shadows to the mark.
+- **Small sizes (`<= 32px`):** Use the enlarged-mark variant (`favicon.svg` / sidebar mark) so the doorway and facets stay crisp.
+
+---
+
+## 3. Colour system & hierarchy
+
+Always use semantic tokens from `src/lib/themeColours.js` and `tailwind.config.js`. Never hardcode hex values or raw Tailwind palette shades (`bg-emerald-50`, `text-rose-700`) in new code.
+
+### Workspace & brand tokens
+| Role | Token | Intent |
+| --- | --- | --- |
+| Primary canvas & cards | `surface` | Clean white (`#FFFFFF`) / deep charcoal (`#15171A`) |
+| Floating layers | `elevated` | Modals, popovers, drawers, toasts |
+| Subtle fill / hover | `paper` | Row hover, quiet pills, inset panels |
+| Dividers & borders | `line` / `edge` | `line` between sections; `edge` around interactive controls |
+| Primary & secondary text | `ink` / `muted` | High-contrast body (`ink`) and labels/help (`muted`) |
+| Primary action | `brand-bright` + `onbright` | **One** primary orange button per header, card, or modal |
+| Brand accent / focus | `brand` / `brand-soft` | Focus rings, active selection bar, selected row tint |
+
+### Semantic status tokens
+Use these tokens instead of raw `emerald`, `amber`, `rose`, or `sky` classes:
+| Meaning | Solid fill | Soft fill | Readable text |
+| --- | --- | --- | --- |
+| Good / Done / Paid | `bg-status-good` | `bg-status-good-soft` | `text-status-good-ink` |
+| Warning / Due / Waiting | `bg-status-warn` | `bg-status-warn-soft` | `text-status-warn-ink` |
+| Danger / Overdue / Delete | `bg-status-bad` | `bg-status-bad-soft` | `text-status-bad-ink` |
+| Info / Scheduled / AI note | `bg-status-info` | `bg-status-info-soft` | `text-status-info-ink` |
+
+**Rule:** Never communicate status by colour alone—always pair colour with a plain-English label or icon.
+
+---
+
+## 4. AI & Property Maestro visual contract
+
+AI features should feel **helpful and distinct**, never gimmicky or intrusive:
+- **In-workspace AI (summaries, drafts, next steps):** Use a quiet `bg-paper/70 border border-edge` container with a single `sparkle` glyph in `text-brand`. Never use rainbow gradients or glowing borders inside standard business tables or forms.
+- **Property Maestro (voice & live assistant):** Uses the dedicated dark studio aesthetic (`night` modal with smooth dark backdrop fade-in, frosted 3D architectural bust, and calm waveform) so speaking with Maestro feels like stepping into a focused briefing room.
+- **Attribution:** Always label AI-generated content clearly (`Thread summary`, `Suggested reply`, `AI draft`) and let the owner edit or reject before anything leaves the app.
+
+---
+
+## 5. Typography, spacing & density
+
+- **Fonts:** `Geist` for UI and body; `font-display` for page/record titles and headline figures. Maximum weight is `600` (`font-semibold`)—hierarchy comes from size and whitespace, not heavy bolding.
+- **Type scale (strictly 6 sizes):** `text-2xs` (11px), `text-xs` (12px), `text-sm` (13.5px default), `text-base` (16px headings), `text-xl` (20px stats), `text-4xl` (36px hero `Answer`). Never use arbitrary `text-[...px]` sizes.
+- **Control heights:** `h-9` (`36px`) desktop / `min-h-[40px]` mobile.
+- **Row heights:** `min-h-[44px]` with `py-2.5` standard across Today, Inbox, and data tables so every list shares one vertical rhythm.
+- **Radii:** Cards & modals `rounded-xl`, controls & buttons `rounded-lg`, tags & badges `rounded-md`.
+
+---
+
+## 6. UX interaction decision matrix
+
+| Pattern | When to use | Standard component |
+| --- | --- | --- |
+| **Inline edit** | Single field or quick status/stage change on a record | `InlineRow`, `Select`, `Segmented` |
+| **Slide-over / docked panel** | Inspecting a record or chatting with AI without losing list context | Docked panel / `RecordPage` |
+| **Modal (`FormModal`)** | Creating a new record or multi-field action with clear Save/Cancel | `FormModal` (one primary button, bottom-right) |
+| **Loading state** | Initial page or table load | `SkeletonStats`, `SkeletonTable`, `SkeletonList` (avoid bare spinners for full pages) |
+| **Mutation feedback** | Background save or quick action | `toastSaved` / subtle inline confirmation; `ErrorNotice` on failure |
+| **Destructive action** | Permanent delete, cancel, or irreversible external send | `confirmDialog({ danger: true })` with plain-English consequence |
+| **Empty state** | A list or tab has zero items | `EmptyState` (short title + 1-sentence explanation + 1 clear next action) |
+
+---
+
+## 7. Voice, tone & copy
+
+- **Language:** UK English (`organise`, `customise`, `colour`, `cheque`, `£`, `DD/MM/YYYY`).
+- **Sentence case** on all headings, tabs, buttons, and menu items (`New entity`, `Send later`, `Move to To do`).
+- **No decorative symbols in labels:** Never put `+`, `→`, `←`, or `✓` inside button text—use `<Glyph name="..." />` where an icon helps.
+- **Approved verb vocabulary:**
+  - Navigate to detail: `Open`
+  - Persist changes: `Save`
+  - Remove from active inbox: `Archive`
+  - Permanent deletion: `Delete`
+  - Defer action: `Send later` / `Schedule`
+  - Undo / close without saving: `Cancel`
