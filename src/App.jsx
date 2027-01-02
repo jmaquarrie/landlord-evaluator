@@ -721,7 +721,7 @@ function Sidebar({ unused, active: here, settings, onNavigate, onOpenSearch, onO
         )}
         {!collapsed && <QuickCreateMenu />}
       </div>
-      {!collapsed && <div data-tour="search"><SearchTrigger onOpen={onOpenSearch} onOpenVoice={onOpenVoice} showVoice={Boolean(onOpenVoice) && session.status === 'ready' && session.isOwner && session.canOpen('chat')} /></div>}
+      {!collapsed && <div data-tour="search"><SearchTrigger onOpen={onOpenSearch} onOpenVoice={onOpenVoice} showVoice={session.status === 'ready' && session.isOwner && session.canOpen('chat')} /></div>}
       {here === 'settings' && !collapsed ? <SettingsMenu section={settings} /> : <nav aria-label="Main" className="no-scrollbar flex flex-1 flex-col gap-0.5 overflow-y-auto py-1">
         {entries.map((entry, index) => {
           if (entry.kind === 'item') return item(byId[entry.id]);
@@ -1401,7 +1401,7 @@ function Shell() {
 
       {!section && <DataBackground />}
       <aside aria-label="Side menu" className={cx('fixed inset-y-0 left-0 z-30 hidden transition-[width] duration-150 lg:block no-print', sidebarCollapsed ? 'w-[64px]' : 'w-[232px]')}>
-        <Sidebar unused={unused} active={active} settings={id} collapsed={sidebarCollapsed} onToggleCollapse={toggleSidebar} onOpenSearch={() => setSearchOpen(true)} onOpenHelp={() => setShortcutsOpen(true)} />
+        <Sidebar unused={unused} active={active} settings={id} collapsed={sidebarCollapsed} onToggleCollapse={toggleSidebar} onOpenSearch={() => setSearchOpen(true)} onOpenVoice={() => setVoiceOpen(true)} onOpenHelp={() => setShortcutsOpen(true)} />
       </aside>
       {/* Solid, and its colour carries on above it, so nothing shows through or over it when the page is pulled down. */}
       <header className="sticky top-0 z-30 border-b border-line bg-menu pt-safe before:absolute before:inset-x-0 before:bottom-full before:h-screen before:bg-menu lg:hidden no-print">
