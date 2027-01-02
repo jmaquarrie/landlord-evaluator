@@ -309,7 +309,7 @@ function Email({ embedded,id }) {
             {run?.error && !running && <p className="mb-2 text-xs text-rose-700">{run.error}</p>}
           </>}
           show={{ value: onDrafts ? 'drafts' : status, onChange: setStatus, options: [
-            { value: 'open', label: 'To do' },
+            { value: 'open', label: 'Active' },
             { value: 'unread', label: 'Unread' },
             { value: 'later', label: withCount('Later', laterCount) },
             { value: 'drafts', label: withCount('Drafts', draftsCount) },

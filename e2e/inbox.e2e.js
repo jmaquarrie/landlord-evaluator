@@ -9,7 +9,7 @@ const api = (page, method, url, body) => page.evaluate(async ([m, u, b]) => {
 test('the bar is the same on all three, with the choices each one needs', async ({ page, open, isMobile }) => {
   const seen = [];
   for (const [at, name, first, chip, menus] of [
-    ['/email', 'Email', 'To do', 'Needs attention', ['Sender type', 'Filter by tag']],
+    ['/email', 'Email', 'Active', 'Needs attention', ['Sender type', 'Filter by tag']],
     ['/calls', 'Calls & SMS', 'Active', 'Urgent', ['Type','Direction', 'Source', 'Category']],
     ['/whatsapp', 'WhatsApp', 'Active', 'Needs reply', ['Who from', 'Property', 'Filter by tag']],
   ]) {

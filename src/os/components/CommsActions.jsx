@@ -57,39 +57,64 @@ export function CommsObjectActions({ contactId = null, name = '', email = '', ph
   const hasPhone = Boolean(String(phone || '').trim());
 
   const items = [
+    // 1. Create / send message items
     session.can('email') && {
       label: 'Send email',
       icon: 'mail',
       disabled: !hasEmail,
-      hint: hasEmail ? undefined : 'No email known',
+      hint: hasEmail ? undefined : 'unknown',
       onClick: () => setModal('email'),
-    },
-    session.isOwner && session.canOpen('whatsapp') && {
-      label: 'Send WhatsApp',
-      icon: 'chat',
-      disabled: !hasPhone,
-      hint: hasPhone ? undefined : 'No phone known',
-      onClick: () => navigate(`/whatsapp/${encodeURIComponent(phone)}`),
     },
     session.isOwner && session.can('calls') && {
       label: 'Send SMS',
       icon: 'chat',
       disabled: !hasPhone,
-      hint: hasPhone ? undefined : 'No phone known',
+      hint: hasPhone ? undefined : 'unknown',
       onClick: () => setModal('sms'),
+    },
+    session.isOwner && session.canOpen('whatsapp') && {
+      label: 'Send WhatsApp',
+      icon: 'chat',
+      disabled: !hasPhone,
+      hint: hasPhone ? undefined : 'unknown',
+      onClick: () => navigate(`/whatsapp/${encodeURIComponent(phone)}`),
+    },
+    !contactId && session.can('contacts') && {
+      label: 'Create contact',
+      icon: 'add',
+      onClick: () => navigate('/contacts?new=1'),
+    },
+    'divider',
+    // 2. Call & AI call
+    session.isOwner && session.can('calls') && {
+      label: 'Call',
+      icon: 'phone',
+      disabled: !hasPhone,
+      hint: hasPhone ? undefined : 'unknown',
+      onClick: () => navigate(`/calls?dial=${encodeURIComponent(phone)}`),
     },
     session.isOwner && session.can('calls') && {
       label: 'Make AI call',
       icon: 'phone',
       disabled: !hasPhone,
-      hint: hasPhone ? undefined : 'No phone known',
+      hint: hasPhone ? undefined : 'unknown',
       onClick: () => setModal('ai-call'),
     },
     'divider',
-    contactId
-      ? { label: 'Open contact', icon: 'people', onClick: () => navigate(`/contact/${contactId}`) }
-      : session.can('contacts') && { label: 'Create contact', icon: 'add', onClick: () => navigate('/contacts?new=1') },
-    session.isOwner && { label: 'Start one-shot', icon: 'sparkle', onClick: () => navigate('/recipes/one-shots') },
+    // 3. Attach to / Recipes & one-shots
+    {
+      label: 'Attach to property, project or deal',
+      icon: 'link',
+      onClick: () => navigate('/portfolio'),
+    },
+    session.isOwner && {
+      label: 'Start one-shot',
+      icon: 'sparkle',
+      onClick: () => navigate('/recipes/one-shots'),
+    },
+    // 4. Contact & activity
+    contactId && 'divider',
+    contactId && { label: 'Open contact', icon: 'people', onClick: () => navigate(`/contact/${contactId}`) },
   ].filter(Boolean);
 
   return (

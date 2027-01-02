@@ -279,6 +279,7 @@ function Dashboard({ allPriorities }) {
   const session = useSession();
   const { deals, settings } = useStore();
   const inFocus = id => inWorkspace(session.preferences?.workspaceFocus, id);
+  const [maestroExpanded, setMaestroExpanded] = useState(false);
   const daily=useLoad(()=>session.isOwner?api.get('/api/maestro/brief'):null,session.isOwner&&'today-maestro-'+day);
   const snapshot=daily.data?.snapshot;
   const headline=snapshot?.created_at&&calendarDay(Date.parse(snapshot.created_at))===day&&!session.entity&&!session.property
@@ -407,8 +408,16 @@ function Dashboard({ allPriorities }) {
       {showFigures && <FocusFigures added={boxIds} cards={cards} previous={briefing.data?.cashflow?.months?.at(-2)} tiles={[...tiles, ...boxIds.map(addedTile)]} work={work} scoped={!!session.entity} />}
       {(summary || session.isAdmin) && <div className="panel flex items-center gap-2.5 px-3 py-2 text-sm">
         <MaestroPortrait />
-        <span className="min-w-0 flex-1 truncate text-ink" title={summary}>{summary}</span>
-        {session.isAdmin&&<TextButton href="#/today/maestro">Review Maestro</TextButton>}
+        <button
+          type="button"
+          onClick={() => setMaestroExpanded((v) => !v)}
+          className={cx('min-w-0 flex-1 text-left text-ink', maestroExpanded ? 'whitespace-normal break-words' : 'line-clamp-2 sm:truncate')}
+          title={summary}
+        >
+          {summary}
+        </button>
+        {session.isAdmin && <TextButton href="#/today/maestro">Review Maestro</TextButton>}
+        <Button onClick={() => window.dispatchEvent(new CustomEvent('nectar:ask', { detail: '' }))}>Ask</Button>
       </div>}
       <div className="report-grid report-focus">
         <FocusReport id="focus:priorities" title="Priorities" columns={scheduled ? 8 : 12} cards={cards}>

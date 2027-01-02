@@ -302,10 +302,6 @@ export function Health({ result, expanded, toggle }) {
           <EntityBar rows={rent.contributions || []} field="rent" label="Rent collected" target={rent.planned ?? 0} inspect={inspect} value={rent.finance?.received} />
           {result.data.profit === null ? <p className="mb-3 text-sm">Profit this month · Nothing booked yet</p>
             : <EntityBar rows={rent.contributions || []} field="profit" label="Profit this month" inspect={inspect} value={profit} />}
-          {result.data.sources?.length > 0 && <details className="mb-3 text-xs text-muted">
-            <summary className="cursor-pointer">{result.data.sources.some(s => s.issue || !s.syncedAt) ? 'Check FreeAgent sync' : 'FreeAgent sync times'}</summary>
-            {result.data.sources.map(s => <p className="mt-1" key={s.id}>{s.name} · {s.syncedAt ? new Date(s.syncedAt).toLocaleString('en-GB') : 'No successful sync'}{s.issue && ' · Check connection or missing entries'}</p>)}
-          </details>}
           {rent.contributions?.length > 0 && <>
             {rent.contributions.every(r => r.equity != null)
               ? <EntityBar rows={rent.contributions} field="equity" label="Equity" />

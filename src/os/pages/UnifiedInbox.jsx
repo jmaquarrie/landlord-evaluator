@@ -4,7 +4,7 @@ import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, SkeletonDetail, SkeletonList } from '../components.jsx';
 import { ListFrame } from '../components/ListBar.jsx';
-import InboxBar, { withCount } from '../components/InboxBar.jsx';
+import InboxBar, { InboxCount, withCount } from '../components/InboxBar.jsx';
 import { useImportant } from '../components/ImportantContacts.jsx';
 import { CommsNewMenu, CommsObjectActions } from '../components/CommsActions.jsx';
 
@@ -25,24 +25,26 @@ const formatAt = (v) =>
 export default function UnifiedInbox({ source, selected }) {
   const session = useSession();
   const [channel, setChannel] = useState('');
+  const [needsAttention, setNeedsAttention] = useState(false);
   const [q, setQ] = useState('');
   const [checked, setChecked] = useState(() => new Set());
+  const [archivedKeys, setArchivedKeys] = useState(() => new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkErr, setBulkErr] = useState(null);
 
-  const [limit,setLimit]=useState(100);
-  const email = useLoad(() => api.get('/api/email', { conversations: 'true', limit }), 'feed-email-'+limit, { topics: ['email'] });
+  const [limit, setLimit] = useState(100);
+  const email = useLoad(() => api.get('/api/email', { status: 'open', conversations: 'true', limit }), 'feed-email-' + limit, { topics: ['email'] });
   const phone = useLoad(
     () =>
       session.isOwner && session.can('calls')
-        ? api.get('/api/calls', { media: 'all', inbox: 'new,read,forwarded,actioned', limit })
+        ? api.get('/api/calls', { media: 'all', inbox: 'new,read', limit })
         : Promise.resolve([]),
-    'feed-phone-'+limit,
+    'feed-phone-' + limit,
     { topics: ['calls'] },
   );
   const wa = useLoad(
-    () => (session.isOwner && session.canOpen('whatsapp') ? api.get('/api/whatsapp/threads', { limit }) : Promise.resolve([])),
-    'feed-wa-'+limit,
+    () => (session.isOwner && session.canOpen('whatsapp') ? api.get('/api/whatsapp/threads', { archived: 'false', limit }) : Promise.resolve([])),
+    'feed-wa-' + limit,
     { topics: ['whatsapp'] },
   );
 
@@ -71,6 +73,7 @@ export default function UnifiedInbox({ source, selected }) {
         text: e.subject || '(no subject)',
         preview: [e.subject, e.snippet].filter(Boolean).join(' — '),
         unread: e.status === 'new',
+        attention: Boolean(e.attention || e.status === 'new'),
         href: '#/inbox/email/' + e.id,
       })),
       ...(phone.data || []).map((c) => ({
@@ -87,6 +90,7 @@ export default function UnifiedInbox({ source, selected }) {
         text: c.summary || c.status || (c.media === 'sms' ? 'Text message' : 'Phone call'),
         preview: c.summary || c.transcript || c.status || (c.media === 'sms' ? 'Text message' : 'Phone call'),
         unread: c.inbox === 'new',
+        attention: c.inbox === 'new',
         href: '#/inbox/calls/' + c.id,
       })),
       ...(wa.data || []).map((t) => ({
@@ -103,36 +107,22 @@ export default function UnifiedInbox({ source, selected }) {
         text: t.last_message || 'WhatsApp message',
         preview: t.last_message || 'WhatsApp message',
         unread: Number(t.unread_count || 0) > 0,
+        attention: Number(t.unread_count || 0) > 0,
         href: '#/inbox/whatsapp/' + encodeURIComponent(t.thread_phone),
       })),
-    ].sort((a, b) => Date.parse(b.at || 0) - Date.parse(a.at || 0)),
+    ]
+      .filter((r) => !archivedKeys.has(r.key))
+      .sort((a, b) => Date.parse(b.at || 0) - Date.parse(a.at || 0)),
   );
-
-  const counts = {
-    all: allItems.length,
-    Email: allItems.filter((r) => r.kind === 'Email').length,
-    WhatsApp: allItems.filter((r) => r.kind === 'WhatsApp').length,
-    SMS: allItems.filter((r) => r.kind === 'SMS').length,
-    Calls: allItems.filter((r) => r.kind === 'Calls').length,
-  };
 
   const rows = allItems.filter(
     (r) =>
       (!channel || channel === r.kind) &&
+      (!needsAttention || r.attention) &&
       (!q.trim() || [r.name, r.preview, r.kind].join(' ').toLowerCase().includes(q.trim().toLowerCase())),
   );
 
-  const tabs = [
-    { value: '', label: withCount('All', counts.all) },
-    { value: 'Email', label: withCount('Email', counts.Email) },
-    ...(session.isOwner && session.canOpen('whatsapp') ? [{ value: 'WhatsApp', label: withCount('WhatsApp', counts.WhatsApp) }] : []),
-    ...(session.isOwner && session.canOpen('calls')
-      ? [
-          { value: 'SMS', label: withCount('SMS', counts.SMS) },
-          { value: 'Calls', label: withCount('Calls', counts.Calls) },
-        ]
-      : []),
-  ];
+  const tabs = [{ value: '', label: withCount('Active', allItems.length) }];
 
   const loading = sources.some((s) => s.loading && !s.data);
   const currentHash = source && selected ? `#/inbox/${source}/${source === 'whatsapp' ? encodeURIComponent(selected) : selected}` : '';
@@ -158,6 +148,9 @@ export default function UnifiedInbox({ source, selected }) {
     if (!picked.length) return;
     setBulkBusy(true);
     setBulkErr(null);
+    const keys = picked.map((r) => r.key);
+    setArchivedKeys((prev) => new Set([...prev, ...keys]));
+    setChecked(new Set());
     try {
       const emailIds = picked.filter((r) => r.src === 'email').map((r) => r.rawId);
       const callIds = picked.filter((r) => r.src === 'calls').map((r) => r.rawId);
@@ -167,9 +160,13 @@ export default function UnifiedInbox({ source, selected }) {
         ...callIds.map((id) => api.patch(`/api/calls/${encodeURIComponent(id)}`, { inbox: 'archived' }).catch(() => null)),
         ...waPhones.map((p) => api.post(`/api/whatsapp/threads/${encodeURIComponent(p)}/archive`, {}).catch(() => null)),
       ]);
-      setChecked(new Set());
       reloadAll();
     } catch (e) {
+      setArchivedKeys((prev) => {
+        const next = new Set(prev);
+        keys.forEach((k) => next.delete(k));
+        return next;
+      });
       setBulkErr(e);
     } finally {
       setBulkBusy(false);
@@ -179,10 +176,11 @@ export default function UnifiedInbox({ source, selected }) {
   return (
     <div className="space-y-3">
       <InboxBar
-        name="Inbox"
+        name="All Messages"
         show={{ value: channel, options: tabs, onChange: setChannel }}
-        search={{ label: 'Search email, WhatsApp, SMS and calls', value: q, onChange: setQ }}
-        onClear={q || channel ? () => { setQ(''); setChannel(''); } : undefined}
+        chips={[{ label: 'Needs attention', active: needsAttention, count: allItems.filter((r) => r.attention).length, onClick: () => setNeedsAttention((v) => !v) }]}
+        search={{ label: 'Search all messages', value: q, onChange: setQ }}
+        onClear={q || needsAttention ? () => { setQ(''); setNeedsAttention(false); } : undefined}
         hideOnPhone={Boolean(selected)}
       >
         <RefreshButton onClick={reloadAll} />
@@ -202,7 +200,7 @@ export default function UnifiedInbox({ source, selected }) {
               selected ? 'max-lg:hidden' : '',
             )}
           >
-            {checked.size > 0 && (
+            {checked.size > 0 ? (
               <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-line bg-paper px-3 py-2 text-xs">
                 <label className="flex items-center gap-2 font-medium text-ink">
                   <input type="checkbox" checked={allChecked} onChange={toggleAll} className="accent-brand" />
@@ -215,6 +213,8 @@ export default function UnifiedInbox({ source, selected }) {
                   <TextButton onClick={() => setChecked(new Set())}>Clear</TextButton>
                 </div>
               </div>
+            ) : (
+              <InboxCount n={rows.length} one="message" />
             )}
 
             {loading ? (
