@@ -128,6 +128,27 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
     zlibOptions: { level: 6 },
   });
 
+  // Weak ETag + 304 Not Modified for GET /api/* JSON responses: avoids re-sending unchanged payloads.
+  app.addHook('onSend', async (req, reply, payload) => {
+    if (req.method !== 'GET' || reply.statusCode !== 200 || typeof payload !== 'string') return payload;
+    if (!req.url.startsWith('/api/') || req.url.startsWith('/api/events')) return payload;
+    const ct = String(reply.getHeader('content-type') || '');
+    if (!ct.includes('application/json')) return payload;
+    let h = 2166136261;
+    for (let i = 0; i < payload.length; i += 1) {
+      h ^= payload.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    const etag = `W/"${payload.length}-${(h >>> 0).toString(36)}"`;
+    reply.header('etag', etag);
+    if (!reply.getHeader('cache-control')) reply.header('cache-control', 'private, no-cache');
+    if (req.headers['if-none-match'] === etag) {
+      reply.code(304);
+      return '';
+    }
+    return payload;
+  });
+
   await app.register(multipart, { limits: { fileSize: maxUploadMb * 1024 * 1024, files: 20 } });
 
   // Who is calling. Order: automation token, then a user's session token. With no users and no

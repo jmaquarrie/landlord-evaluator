@@ -25,6 +25,8 @@ export async function connectPostgres(connectionString) {
     idleTimeoutMillis: Number(process.env.PG_IDLE_TIMEOUT_MS) || 30_000,
     connectionTimeoutMillis: Number(process.env.PG_CONN_TIMEOUT_MS) || 10_000,
     statement_timeout: Number(process.env.PG_STATEMENT_TIMEOUT_MS) || 30_000,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10_000,
   });
   return {
     kind: 'postgres',
