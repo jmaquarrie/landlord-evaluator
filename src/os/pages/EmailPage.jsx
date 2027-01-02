@@ -293,8 +293,7 @@ function Email({ embedded,id }) {
           </span>}
         </>}
         refresh={{ busy: syncing, onClick: syncNow }}
-        menu={[selected && compose, showHermesCheck && { label: starting || running ? 'Checking…' : 'Check with Hermes', icon: 'refresh', disabled: starting || running, onClick: start }]}
-        main={!selected && compose} />
+        menu={[showHermesCheck && { label: starting || running ? 'Checking…' : 'Check with Hermes', icon: 'refresh', disabled: starting || running, onClick: start }]} />
       </div>
       <ListFrame className={embedded?"!mx-0":undefined}>
         {!embedded&&<><InboxBar name="Email" hideOnPhone={Boolean(selected)}
@@ -1044,13 +1043,47 @@ function MaintenanceBar({ email, maintenance, onCreated }) {
       setBusy(false);
     }
   };
+  const [attaching, setAttaching] = useState(false);
+  const [pickedProject, setPickedProject] = useState('');
+  const existingProjects = useLoad(
+    () => (attaching ? api.get('/api/projects', { limit: 100, ...(email.property_id ? { property_id: email.property_id } : {}) }) : Promise.resolve(null)),
+    `maint-projects-${attaching}-${email.property_id || ''}`,
+  );
+  const attachExisting = async () => {
+    if (!pickedProject) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.post('/api/record-links', { from_type: 'email', from_id: email.id, to_type: 'project', to_id: pickedProject });
+      setAttaching(false);
+      setPickedProject('');
+      navigate(`/project/${pickedProject}`);
+    } catch (x) {
+      setError(x);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const projectList = existingProjects.data?.items || existingProjects.data || [];
   return (
     <div className="mt-3 rounded-lg bg-brand-soft px-3 py-2 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span>Looks like maintenance <span className="text-muted">({maintenance.words.slice(0, 3).join(', ')})</span></span>
-        <Button disabled={busy || !email.property_id} onClick={create}>{busy ? 'Starting…' : 'Start maintenance project'}</Button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button disabled={busy} onClick={() => setAttaching((v) => !v)}>Attach to existing project</Button>
+          <Button disabled={busy || !email.property_id} onClick={create}>{busy ? 'Starting…' : 'Start maintenance project'}</Button>
+        </div>
       </div>
-      {!email.property_id && <p className="mt-1 text-xs text-muted">Pick the property first.</p>}
+      {attaching && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Picker aria-label="Choose project" value={pickedProject} onChange={(e) => setPickedProject(e.target.value)} className="min-w-[200px] flex-1">
+            <option value="">{existingProjects.loading ? 'Loading projects…' : 'Choose a project…'}</option>
+            {projectList.map((p) => <option key={p.id} value={p.id}>{p.name || 'Untitled project'}</option>)}
+          </Picker>
+          <Button variant="primary" disabled={busy || !pickedProject} onClick={attachExisting}>Attach</Button>
+        </div>
+      )}
+      {!email.property_id && !attaching && <p className="mt-1 text-xs text-muted">Pick the property first to start a new project.</p>}
       <ErrorNotice error={error} />
     </div>
   );
