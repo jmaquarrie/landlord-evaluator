@@ -21,6 +21,25 @@ export default async function maestroRoutes(app, { db, env = process.env, fetchI
     if (accessOf(req).automation) throw forbidden('Sign in as the owner to change Property Maestro settings.');
   };
 
+  app.get('/api/maestro/work', async req=>{
+    personOwner(req);
+    if(accessOf(req).manager)throw forbidden('Only the owner can review Maestro activity.');
+    const [drafts,history,changes,findings]=await Promise.all([
+      db.query(`SELECT id,title,COALESCE((SELECT detail->>'why' FROM assistant_actions a WHERE a.approval_id=approvals.id ORDER BY at DESC LIMIT 1),summary,'Owner review required before contacting anyone.') AS why,created_at AS at,payload->>'to' AS recipient
+        FROM approvals WHERE way='assistant' AND status='pending' AND (expires_at IS NULL OR expires_at>now()) ORDER BY created_at`),
+      db.query(`SELECT id,title,COALESCE((SELECT detail->>'why' FROM assistant_actions a WHERE a.approval_id=approvals.id ORDER BY at DESC LIMIT 1),summary,'Owner review required before contacting anyone.') AS why,status,updated_at AS at FROM approvals WHERE way='assistant'
+        AND status<>'pending' ORDER BY updated_at DESC LIMIT 60`),
+      db.query(`SELECT id,title,path,at,detail->>'why' AS why,CASE WHEN undone_at IS NULL THEN 'Recorded' ELSE 'Undone' END AS status
+        FROM assistant_actions WHERE approval_id IS NULL AND detail->>'why' IS NOT NULL ORDER BY at DESC LIMIT 60`),
+      db.query(`SELECT f.id,f.title,f.detail,c.name AS agent,CASE WHEN a.status='done' THEN 'Asked'
+        WHEN a.status='pending' THEN 'Draft ready' WHEN c.email IS NULL THEN 'Add an email address'
+        WHEN a.status IS NULL THEN 'Open' ELSE a.status END AS state FROM agent_findings f
+        JOIN contacts c ON c.id=f.agent_contact_id LEFT JOIN approvals a ON a.id=f.approval_id
+        WHERE f.status='open' AND c.deleted_at IS NULL ORDER BY f.updated_at DESC LIMIT 60`)
+    ]);
+    return {pending:drafts.rows,activity:[...history.rows,...changes.rows].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)),findings:findings.rows};
+  });
+
   const backingMeta = async () => {
     const backingAgent = await defaultAgentFor(db, 'maestro').catch(() => null);
     if (!backingAgent) return { backingAgent: null, backingName: null };

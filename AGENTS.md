@@ -133,3 +133,5 @@ These instructions apply to Codex, Gemini, Antigravity and other contributors.
 - Before reporting a release, verify the target branch and head on GitHub. For stacked work, check that the final changes reached main, including after a squash. Distinguish a tested branch from a deployed version. Keep the automatic patch workflow unless the owner requests a larger version.
 
 Every PR publishes its title to the in-app Changelog on merge into main. Write a short, user-safe title or add a single public "Changelog: …" line in the PR description. The version workflow writes the entry automatically. Never include private record details.
+
+Include a Feedback: line in every PR body listing only fully delivered IDs (e.g. Feedback: F-123, F-456), or Feedback: none. Keep the existing Changelog: line. IDs are validated on PR pushes and linked to the deployed changelog.

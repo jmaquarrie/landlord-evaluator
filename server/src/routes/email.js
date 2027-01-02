@@ -92,6 +92,10 @@ export default async function emailRoutes(app, { db, readScan = () => {}, listen
     if (projectId && !(await db.query('SELECT id FROM projects WHERE id=$1 AND deleted_at IS NULL', [projectId])).rows.length)
       throw badRequest('Choose an existing project.');
     const payload={action:'send_email',...(projectId && {projectId}),...(answering && {emailId:answering.id,inReplyTo:answering.message_id}),...(contactId && {contactId}),...(dealId && {dealId}),mailbox,account:mailbox,to:[to],subject,body,via:settings.sendVia};
+    if(dealId && !projectId && ['book','cancel'].includes(req.body.viewingPurpose)){
+      const deal=(await db.query("SELECT stage,data->>'stage' AS current_stage,data->>'awaitingViewing' AS previous FROM deals WHERE id=$1",[dealId])).rows[0];
+      payload.viewingRequest={purpose:req.body.viewingPurpose,stage:deal.stage,dataStage:deal.current_stage,previous:deal.previous};
+    }
     return db.transaction(async tx=>{
       const approval=await createApproval(tx,{kind:'email',executor:settings.sendVia || 'hermes',
         record_type:projectId ? 'project' : dealId ? 'deal' : contactId ? 'contact' : null,record_id:projectId || dealId || contactId || null,title:'Email '+to+' · '+subject,summary:body.slice(0,4000),payload},{actor,storage,...(file && {fileIds:[file.id]}),...sentBy(accessOf(req),'direct_email')});
@@ -320,7 +324,7 @@ export default async function emailRoutes(app, { db, readScan = () => {}, listen
   });
   app.post('/api/email/drafts/:id/send', async (req) => {
     // Pressing Send is the owner's approval, so the automation token can't do it.
-    if (accessOf(req).automation) throw forbidden('Sending needs a person');
+    if (accessOf(req).automation || accessOf(req).manager) throw forbidden('Sending needs the owner');
     return sendDraft(db, req.params.id, req.body || {}, { actor: actorOf(req) });
   });
   app.post('/api/email/drafts/:id/reject', async (req) => rejectDraft(db, req.params.id, { feedback: req.body?.feedback }, { actor: actorOf(req) }));

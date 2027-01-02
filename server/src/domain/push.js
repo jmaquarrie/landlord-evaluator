@@ -195,6 +195,7 @@ export function alertMessage({ urgent, decisions }, details, day, { userId = nul
       : { title: 'Something needs you now', body: `${KIND_LABELS[one.kind]}. Open NectarOS to see it.`, href: one.action.href, tag: one.key.slice(0, 100) };
   }
   if (one) {
+    if(one.way==='assistant')return {title:'Maestro needs your approval',body:'Review the draft in NectarOS.',href:'#/today/maestro',tag:'maestro-review'};
     const approvalId = one.id || (String(one.key || '').startsWith('decision:') ? String(one.key).slice(9) : null);
     const isUndo = one.autonomy_tier === 'undo' || Boolean(one.auto_approve_at);
     const actions = approvalId

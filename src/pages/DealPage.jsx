@@ -361,7 +361,7 @@ export default function DealPage({ id, tab = 'numbers' }) {
       {contact==='ai'&&<Suspense fallback={null}><AiCallModal start={agent} purpose={purpose} setPurpose={setPurpose} address={deal.address} onPlaced={requestSent} onClose={()=>setContact(null)}/></Suspense>}
       {contact === 'email' && (
         <Suspense fallback={null}>
-          <ComposeEmail purpose={purpose} setPurpose={setPurpose} onSent={requestSent} dealId={deal.id} name={deal.agentName || deal.agent || 'agent'} email={deal.agentEmail} beforeSend={() => syncNow()} close={() => setContact(null)}
+          <ComposeEmail purpose={purpose} setPurpose={setPurpose} dealId={deal.id} name={deal.agentName || deal.agent || 'agent'} email={deal.agentEmail} beforeSend={() => syncNow()} close={() => setContact(null)}
             startSubject={[deal.address, deal.postcode].filter((x, i) => x && (!i || !String(deal.address).includes(x))).join(', ')}
             startBody={`Hello${deal.agentName ? ` ${deal.agentName.trim().split(/\s+/)[0]}` : ''},\n\n`} />
         </Suspense>

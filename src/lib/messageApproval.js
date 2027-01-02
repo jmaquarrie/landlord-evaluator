@@ -23,7 +23,7 @@ export const WAY_GROUPS = [
     { key: 'auto_outreach', label: 'Outreach', hint: 'Emails planned in Engagement', fresh: 'ask', timed: true },
   ] },
   { id: 'ai', title: 'AI or another program writes it', ways: [
-    { key: 'assistant', label: 'Assistant and suggested replies', hint: 'Emails and calls the assistant prepares', fresh: 'ask' },
+    { key: 'assistant', label: 'Maestro and suggested replies', hint: 'Only the owner can release these in NectarOS', fresh: 'ask', fixed: true },
     { key: 'outside', label: 'Hermes, n8n and outside agents', hint: 'This can’t be turned off', fresh: 'ask', fixed: true },
   ] },
 ];

@@ -165,6 +165,16 @@ function CallsInboxView({ embedded,routeCallId }) {
   const session = useSession();
   const [media,setMedia]=useState('all');
   const [bucket, setBucket] = useState(() => hashQuery().unread ? 'unread' : 'active'); // active | unread | archived | all
+  useEffect(() => {
+    const q = hashQuery();
+    if (q.call) {
+      startCall({ onEnded: () => window.dispatchEvent(new Event('nectar:calls-changed')) });
+      navigate('/calls');
+    } else if (q.sms) {
+      newSms();
+      navigate('/calls');
+    }
+  }, []);
   const [urgentOnly, setUrgentOnly] = useState(false);
   const [direction, setDirection] = useState('all');
   const [provider, setProvider] = useState('');
@@ -293,16 +303,12 @@ function CallsInboxView({ embedded,routeCallId }) {
         <PageHeader
           title="Calls &amp; SMS"
           refresh={{ busy: syncing, onClick: handleSyncVapi }}
-          actions={<Button onClick={()=>newSms()}>New SMS</Button>}
           menu={[
-            {label:'New SMS',onClick:()=>newSms()},
-            session.can('recipes') && { label: 'AI call', onClick: () => setCalling(true) },
             { label: 'Log call', onClick: () => setLogModalPrefill({}) },
             session.can('recipes') && { label: 'New one-shot', onClick: () => chooseOneShot() },
             session.can('recipes') && { label: 'New recipe', onClick: () => navigate('/recipes/new') },
             { label: 'Export CSV', disabled: !items.length, onClick: () => exportCallsCsv(items) },
           ]}
-          main={{ label: 'New Call', onClick: () => startCall({ onEnded: reloadAll }) }}
         />
       </div>
 

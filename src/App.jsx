@@ -75,6 +75,7 @@ const ContactsPage = lazy(() => import('./os/pages/ContactsPage.jsx'));
 const ListsPage = lazy(() => import('./os/pages/ListsPage.jsx'));
 const ContactPage = lazy(() => import('./os/pages/ContactPage.jsx'));
 const CompanyPage = lazy(() => import('./os/pages/CompanyPage.jsx'));
+const TenantsPage = lazy(() => import('./os/pages/TenantsPage.jsx'));
 const ViewingsPage = lazy(() => import('./os/pages/ViewingsPage.jsx'));
 const TasksPage = lazy(() => import('./os/pages/TasksPage.jsx'));
 const ProjectPage = lazy(() => import('./os/pages/ProjectPage.jsx'));
@@ -147,7 +148,6 @@ const icon = (d) => (
 
 const RecordDecisions = lazy(() => import('./os/components/CallsInbox.jsx').then(m=>({default:m.PendingApprovalsStrip})));
 const NAV = [
-  { id: 'growth', label: 'Capital and growth', href: '#/growth', icon: icon(<path d="M2 18l7-7 4 4 9-10M14 5h8v8" />) },
   { id: 'today', label: 'Today', href: '#/', icon: icon(<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z" />) },
   { id: 'dashboards', label: 'Reports', href: '#/dashboards', icon: icon(<><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>) },
   { id: 'reports', label: 'Reports', href: '#/reports', icon: icon(<><path d="M3 3v18h18" /><rect x="7" y="12" width="3" height="6" rx="0.5" /><rect x="12" y="8" width="3" height="10" rx="0.5" /><rect x="17" y="5" width="3" height="13" rx="0.5" /></>) },
@@ -892,6 +892,11 @@ const offers = (session, item) => session.status !== 'ready'
 // Each opens its page with the form for a new one already up (F-494). Scan and report are forms themselves.
 const CREATE_HINTS = { call: 'AI script or one-shot automation', report: 'Charts, tables and pivots', recipe: 'Automated steps or sequence' };
 const QUICK_CREATE_ITEMS = [
+  { id: 'email', label: 'New email', href: '#/email?compose=1', nav: 'email', icon: icon(<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>) },
+  { id: 'whatsapp', label: 'New WhatsApp', href: '#/whatsapp?compose=1', nav: 'whatsapp', icon: icon(<path d="M21 11.5a8.5 8.5 0 0 1-12.5 7.5L3 20.5l1.6-5.2A8.5 8.5 0 1 1 21 11.5Z" />) },
+  { id: 'sms', label: 'New SMS', href: '#/calls?sms=1', nav: 'calls', icon: icon(<><path d="M4 5h16v11H9l-5 4z" /><path d="M8 9.5h8M8 12.5h5" /></>) },
+  { id: 'direct-call', label: 'Direct call', href: '#/calls?call=1', nav: 'calls', icon: icon(<path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3 5.2 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L9 11a16 16 0 0 0 4 4l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2.9Z" />) },
+  { id: 'ai-call', label: 'AI call', href: '#/call', nav: 'calls', icon: icon(<><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /></>) },
   { id: 'scan', label: 'New scan', href: '#/scan', nav: 'scan', icon: icon(<><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" /><circle cx="12" cy="13" r="3.5" /></>) },
   { id: 'deal', label: 'New deal', href: '#/deals?new=deal', nav: 'deals', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
   { id: 'property', label: 'New property', href: '#/portfolio?new=property', nav: 'portfolio', icon: icon(<path d="M5 20V9l7-5 7 5v11zM10 20v-5h4v5" />) },
@@ -1360,10 +1365,11 @@ function Shell() {
     case 'entity': page = <EntityPage id={id} />; break;
     case 'lists': page = <ListsPage id={id} />; break;
     case 'contacts': page = <ContactsPage initialTab="contacts" />; break;
+    case 'tenants': page = <TenantsPage />; break;
     case 'companies': page = <ContactsPage initialTab="companies" />; break;
     case 'contact': page = <ContactPage key={id} id={id} tab={tab} />; break;
     case 'company': page = <CompanyPage key={id} id={id} tab={tab} />; break;
-    case 'growth': page=<Investor/>; break;
+    case 'growth': page = <Redirect to="/finance/capital" />; break;
     case 'finance': page = <FinancePage tab={id} />; break;
     case 'dashboards': page = id === 'finance' ? <Redirect to="/finance" /> : <DashboardsPage id={id} />; break; // Finance › Overview took that one in
     case 'reports': page = <ReportBuilderPage id={id} />; break;

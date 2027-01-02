@@ -77,6 +77,12 @@ strong {
 [data-theme='dark'] .page-background {
   background-image: var(--dark-page, none);
 }
+.top-backdrop-fade {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FFFFFF 25%, transparent 100%);
+}
+[data-theme='dark'] .top-backdrop-fade {
+  background: linear-gradient(180deg, rgb(var(--menu)) 0%, rgb(var(--menu)) 25%, transparent 100%);
+}
 
 @layer components {
   /* Surfaces. panel: a card. panel-inset: a box or row inside one. panel-pop: floats over the page. */

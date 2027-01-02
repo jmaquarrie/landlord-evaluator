@@ -144,11 +144,18 @@ export async function bankLines(db, { entityIds, from = null, to = null, q = nul
   if (status === 'explained') where.push('t.unexplained_amount = 0');
   return (await db.query(
     `SELECT t.id, t.entity_id, t.dated_on, t.amount, t.description, t.category, t.unexplained_amount, t.external_url,
-            a.name AS account_name, c.subdomain,
+            a.name AS account_name, c.subdomain, attempted.result AS rule_result,
+            CASE WHEN t.unexplained_amount=t.amount AND t.amount<0 AND length(trim(t.description))>=4 THEN
+              (SELECT CASE WHEN count(*)>=2 AND count(category)=count(*) AND min(category)=max(category) THEN min(category) END
+               FROM (SELECT prior.category FROM bank_transactions prior WHERE prior.bank_account_id=t.bank_account_id
+                 AND md5(prior.description)=md5(t.description) AND prior.description=t.description AND prior.amount<0 AND prior.dated_on<t.dated_on
+                 AND prior.fa_explained AND prior.unexplained_amount=0 ORDER BY prior.dated_on DESC,prior.id LIMIT 5) recent)
+            END AS previous_category,
             (SELECT string_agg(DISTINCT p.name, ', ' ORDER BY p.name) FROM ledger_lines l
              JOIN properties p ON p.id=l.property_id AND p.entity_id=l.entity_id
              WHERE l.entity_id=t.entity_id AND l.fa_transaction_url=t.external_url) AS property_name
        FROM bank_transactions t JOIN bank_accounts a ON a.id = t.bank_account_id
+       LEFT JOIN freeagent_rule_attempts attempted ON attempted.transaction_id=t.id
        LEFT JOIN freeagent_connections c ON c.entity_id = t.entity_id
       WHERE ${where.join(' AND ')} ORDER BY t.dated_on DESC, t.id LIMIT ${Math.min(Number(limit) || 500, 5000)}`,
     params,

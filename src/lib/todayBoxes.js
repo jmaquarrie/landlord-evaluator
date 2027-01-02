@@ -3,6 +3,7 @@
 import { boxArea } from './areas.js';
 
 export const EXTRA_BOXES = [
+  { id: 'inbox:unread', group: 'Inbox', label: 'Unread messages', hint: 'Open All Messages', href: '#/inbox', ownerOnly: true },
   { id: 'whatsapp:unread', group: 'Inbox', label: 'Unread WhatsApp', hint: 'Open WhatsApp', href: '#/whatsapp?unread=1', ownerOnly: true },
   { id: 'deals:viewings', group: 'Deals', label: 'Viewings booked', hint: 'Still to come', href: '#/viewings', ownerOnly: true },
   { id: 'properties:empty', group: 'Properties', label: 'Empty properties', hint: 'Owned, no tenancy today', href: '#/portfolio' },

@@ -41,6 +41,17 @@ export async function todayBoxes(db, { ids: wanted = [], access, entityId = null
   const countAll = async (sql, params) => (everything ? Number((await db.query(`SELECT count(*) AS n ${sql}`, params)).rows[0].n) : null);
 
   const figures = {
+    'inbox:unread': async () => {
+      const [emails, calls, wa] = await Promise.all([
+        count("FROM emails m WHERE m.direction='in' AND m.status='new' AND (m.remind_at IS NULL OR m.remind_at<=now())",
+          { entity: 'm.entity_id', property: 'm.property_id' }).catch(() => 0),
+        count("FROM call_records c LEFT JOIN properties p ON p.id = c.property_id WHERE c.inbox_state='new' AND (c.remind_at IS NULL OR c.remind_at<=now())",
+          { entity: 'p.entity_id', property: 'c.property_id' }).catch(() => 0),
+        count("FROM whatsapp_messages m WHERE m.direction='in' AND m.status='new' AND (m.remind_at IS NULL OR m.remind_at<=now())",
+          { entity: 'm.entity_id', property: 'm.property_id' }).catch(() => 0),
+      ]);
+      return emails + calls + wa;
+    },
     'whatsapp:unread': () => count("FROM whatsapp_messages m WHERE m.direction='in' AND m.status='new' AND (m.remind_at IS NULL OR m.remind_at<=now())",
       { entity: 'm.entity_id', property: 'm.property_id' }),
     'deals:viewings': () => count(`FROM viewings v LEFT JOIN properties p ON p.id = v.property_id LEFT JOIN deals d ON d.id = v.deal_id
