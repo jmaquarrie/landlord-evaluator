@@ -320,8 +320,7 @@ and `booksReport()`. Routes (members see their entities): `GET /api/reports/book
 `GET /api/reports/bank-lines?from=&to=&q=&status=explained|unexplained[&entity_id=]`.
 UI: `src/os/pages/Books.jsx` (SyncBar, Transactions, PropertyLinks, chart colours), Finance tabs
 Overview and Transactions (`#/finance/ledger` redirects), property Money tab (read-only), `src/os/pages/DashboardsPage.jsx`
-(`#/dashboards`: Sales and custom dashboards). The reports on Finance Overview are in `src/lib/financeOverview.js` and
-`src/os/components/MoneyReports.jsx` (setting `dashboards.hidden`). Custom reports are written as a sentence:
+(`#/dashboards`: Sales and custom dashboards). Finance uses `src/os/components/FinanceVisual.jsx` with account preferences in `financeVisual`. Shared reports pinned to Today use `FinanceReport`. Custom reports are written as a sentence:
 `src/lib/reportSentence.js`, `ReportSentence.jsx`.
 
 ### Contacts archive (migration 022)

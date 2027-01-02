@@ -6,6 +6,7 @@
 // A page: { label, href, sections: route sections it is active on, when?(route id), hideWithId }.
 // A page with `empty` waits under More, at the end of the tabs, until something arrives in it (decision 221).
 // An extra with `sections` only shows on those pages, so a bar never carries two gears.
+import {showTool} from './workspaceFocus.js';
 import { FINANCE_TABS, findSection } from './pageSections.js';
 
 const DEAL_PAGES = ['deals', 'deal-inbox', 'buy-box', 'assumptions', 'outreach'];
@@ -38,6 +39,7 @@ export const SECTION_BARS = [
     key: 'inbox',
     title: 'Inbox',
     tabs: [
+      page('email', 'All messages', '#/inbox', ['inbox']),
       page('email', 'Email', '#/email', ['email']),
       page('whatsapp', 'WhatsApp', '#/whatsapp', ['whatsapp'], { empty: 'whatsapp' }),
       page('calls', 'Calls & SMS', '#/calls', ['calls'], { empty: 'calls' }),
@@ -121,14 +123,12 @@ export const SECTION_BARS = [
     key: 'automations',
     title: 'Automations',
     tabs: [
-      { id: 'recipes', label: 'Recipes', pages: [
-        { label: 'Recipes', href: '#/recipes', sections: ['recipes', 'engagement'], when: (id) => !RECIPE_LISTS.includes(id) },
-        { label: 'All runs', href: '#/recipes/runs', sections: ['recipes'], when: (id) => id === 'runs' },
-      ] },
+      page('recipes','Recipes','#/recipes',['recipes','engagement'],{when:id=>!RECIPE_LISTS.includes(id)}),
       page('one-shots', 'One-shots', '#/recipes/one-shots', ['recipes', 'call'], { when: (id) => id === 'one-shots' || !id }),
+      page('recipes','All runs','#/recipes/runs',['recipes'],{when:id=>id==='runs'}),
       page('queue', 'Scheduled', '#/queue', ['queue']),
       page('workshop', 'Agents', '#/workshop', ['workshop']),
-      page('marketplace', 'Recipe Marketplace', '#/recipes/marketplace', ['recipes'], {when:id=>id==='marketplace'}),
+      // Marketplace opens from Create. Its direct address still has a back route to Recipes.
       {id:'data-automation',label:'Data automation',pages:[
         {label:'Data automation',href:'#/recipes/data',sections:['recipes'],when:id=>id==='data'},
         {label:'Tables',href:'#/recipes/tables',sections:['recipes'],when:id=>id==='tables'},
@@ -164,15 +164,19 @@ export const SECTION_BARS = [
  * @param {string|undefined} id second route part
  * @param {{ canNavigate?: (id: string) => boolean, isOwner?: boolean, unused?: Set<string> }} [opts]
  */
-export function sectionBarFor(section, id, { canNavigate = () => true, isOwner = true, unused = new Set() } = {}) {
+export function sectionBarFor(section, id, { canNavigate = () => true, isOwner = true, unused = new Set(), tools = null } = {}) {
   const key = section || '';
+  if(key==='recipes' && id==='marketplace') return sectionBarFor('recipes',undefined,{canNavigate,isOwner,unused,tools});
   for (const bar of SECTION_BARS) {
     const on = (p) => p.sections.includes(key) && (!p.when || p.when(id));
     const active = bar.tabs.find((t) => t.pages.some(on));
     if (!active) continue;
     const current = active.pages.find(on);
     if ((current.hideWithId && id) || !canNavigate(active.id)) return null;
-    const mine = bar.tabs.filter((t) => (isOwner || t.id !== 'workshop') && canNavigate(t.id));
+    const mine = bar.tabs.map(t => {
+      if(!tools || bar.key!=='finance' || t!==active)return t;
+      return {...t,pages:t.pages.filter(p=>on(p)||showTool({workspaceTools:tools},p.href.split('/').pop()))};
+    }).filter((t) => (isOwner || t.id !== 'workshop') && canNavigate(t.id));
     const waits = (t) => t !== active && unused.has(t.pages[0].empty);
     return {
       key: bar.key,
@@ -184,8 +188,8 @@ export function sectionBarFor(section, id, { canNavigate = () => true, isOwner =
         id: t.id,
         label: t.label,
         href: t.pages[0].href,
-        active: t === active,
-        ...(t === active && t.pages.length > 1 && { pages: t.pages.map((p) => ({ label: p.label, href: p.href, active: p === current })) }),
+        active: t.id === active.id && t.pages.some(on),
+        ...(t.pages.some(on) && t.pages.length > 1 && { pages: t.pages.map((p) => ({ label: p.label, href: p.href, active: p === current })) }),
       })),
       extras: bar.extras.filter((x) => (isOwner || !x.ownerOnly) && (!x.sections || x.sections.includes(key))),
     };

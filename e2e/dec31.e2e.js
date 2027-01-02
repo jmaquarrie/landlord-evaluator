@@ -7,6 +7,7 @@ test('Calls and SMS opens a text without a transcript and filters by media',asyn
   });
   const sms={id:'sms-test',media:'sms',provider:'vapi',direction:'inbound',contact_phone:'+447700900001',inbox_state:'read',started_at:'2026-12-30T12:00:00Z',summary:'Tenant has the keys'};
   await page.route('**/api/calls/sms-test',r=>r.fulfill({json:sms}));
+  await page.route('**/api/calls/sms-test/texts',r=>r.fulfill({json:{phone:sms.contact_phone,messages:[sms],reason:'No line configured'}}));
   const errors=await open('/calls');
   await page.getByRole('combobox',{name:'Type',exact:true}).selectOption('calls');
   await expect(page.getByText('No matching calls or messages')).toBeVisible();

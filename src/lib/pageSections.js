@@ -8,7 +8,7 @@
 export const MAX_TABS = 6;
 // Insurance and borrowing have independent pages (F-691); Property has dedicated Projects and Signatures tabs (F-693, F-694).
 export const FINANCE_TAB_LIMIT = 6;
-export const PROPERTY_TAB_LIMIT = 8;
+export const PROPERTY_TAB_LIMIT = 5;
 
 /** What is showing first, then the closed rows, each in the order written here (Josh, 27 December). */
 const mainFirst = (sections) => [...sections.filter((s) => s.main || s.open), ...sections.filter((s) => !s.main && !s.open)];
@@ -17,16 +17,13 @@ const ordered = (tabs) => tabs.map((t) => ({ ...t, sections: mainFirst(t.section
 export const PROPERTY_TABS = ordered([
   { id: 'overview', icon: 'eye', label: 'Overview', sections: [
     { id: 'overview', label: 'Overview', main: true },
+    { id: 'tenancy', label: 'Tenancy', hint: 'Tenants, rent and deposits' },
+    { id: 'compliance', label: 'Compliance', hint: 'Gas, electrics, EPC and other certificates' },
     { id: 'floor-plan', label: 'Floor plan', hint: 'Rooms, sizes and condition' },
     { id: 'area', label: 'Area', hint: 'Prices, rents and local rules' },
     { id: 'activity', label: 'Activity', hint: 'Everything that happened here', ownerOnly: true, adminOnly: true },
   ] },
-  { id: 'tenancy', icon: 'people', label: 'Tenancy', sections: [
-    { id: 'tenancy', label: 'Tenancy', main: true },
-    { id: 'compliance', label: 'Compliance', hint: 'Gas, electrics, EPC and other certificates', open: true },
-  ] },
-  { id: 'projects', icon: 'check', area: 'work', label: 'Projects', sections: [{ id: 'projects', label: 'Projects', main: true }] },
-  { id: 'maintenance', icon: 'settings', area: 'work', label: 'Repairs', sections: [{ id: 'maintenance', label: 'Repairs', main: true }] },
+  { id: 'work', icon: 'check', area: 'work', label: 'Work', sections: [{ id: 'projects', label: 'Projects', open: true }, { id: 'maintenance', label: 'Repairs' }] },
   { id: 'finances', icon: 'money', area: 'finance', label: 'Money', sections: [
     { id: 'sell', label: 'What to do', hint: 'Keep, raise the rent, refinance, sell or move to a company', ownerOnly: true },
     { id: 'value', label: 'Value', hint: 'Valuations, equity and base cost' },
@@ -48,8 +45,8 @@ export const PROPERTY_TABS = ordered([
     { id: 'file-invoices', area: 'finance', ownerOnly: true, label: 'Invoices' },
     { id: 'file-bills', area: 'finance', ownerOnly: true, label: 'Bills' },
     { id: 'linked', label: 'Linked records', hint: 'People, projects, deals, events and recipes', main: true },
+    { id: 'signatures', label: 'Signatures' },
   ] },
-  { id: 'signatures', icon: 'edit', label: 'Signatures', sections: [{ id: 'signatures', label: 'Signatures', main: true }] },
 ]);
 
 export const DEAL_TABS = ordered([

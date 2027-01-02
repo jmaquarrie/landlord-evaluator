@@ -555,6 +555,15 @@ export async function getCall(db, id) {
   );
   if (!rows[0]) throw notFound(`Call ${id} not found`);
   const call = rows[0];
+  // A caller may have become a contact since this call was logged.
+  if (!call.contact_id) {
+    const match = await findContactByPhone(db, call.direction === 'outbound' ? call.to_number : call.from_number);
+    if (match) {
+      call.matched_contact_id = match.id;
+      call.contact_name = match.name;
+      call.contact_do_not_call = match.do_not_call;
+    }
+  }
   const [auditRes, tasksRes, recipesRes] = await Promise.all([
     db.query(
       `SELECT * FROM recipe_audit_events

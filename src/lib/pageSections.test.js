@@ -5,7 +5,7 @@ import { DESTINATIONS, EARLIER_GROUPS, destinationOf } from './destinations.js';
 // Every address these pages had when each was its own tab. Emails, calendar entries and saved chats
 // still use them, so none may ever be dropped.
 const OLD = {
-  property: [PROPERTY_TABS, ['overview', 'floor-plan', 'maintenance', 'tenancy', 'compliance', 'value', 'loans', 'insurance', 'money', 'invoices', 'emails', 'area', 'sell', 'documents', 'activity']],
+  property: [PROPERTY_TABS, ['overview', 'floor-plan', 'projects', 'maintenance', 'signatures', 'tenancy', 'compliance', 'value', 'loans', 'insurance', 'money', 'invoices', 'emails', 'area', 'sell', 'documents', 'activity']],
   finance: [FINANCE_TABS, ['overview', 'transactions', 'pnl', 'balance-sheet', 'cashflow', 'goals', 'loans', 'insurance', 'invoices', 'statements', 'agents', 'rent-ledger', 'capital', 'incorporation']],
   deal: [DEAL_TABS, ['brr', 'strategy', 'value-add', 'cashflow', 'long-term', 'viewing', 'evidence', 'files', 'notes', 'who-buys']],
 };
@@ -47,7 +47,7 @@ describe('tabs and their sections', () => {
   it('names the section to open, but not one that always shows', () => {
     expect(findSection(PROPERTY_TABS, 'loans')).toMatchObject({ tab: { id: 'finances' }, section: 'loans' });
     expect(findSection(PROPERTY_TABS, 'finances').section).toBeNull();
-    expect(findSection(PROPERTY_TABS, 'tenancy').section).toBeNull();
+    expect(findSection(PROPERTY_TABS, 'tenancy').section).toBe('tenancy');
     expect(findSection(PROPERTY_TABS, 'nonsense').tab.id).toBe('overview');
     expect(findSection(PROPERTY_TABS, undefined).tab.id).toBe('overview');
   });
@@ -64,7 +64,7 @@ describe('tabs and their sections', () => {
   });
 
   it('puts what the tab is for first, with the closed rows under it', () => {
-    expect(PROPERTY_TABS[0].sections.map((s) => s.id)).toEqual(['overview', 'floor-plan', 'area', 'activity']);
+    expect(PROPERTY_TABS[0].sections.map((s) => s.id)).toEqual(['overview', 'tenancy', 'compliance', 'floor-plan', 'area', 'activity']);
     expect(PROPERTY_TABS.find((t) => t.id === 'finances').sections.at(-1)).toMatchObject({ id: 'invoices' });
     expect(DEAL_TABS[0].sections.map((s) => s.id)).toEqual(['numbers', 'brr', 'cashflow', 'long-term', 'evidence']);
     const lists = [PROPERTY_TABS, FINANCE_TABS, DEAL_TABS].flatMap((tabs) => tabs.map((t) => t.sections)).concat([RENTAL_RULES_SECTIONS, OWNERS_SECTIONS, GROWTH_SECTIONS]);
@@ -84,8 +84,8 @@ describe('tabs and their sections', () => {
 
   it('gives a manager the parts in their areas', () => {
     const manager = (...areas) => tabsFor(PROPERTY_TABS, { isOwner: true, isAdmin: false, can: (a) => areas.includes(a) }).map((t) => t.id);
-    expect(manager('properties')).toEqual(['overview', 'tenancy', 'documents', 'signatures']);
-    expect(manager('properties', 'work', 'email')).toEqual(['overview', 'tenancy', 'projects', 'maintenance', 'messages', 'documents', 'signatures']);
+    expect(manager('properties')).toEqual(['overview', 'documents']);
+    expect(manager('properties', 'work', 'email')).toEqual(['overview', 'work', 'messages', 'documents']);
   });
 
   it('lets search jump to a section', () => {

@@ -33,7 +33,7 @@ import { ActionsMenu, PhoneBarContext, TopActionsContext, RecordNameContext, Sec
 import { sectionBarFor } from './lib/sectionNav.js';
 import { FINANCE_TABS, findSection } from './lib/pageSections.js';
 import { DESTINATIONS, activeTab, menuPage } from './lib/destinations.js';
-import { inWorkspace, mobileDefaults } from './lib/workspaceFocus.js';
+import { inWorkspace, mobileDefaults, showTool } from './lib/workspaceFocus.js';
 import { MAX_MOBILE_NAV_ITEMS, MOBILE_NAV_BY_ID, resolveMobileNavIds } from './lib/mobileNav.js';
 import {
   readLocalSidebarNav,
@@ -94,6 +94,7 @@ const StrategyPage = lazy(() => import('./os/strategy/StrategyPage.jsx'));
 const RentalRulesPage = lazy(() => import('./os/pages/RentalRulesPage.jsx'));
 const AskPage = lazy(() => import('./os/pages/AssistantPage.jsx'));
 const ChatPage = lazy(() => import('./os/pages/ChatPage.jsx'));
+const UnifiedInbox = lazy(() => import('./os/pages/UnifiedInbox.jsx'));
 const EmailPage = lazy(() => import('./os/pages/EmailPage.jsx'));
 const WhatsappPage = lazy(() => import('./os/pages/WhatsappPage.jsx'));
 const PublicSignPage = lazy(() => import('./os/pages/PublicSignPage.jsx'));
@@ -163,7 +164,7 @@ const SECTION_NAV = {
   project: 'projects', projects: 'projects', tasks: 'projects', maintenance: 'maintenance', 'tenant-projects': 'tenant-projects',
   portfolio: 'portfolio', strategy: 'strategy', property: 'portfolio', entity: 'owners',
   lists: 'lists', contacts: 'contacts', contact: 'contacts', companies: 'companies', company: 'companies', engagement:'engagement',
-  growth:'growth', 'lender-pack': 'finance-borrowing', finance: 'finance', statement: 'finance-suppliers', invoice: 'finance-invoices', dashboards: 'dashboards', reports: 'reports', history: 'history', settings: 'settings', ask: 'ask', chat: 'chat', workshop: 'workshop', email: 'email', whatsapp: 'whatsapp', scan: 'scan',
+  growth:'growth', 'lender-pack': 'finance-borrowing', finance: 'finance', statement: 'finance-suppliers', invoice: 'finance-invoices', dashboards: 'dashboards', reports: 'reports', history: 'history', settings: 'settings', ask: 'ask', chat: 'chat', workshop: 'workshop', inbox: 'email', email: 'email', whatsapp: 'whatsapp', scan: 'scan',
 };
 
 // Pages of their own whose addresses start #/recipes, so links saved earlier still open them.
@@ -676,7 +677,7 @@ function Sidebar({ unused, active: here, settings, onNavigate, onOpenSearch, onO
   );
   const byId = Object.fromEntries(NAV.map((n) => [n.id, n]));
   const sidebarPref = session.preferences?.sidebarNav ?? localNav;
-  const entries = resolveVisibleSidebarEntries(DESTINATIONS, byId, sidebarPref, id => session.canOpen(id) && inWorkspace(session.preferences?.workspaceFocus, id));
+  const entries = resolveVisibleSidebarEntries(DESTINATIONS, byId, sidebarPref, id => session.canOpen(id) && (id==='workshop' ? showTool(session.preferences,id,active) : inWorkspace(session.preferences?.workspaceFocus, id)));
   return (
     <div className={cx('flex h-full flex-col gap-2 border-r border-line bg-menu py-2.5', collapsed ? 'px-1.5' : 'px-2.5')}>
       <div className={cx('flex items-center gap-0.5', collapsed ? 'flex-col justify-center' : 'pl-1.5')}>
@@ -1046,7 +1047,7 @@ function MobileMenu({unused, active: here, close, onOpenHelp, onOpenSearch}) {
         <PinnedPages row={(on) => cx('flex min-h-[44px] items-center gap-3 rounded-lg px-2 text-base font-medium text-ink', on && 'bg-paper')} onOpen={close} />
         <ul className="divide-y divide-line">
           {[...DESTINATIONS.flatMap((d) => (d.label ? [d] : d.ids.map((id) => ({ label: NAV.find((n) => n.id === id).label, ids: [id] })))), { label: 'Ask', ids: ['chat', 'ask'] }].map((d) => {
-            const pages = d.ids.map((id) => NAV.find((n) => n.id === id)).filter((n) => session.canOpen(n.id) && inWorkspace(session.preferences?.workspaceFocus, n.id));
+            const pages = d.ids.map((id) => NAV.find((n) => n.id === id)).filter((n) => session.canOpen(n.id) && (n.id==='workshop' ? showTool(session.preferences,n.id,active) : inWorkspace(session.preferences?.workspaceFocus, n.id)));
             if (!pages.length) return null;
             const here = pages.some((n) => n.id === active);
             const links = inUse(pages, unused, active).flat();
@@ -1313,6 +1314,7 @@ function Shell() {
     case 'ask': page = <AskPage />; break;
     case 'chat': page = <ChatPage id={id} />; break;
     case 'engagement': page=<RecipesPage/>; break;
+    case 'inbox': page = <UnifiedInbox />; break;
     case 'email': page = <EmailPage id={id} />; break;
     case 'whatsapp': page = <WhatsappPage id={id} />; break;
     case 'scan': page = <ScanPage id={id} />; break;
@@ -1348,7 +1350,7 @@ function Shell() {
   for (const k of pages.current.keys()) if (!withDocked.includes(k)) pages.current.delete(k);
   pages.current.set(here, page);
   const decisions = allowed && session.isOwner && id && (['property','deal','contact','company','project','entity','statement','viewings','calls','tasks'].includes(section) || (section==='recipes' && id==='runs' && tab));
-  const bar = sectionBarFor(section, id, { canNavigate: session.canOpen, isOwner: session.status !== 'ready' || session.isAdmin, unused });
+  const bar = sectionBarFor(section, id, { canNavigate: page => session.canOpen(page) && (page !== 'workshop' || showTool(session.preferences,page,active)), tools: session.preferences?.workspaceTools || [], isOwner: session.status !== 'ready' || session.isAdmin, unused });
   const recordName = names[`${section}/${id}`];
   const crumbs = breadcrumbs(section, id);
   const phoneTitle = recordName?.phone ? recordName.name : crumbs.at(-1)[0];

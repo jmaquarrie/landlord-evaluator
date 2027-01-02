@@ -21,9 +21,9 @@ describe('section bar (F-259)', () => {
     expect(sectionBarFor('viewings').title).toBe('Calendar');
     const unused = new Set(['whatsapp', 'scan', 'outreach']);
     const inbox = sectionBarFor('email', undefined, { unused });
-    expect(inbox.tabs.map((t) => t.label)).toEqual(['Email', 'Calls & SMS']);
+    expect(inbox.tabs.map((t) => t.label)).toEqual(['All messages', 'Email', 'Calls & SMS']);
     expect(inbox.more).toEqual([{ label: 'WhatsApp', href: '#/whatsapp' }, { label: 'Scans', href: '#/scan' }]);
-    expect(sectionBarFor('scan', undefined, { unused }).tabs.map((t) => t.label)).toEqual(['Email', 'Calls & SMS', 'Scans']);
+    expect(sectionBarFor('scan', undefined, { unused }).tabs.map((t) => t.label)).toEqual(['All messages', 'Email', 'Calls & SMS', 'Scans']);
     expect(sectionBarFor('deals', undefined, { unused }).tabs.map((t) => t.label)).toContain('Buy box'); // shares its access with Outreach
     expect(sectionBarFor('email', undefined, { unused, canNavigate: (id) => id !== 'whatsapp' }).more.map((p) => p.label)).toEqual(['Scans']);
     expect(sectionBarFor('email').more).toEqual([]);
@@ -31,7 +31,7 @@ describe('section bar (F-259)', () => {
 
   it('keeps every recipe page under Automations', () => {
     expect(sectionBarFor('recipes').title).toBe('Automations');
-    expect(sectionBarFor('recipes', 'runs').tabs.find((t) => t.active).label).toBe('Recipes');
+    expect(sectionBarFor('recipes', 'runs').tabs.find((t) => t.active).label).toBe('All runs');
     expect(sectionBarFor('recipes', 'one-shots').tabs.find((t) => t.active).label).toBe('One-shots'); // F-601
     expect([['recipes'], ['recipes', 'some-id'], ['recipes', 'runs'], ['call'], ['engagement']].map((r) => sectionBarFor(...r).page)).toEqual(['Recipes', 'Recipes', 'All runs', 'One-shots', 'Recipes']);
     expect(sectionBarFor('workflows')).toBeNull();
@@ -42,7 +42,7 @@ describe('section bar (F-259)', () => {
     const bar = sectionBarFor('recipes', 'tables');
     expect(bar.title).toBe('Automations'); expect(bar.page).toBe('Tables');
     expect(sectionBarFor('recipes', 'data').page).toBe('Data automation');
-    expect(sectionBarFor('recipes').tabs.map((t) => t.label)).toEqual(['Recipes', 'One-shots', 'Scheduled', 'Agents', 'Recipe Marketplace','Data automation']);
+    expect(sectionBarFor('recipes').tabs.map((t) => t.label)).toEqual(['Recipes', 'One-shots', 'All runs', 'Scheduled', 'Agents','Data automation']);
   });
 
   it('keeps section bars within their tab limits', () => {

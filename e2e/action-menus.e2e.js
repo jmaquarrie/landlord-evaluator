@@ -38,3 +38,28 @@ test('a contact can open the full task editor without saving', async ({ page, op
   await expect(dialog.getByLabel('Task name')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('SMS detail opens the contact editor and sends once via the selected line', async ({page,open})=>{
+  const sms={id:'sms-telnyx-demo',media:'sms',provider:'telnyx',contact_phone:'+447700900123',inbox_state:'read',direction:'inbound',summary:'Keys delivered',started_at:new Date().toISOString()};
+  const path='**/api/calls/'+sms.id;
+  const messages=[sms];
+  const requests=[];
+  await page.route(path,r=>r.fulfill({json:sms}));
+  await page.route(path+'/texts',r=>r.fulfill({json:{phone:sms.contact_phone,from:'+441632960000',messages}}));
+  await page.route(path+'/reply',r=>{
+    const body=r.request().postDataJSON();
+    requests.push(body);
+    messages.push({...sms,direction:'outbound',summary:body.text,id:'reply',send_status:'accepted'});
+    return r.fulfill({json:{status:'accepted'}});
+  });
+  const errors=await open('/calls/'+sms.id);
+  await expect(page.getByRole('log',{name:'SMS conversation'})).toContainText('Keys delivered');
+  await page.getByRole('button',{name:'Create contact',exact:true}).click();
+  await expect(page.locator('input[value="+447700900123"]').first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByLabel(/Reply via Telnyx/).fill('Thank you');
+  await page.getByRole('button',{name:'Send SMS'}).click();
+  await expect(page.getByRole('log',{name:'SMS conversation'})).toContainText('Thank you');
+  expect(requests).toEqual([expect.objectContaining({text:'Thank you',from:'+441632960000'})]);
+  expect(errors).toEqual([]);
+});

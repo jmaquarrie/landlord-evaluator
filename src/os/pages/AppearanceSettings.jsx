@@ -1,6 +1,7 @@
 // Settings › Appearance: light or dark, colours, font, text size, menus and what is behind the page (F-362).
 // Theme mode stays local. Other choices follow the account.
 import { useEffect, useState } from 'react';
+import {workspaceTools} from '../../lib/workspaceFocus.js';
 import { Backdrop } from '../../components/BackgroundCanvas.jsx';
 import { Button, Card, Chip, Field, Glyph, Segmented, Toggle, cx } from '../../components/ui.jsx';
 import { ACCENTS, DEFAULT_APPEARANCE, FONTS, MENUS, MODES, PATTERNS, SCHEMES, TEXT_SIZES, applyAppearance, savedAppearance, schemeOf } from '../../lib/appearance.js';
@@ -90,6 +91,19 @@ export default function AppearanceSettings({ children }) {
   return (
     <>
       <ErrorNotice error={error} />
+      {signedIn && session.isOwner && <Card title="Workspace features">
+        <p className="mb-3 text-sm text-muted">Choose which specialist tools appear in your menus. Saved links still work. Data automation and Tables stay available.</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {Object.entries(workspaceTools).map(([id,label])=>{
+            const tools=session.preferences?.workspaceTools || [];
+            return <Toggle key={id} label={label} checked={tools.includes(id)} onChange={async enabled=>{
+              setError(null);
+              try{await session.updatePreferences({workspaceTools:enabled?[...tools,id]:tools.filter(k=>k!==id)});}
+              catch(e){setError(e);}
+            }}/>;
+          })}
+        </div>
+      </Card>}
       <Card title="Colours and text" info="Only you see these. Green, amber and red keep their meaning everywhere, and chart colours don't follow your key colour. Printed pages are always light."
         actions={<Button disabled={standard} onClick={() => change(DEFAULT_APPEARANCE)}>Reset to default</Button>}>
         <div className="space-y-3 sm:space-y-4">

@@ -40,9 +40,9 @@ import { forbidden, requireOwner } from '../domain/access.js';
 import { accessFor, userFromToken, usersExist } from '../domain/auth.js';
 import { audit } from '../domain/audit.js';
 import { fromTelnyx } from '../domain/incomingCalls.js';
-import { directCallSettings } from '../domain/directCalls.js';
+import { directCallSettings, telnyxKey } from '../domain/directCalls.js';
 import { publishEvent } from '../domain/events.js';
-import {listTexts,readText,syncTexts,receiveTelnyx} from '../domain/recipes/vapiSms.js';
+import {textThread,replyText,listTexts,readText,syncTexts,receiveTelnyx} from '../domain/recipes/vapiSms.js';
 import { HttpError, badRequest } from '../domain/errors.js';
 import { newId } from '../domain/ids.js';
 import { getRecord } from '../domain/records.js';
@@ -1196,6 +1196,21 @@ export default async function recipeRoutes(
     const created = await logManualCall(db, req.body || {}, actorOf(req));
     reply.code(201);
     return formatCallRow(created);
+  });
+
+  app.get('/api/calls/:id/texts', async req => {
+    requireOwner(accessOf(req));
+    return textThread(db, req.params.id, await directCallSettings(db, env));
+  });
+
+  app.post('/api/calls/:id/reply', async req => {
+    personOnly(req);
+    const result = await replyText(db, req.params.id, req.body, {
+      line: await directCallSettings(db, env), key: await telnyxKey(db, env), fetchImpl,
+    });
+    await audit(db, { actor: actorOf(req), action: 'create', recordType: 'sms', recordId: result.id, after: { status: result.status } });
+    publishEvent('call', { resource: 'calls', method: 'POST' }, { ownerOnly: true });
+    return result;
   });
 
   app.get('/api/calls/:id', async (req) => {

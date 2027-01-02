@@ -10,7 +10,7 @@ import { money } from '../fields.js';
 import EventLink from './EventLink.jsx';
 import { OwnerMark } from './RecordOwner.jsx';
 
-export function TodaySettings({ focus }) {
+export function TodaySettings() {
   const session = useSession();
   const [setup, setSetup] = useState(() => {
     try { return !!session.me?.user?.id && sessionStorage.getItem('nectar:welcome') === session.me.user.id; }
@@ -43,8 +43,8 @@ export function TodaySettings({ focus }) {
         disabled={saving}
         items={[
           { label: 'Personalise workspace', icon: 'settings', onClick: () => setSetup(true) },
-          { label: 'Focus view', icon: 'cards', selected: focus, onClick: () => select('focus') },
-          { label: 'Original view', icon: 'table', selected: !focus, onClick: () => select('original') },
+          { label: 'Separate task and calendar lists', icon: 'table', selected: session.preferences?.todayLayout === 'original',
+            onClick: () => select(session.preferences?.todayLayout === 'original' ? 'focus' : 'original') },
         ]}
       />
     </>
@@ -78,7 +78,7 @@ export function FocusHeader({ date, welcome }) {
         />
       </div>
       <div className="ml-auto flex items-center md:ml-0">
-        <TodaySettings focus />
+        <TodaySettings />
       </div>
     </div>
   );
