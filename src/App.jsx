@@ -75,6 +75,7 @@ const ContactsPage = lazy(() => import('./os/pages/ContactsPage.jsx'));
 const ListsPage = lazy(() => import('./os/pages/ListsPage.jsx'));
 const ContactPage = lazy(() => import('./os/pages/ContactPage.jsx'));
 const CompanyPage = lazy(() => import('./os/pages/CompanyPage.jsx'));
+const TenantsPage = lazy(() => import('./os/pages/TenantsPage.jsx'));
 const ViewingsPage = lazy(() => import('./os/pages/ViewingsPage.jsx'));
 const TasksPage = lazy(() => import('./os/pages/TasksPage.jsx'));
 const ProjectPage = lazy(() => import('./os/pages/ProjectPage.jsx'));
@@ -147,7 +148,6 @@ const icon = (d) => (
 
 const RecordDecisions = lazy(() => import('./os/components/CallsInbox.jsx').then(m=>({default:m.PendingApprovalsStrip})));
 const NAV = [
-  { id: 'growth', label: 'Capital and growth', href: '#/growth', icon: icon(<path d="M2 18l7-7 4 4 9-10M14 5h8v8" />) },
   { id: 'today', label: 'Today', href: '#/', icon: icon(<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z" />) },
   { id: 'dashboards', label: 'Reports', href: '#/dashboards', icon: icon(<><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>) },
   { id: 'reports', label: 'Reports', href: '#/reports', icon: icon(<><path d="M3 3v18h18" /><rect x="7" y="12" width="3" height="6" rx="0.5" /><rect x="12" y="8" width="3" height="10" rx="0.5" /><rect x="17" y="5" width="3" height="13" rx="0.5" /></>) },
@@ -1360,10 +1360,11 @@ function Shell() {
     case 'entity': page = <EntityPage id={id} />; break;
     case 'lists': page = <ListsPage id={id} />; break;
     case 'contacts': page = <ContactsPage initialTab="contacts" />; break;
+    case 'tenants': page = <TenantsPage />; break;
     case 'companies': page = <ContactsPage initialTab="companies" />; break;
     case 'contact': page = <ContactPage key={id} id={id} tab={tab} />; break;
     case 'company': page = <CompanyPage key={id} id={id} tab={tab} />; break;
-    case 'growth': page=<Investor/>; break;
+    case 'growth': page = <Redirect to="/finance/capital" />; break;
     case 'finance': page = <FinancePage tab={id} />; break;
     case 'dashboards': page = id === 'finance' ? <Redirect to="/finance" /> : <DashboardsPage id={id} />; break; // Finance › Overview took that one in
     case 'reports': page = <ReportBuilderPage id={id} />; break;

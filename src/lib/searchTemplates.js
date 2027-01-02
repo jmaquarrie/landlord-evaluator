@@ -1,5 +1,6 @@
 export const snippets = [
   'postcode',
+  'postcodeOutward',
   'location',
   'locationId',
   'radius',
@@ -24,8 +25,16 @@ export function renderSites(template, config, sample = false) {
     throw Error('Use a public https:// URL with snippets after the domain.');
   const r = config.rules || {};
   const location = config.location?.trim();
+  const rawPostcode = config.postcode?.trim().toUpperCase() || '';
+  const compactPostcode = rawPostcode.replace(/\s+/g, '');
+  const postcodeOutward = rawPostcode
+    ? (rawPostcode.includes(' ')
+      ? rawPostcode.split(/\s+/)[0]
+      : compactPostcode.length > 3 ? compactPostcode.slice(0, compactPostcode.length - 3) : compactPostcode)
+    : undefined;
   const values = {
-    postcode: config.postcode?.trim().toUpperCase(),
+    postcode: rawPostcode || undefined,
+    postcodeOutward,
     location,
     locationId: Object.entries(locations).find(([k]) => k.toLowerCase() === location?.toLowerCase())?.[1],
     radius: r.distance?.max,

@@ -2,7 +2,9 @@ import {closedByDefault} from '../../lib/dealRetention.js';
 // Dashboards: the ones you make from saved reports, and Sales. The money is on Finance › Overview.
 import { Fragment, useCallback, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Modal, Button, Card, Notice, Select, Tabs, Tag, cx, TextButton, IconButton, DataTable, Input, Caret, CardCorner, FigureRow, Stat } from '../../components/ui.jsx';
+import { Modal, Button, Card, Notice, Select, Tabs, Tag, cx, TextButton, IconButton, DataTable, Input, TextInput, TextArea, Caret, CardCorner, FigureRow, Stat } from '../../components/ui.jsx';
+import { MAX_PINNED, pinnedFor, togglePin } from '../../lib/pinned.js';
+import { showToast } from '../toast.js';
 import { ChartTooltip } from '../../components/ChartTooltip.jsx';
 import { dealStages } from '../../lib/defaults.js';
 import { useStore } from '../../state/store.jsx';
@@ -343,6 +345,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
   const [renameDraft, setRenameDraft] = useState('');
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [addReportsOpen, setAddReportsOpen] = useState(false);
+  const [textModal, setTextModal] = useState(null);
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -488,6 +491,39 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
     }
   };
 
+  const dashPath = `/dashboards/${dashboard.id}`;
+  const pinnedList = pinnedFor(session.preferences?.pinned);
+  const isPinned = pinnedList.some((p) => p.path === dashPath);
+  const onTogglePin = () => {
+    if (!isPinned && pinnedList.length >= MAX_PINNED) { showToast(`You can pin ${MAX_PINNED}. Take one off first.`); return; }
+    session.updatePreferences({ pinned: togglePin(pinnedList, { path: dashPath, label: dashboard.name || 'Dashboard' }) })
+      .then(() => showToast(isPinned ? 'Taken off the menu' : 'Pinned to the menu'))
+      .catch((e) => showToast(e.message));
+  };
+
+  const allNotesMap = session.preferences?.dashboardNotes || {};
+  const textBoxes = Array.isArray(allNotesMap[dashboard.id]) ? allNotesMap[dashboard.id] : [];
+  const saveTextBoxes = async (next) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await session.updatePreferences({ dashboardNotes: { ...allNotesMap, [dashboard.id]: next } });
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const submitTextBox = async (e) => {
+    e.preventDefault();
+    if (!textModal?.body?.trim() && !textModal?.title?.trim()) return;
+    const item = { id: textModal.id || `txt-${Date.now()}`, title: (textModal.title || '').trim(), body: (textModal.body || '').trim() };
+    const next = textModal.id ? textBoxes.map((b) => (b.id === textModal.id ? item : b)) : [...textBoxes, item];
+    await saveTextBoxes(next);
+    setTextModal(null);
+  };
+  const removeTextBox = (id) => saveTextBoxes(textBoxes.filter((b) => b.id !== id));
+
   const titleNode = inlineRenaming ? (
     <form
       className="inline-flex flex-wrap items-center gap-1.5"
@@ -514,6 +550,16 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
     <span className="inline-flex flex-wrap items-center gap-2">
       <span>{dashboard.name}</span>
       {dashboard.is_default && <Tag tone="accent">Default</Tag>}
+      <button
+        type="button"
+        className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-muted hover:bg-paper hover:text-ink"
+        title={isPinned ? 'Unpin dashboard' : 'Pin dashboard to menu'}
+        aria-label={isPinned ? 'Unpin dashboard' : 'Pin dashboard to menu'}
+        aria-pressed={isPinned}
+        onClick={onTogglePin}
+      >
+        <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" fill={isPinned ? 'currentColor' : 'none'} strokeWidth="1.7" strokeLinejoin="round"><path d="M14 3l7 7-3 1-4 4-1 5-9-9 5-1 4-4zM8.5 15.5 3 21" /></svg>
+      </button>
       {session.isOwner && (
         <IconButton icon="edit" label="Rename dashboard" onClick={() => { setRenameDraft(dashboard.name); setInlineRenaming(true); }} />
       )}
@@ -544,6 +590,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
                     ...report.items,
                     { label: 'Refresh', onClick: () => setRefreshNonce((n) => n + 1) },
                     ...(reports.length > 0 && !editingLayout ? [{ label: 'Edit layout', onClick: () => setEditingLayout(true) }] : []),
+                    { label: 'Add text box', onClick: () => setTextModal({ id: null, title: '', body: '' }) },
                     { label: 'Edit details', onClick: () => setEditModalOpen(true) },
                     { label: 'Default dates', onClick: () => setDatesOpen(true) },
                     { label: 'Duplicate dashboard', onClick: duplicateDashboard },
@@ -572,18 +619,19 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
         </Notice>
       )}
 
-      {reports.length === 0 ? (
+      {reports.length === 0 && textBoxes.length === 0 ? (
         <Card>
           <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
             <div className="max-w-md space-y-1">
               <p className="font-display text-base font-semibold text-ink">No reports on this dashboard yet</p>
               <p className="text-xs text-muted">
-                Add one of yours or one the app comes with, or make a new one.
+                Add one of yours or one the app comes with, or add a text box.
               </p>
             </div>
             {session.isOwner && (
-              <div className="flex flex-nowrap items-center justify-center gap-2">
+              <div className="flex flex-wrap items-center justify-center gap-2">
                 <Button onClick={() => setAddReportsOpen(true)}>Add existing report</Button>
+                <Button onClick={() => setTextModal({ id: null, title: '', body: '' })}>Add text box</Button>
                 <Button onClick={() => navigate(`/reports/new?dashboard=${encodeURIComponent(dashboard.id)}`)}>
                   New report
                 </Button>
@@ -593,6 +641,25 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
         </Card>
       ) : (
         <div ref={report.area} className="report-grid report-xl">
+          {textBoxes.map((box) => (
+            <div key={box.id} className="report-slot" style={{ '--report-columns': 6 }}>
+              <Card
+                title={box.title || undefined}
+                actions={session.isOwner && (
+                  <ActionsMenu
+                    icon="more"
+                    label="Text box actions"
+                    items={[
+                      { label: 'Edit', onClick: () => setTextModal(box) },
+                      { label: 'Remove', danger: true, onClick: () => removeTextBox(box.id) },
+                    ]}
+                  />
+                )}
+              >
+                <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink">{box.body}</p>
+              </Card>
+            </div>
+          ))}
           {reports.map((rep, idx) => (
             <CustomDashboardTile
               key={rep.id}
@@ -611,6 +678,32 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
             />
           ))}
         </div>
+      )}
+
+      {textModal && (
+        <Modal title={textModal.id ? 'Edit text box' : 'Add text box'} onClose={() => setTextModal(null)}>
+          <form className="space-y-3" onSubmit={submitTextBox}>
+            <TextInput
+              label="Heading (optional)"
+              placeholder="e.g. Q1 portfolio notes"
+              value={textModal.title}
+              onChange={(title) => setTextModal((m) => ({ ...m, title }))}
+            />
+            <TextArea
+              label="Text"
+              rows={5}
+              placeholder="Write notes, context or targets for this dashboard…"
+              value={textModal.body}
+              onChange={(body) => setTextModal((m) => ({ ...m, body }))}
+            />
+            <div className="flex justify-end gap-2 pt-1">
+              <Button onClick={() => setTextModal(null)}>Cancel</Button>
+              <Button variant="primary" type="submit" disabled={busy || (!textModal.body?.trim() && !textModal.title?.trim())}>
+                {textModal.id ? 'Save' : 'Add'}
+              </Button>
+            </div>
+          </form>
+        </Modal>
       )}
 
       {datesOpen && <DefaultDatesModal onClose={() => setDatesOpen(false)} onSaved={() => setDatePreset(null)} />}

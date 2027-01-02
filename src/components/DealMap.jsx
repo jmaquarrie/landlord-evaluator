@@ -95,8 +95,13 @@ const say = ({ deal: d }) => label(d) + ' · ' + d.address;
 
 export default function DealMap({ rows, settings, onlyPassing, setOnlyPassing, stage, setStage }) {
   const { loading, known, failed, retry } = useLocations(rows);
+  const isDropped = (s) => String(s || '').toLowerCase() === 'dropped';
   const stages = [...new Set([...dealStages(settings), ...rows.map((r) => label(r.deal))])];
-  const selected = useMemo(() => rows.filter(({ deal }) => !stage || label(deal) === stage), [rows, stage]);
+  const activeCount = useMemo(() => rows.filter((r) => !isDropped(label(r.deal))).length, [rows]);
+  const selected = useMemo(
+    () => rows.filter(({ deal }) => (stage ? label(deal) === stage : !isDropped(label(deal)))),
+    [rows, stage],
+  );
   const { groups, missing } = useMemo(
     () => groupLocations(selected, known),
     [selected, known],
@@ -119,12 +124,13 @@ export default function DealMap({ rows, settings, onlyPassing, setOnlyPassing, s
           {['', ...stages].map((s) => (
             <Chip active={stage === s}
               key={s}
+              className={isDropped(s) && stage !== s ? 'opacity-55' : undefined}
               onClick={() => setStage(s === stage ? '' : s)}
             >
               {!!s && <Symbol stage={s} size={18} />}
-              {s || 'All stages'}
+              {s || 'All active'}
               <span className="tabular-nums opacity-80">
-                {s ? rows.filter((r) => label(r.deal) === s).length : rows.length}
+                {s ? rows.filter((r) => label(r.deal) === s).length : activeCount}
               </span>
             </Chip>
           ))}
