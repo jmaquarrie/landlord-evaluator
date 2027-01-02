@@ -1,5 +1,10 @@
 [
   {
+    "number": 246,
+    "mergedAt": "2027-01-02T19:36:17Z",
+    "title": "Amends 2027-01-02 batch 4: Unify comms + menu, fix Direct call & WhatsApp modals, maintenance project attach"
+  },
+  {
     "number": 245,
     "mergedAt": "2027-01-02T19:36:08Z",
     "title": "Amends 2027-01-02 batch 3: Disable Maestro voice UI, Workshop portrait, Gantt project link & Drive guard"
